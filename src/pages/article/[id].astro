@@ -1,0 +1,17 @@
+---
+import ArticleView from '@/views/ArticleView.astro';
+import NotFoundView from '@/views/NotFoundView.astro';
+import { getArticle } from '@/lib/api/endpoints';
+import { pageContext } from '@/lib/page';
+
+const { id } = Astro.params;
+if (!id) return Astro.redirect('/');
+
+const { session } = await pageContext(Astro);
+const article = await getArticle(id, session.isAuthenticated ? session.auth : undefined);
+
+// 查不到（已删除 / NSFW 未登录 / 上游无此 ID）→ 同 URL 返回 404，不做跳转
+if (!article) Astro.response.status = 404;
+---
+
+{article ? <ArticleView id={id} article={article} /> : <NotFoundView />}

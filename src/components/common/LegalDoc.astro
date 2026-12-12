@@ -1,0 +1,73 @@
+---
+/**
+ * 法务文本（隐私政策 / 用户协议）通用渲染。
+ * 按 section1..section8 动态读取 title / content / item1..item4，
+ * 中英文共用同一份文案结构，零重复模板。
+ */
+import Card from '@/components/ui/Card.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardTitle from '@/components/ui/CardTitle.astro';
+import type { Translator } from '@/lib/i18n';
+
+interface Props {
+  /** 命名空间前缀，例如 legal.privacyPolicy */
+  namespace: string;
+  t: Translator;
+  class?: string;
+}
+
+const { namespace, t, class: className } = Astro.props;
+
+interface Section {
+  title: string;
+  content: string;
+  items: string[];
+}
+
+const sections: Section[] = [];
+
+for (let index = 1; index <= 8; index += 1) {
+  const key = `${namespace}.section${index}`;
+  const title = t(`${key}.title`);
+  if (title === `${key}.title`) continue;
+
+  const items: string[] = [];
+  for (let item = 1; item <= 4; item += 1) {
+    const value = t(`${key}.item${item}`);
+    if (value !== `${key}.item${item}`) items.push(value);
+  }
+
+  sections.push({ title, content: t(`${key}.content`), items });
+}
+
+const lastUpdated = t(`${namespace}.lastUpdated`);
+---
+
+<div class:list={['container max-w-4xl py-8', className]}>
+  <Card>
+    <CardHeader>
+      <CardTitle class="text-3xl">{t(`${namespace}.title`)}</CardTitle>
+      <p class="text-muted-foreground text-sm">{lastUpdated}</p>
+    </CardHeader>
+    <CardContent class="max-w-none">
+      <div class="space-y-6 text-sm leading-relaxed">
+        {
+          sections.map((section) => (
+            <section class="space-y-2">
+              <h2 class="text-lg font-semibold tracking-tight">{section.title}</h2>
+              <p class="text-muted-foreground">{section.content}</p>
+              {section.items.length > 0 && (
+                <ul class="text-muted-foreground list-disc space-y-1 pl-6">
+                  {section.items.map((item) => (
+                    <li>{item}</li>
+                  ))}
+                </ul>
+              )}
+            </section>
+          ))
+        }
+      </div>
+    </CardContent>
+  </Card>
+</div>

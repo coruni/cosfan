@@ -1,0 +1,135 @@
+---
+import Avatar from '@/components/ui/Avatar.astro';
+import Button from '@/components/ui/Button.astro';
+import DropdownMenu from '@/components/ui/DropdownMenu.astro';
+import DropdownItem from '@/components/ui/DropdownItem.astro';
+import DropdownSeparator from '@/components/ui/DropdownSeparator.astro';
+import Icon from '@/components/ui/Icon.astro';
+import type { User } from '@/lib/validation/models';
+import type { Translator, Locale } from '@/lib/i18n';
+import { localizePath } from '@/lib/i18n';
+import { isAdmin } from '@/lib/auth/session';
+
+interface Props {
+  user: User | null;
+  isAuthenticated: boolean;
+  locale: Locale;
+  t: Translator;
+  variant?: 'header' | 'sidebar';
+}
+
+const { user, isAuthenticated, locale, t, variant = 'header' } = Astro.props;
+
+const link = (path: string) => localizePath(path, locale);
+const displayName = user?.nickname || user?.username || t('component.userDropdown.user');
+const initial = (user?.nickname || user?.username || 'U').slice(0, 1);
+const canEnterDashboard = isAdmin(user);
+---
+
+{
+  !isAuthenticated || !user ? (
+    <div class="flex w-full flex-col items-center gap-2">
+      <Button href={link('/login')} variant="ghost" size="sm" class="w-full">
+        {t('component.userDropdown.login')}
+      </Button>
+      <Button href={link('/register')} size="sm" class="w-full">
+        {t('component.userDropdown.register')}
+      </Button>
+    </div>
+  ) : variant === 'sidebar' ? (
+    <DropdownMenu align="start" width="w-56">
+      <Button slot="trigger" variant="ghost" class="w-full justify-start gap-2" data-dropdown-trigger>
+        <Avatar src={user.avatar} alt={displayName} fallback={initial} class="h-6 w-6" />
+        <span class="truncate">{displayName}</span>
+      </Button>
+
+      <div class="flex items-start gap-2 p-2">
+        <Avatar src={user.avatar} alt={displayName} fallback={initial} size="lg" />
+        <div class="flex flex-col gap-1 leading-none">
+          <p class="font-medium">{displayName}</p>
+          <p class="text-muted-foreground text-xs">{user.email ?? ''}</p>
+        </div>
+      </div>
+      <DropdownSeparator />
+
+      <DropdownItem href={link('/vip')}>
+        <Icon name="crown" size={16} />
+        {t('component.userDropdown.vip')}
+      </DropdownItem>
+      {
+        canEnterDashboard && (
+          <DropdownItem href={link('/dashboard')}>
+            <Icon name="layout-dashboard" size={16} />
+            {t('component.userDropdown.enterDashboard')}
+          </DropdownItem>
+        )
+      }
+      <DropdownItem href={link('/profile')}>
+        <Icon name="user" size={16} />
+        {t('component.userDropdown.profile')}
+      </DropdownItem>
+      <DropdownItem href={link('/settings')}>
+        <Icon name="settings" size={16} />
+        {t('component.userDropdown.settings')}
+      </DropdownItem>
+      <DropdownSeparator />
+      <form action={link('/api/auth/logout')} method="post" class="contents">
+        <DropdownItem as="button" type="submit" class="text-destructive w-full">
+          <Icon name="log-out" size={16} />
+          {t('component.userDropdown.logout')}
+        </DropdownItem>
+      </form>
+    </DropdownMenu>
+  ) : (
+    <DropdownMenu align="end" width="w-56">
+      <Button
+        slot="trigger"
+        type="button"
+        variant="unstyled"
+        size="raw"
+        data-dropdown-trigger
+        class="focus-visible:ring-ring relative h-8 w-8 rounded-full outline-none focus-visible:ring-[3px]"
+        aria-label={displayName}
+      >
+        <Avatar src={user.avatar} alt={displayName} fallback={initial} class="h-8 w-8" />
+      </Button>
+
+      <div class="flex items-start gap-2 p-2">
+        <Avatar src={user.avatar} alt={displayName} fallback={initial} size="lg" />
+        <div class="flex flex-col gap-1 leading-none">
+          <p class="font-medium">{displayName}</p>
+          <p class="text-muted-foreground text-xs">{user.email ?? ''}</p>
+        </div>
+      </div>
+      <DropdownSeparator />
+
+      <DropdownItem href={link('/vip')}>
+        <Icon name="crown" size={16} />
+        {t('component.userDropdown.vip')}
+      </DropdownItem>
+      {
+        canEnterDashboard && (
+          <DropdownItem href={link('/dashboard')}>
+            <Icon name="layout-dashboard" size={16} />
+            {t('component.userDropdown.enterDashboard')}
+          </DropdownItem>
+        )
+      }
+      <DropdownItem href={link('/profile')}>
+        <Icon name="user" size={16} />
+        {t('component.userDropdown.profile')}
+      </DropdownItem>
+      <DropdownItem href={link('/settings')}>
+        <Icon name="settings" size={16} />
+        {t('component.userDropdown.settings')}
+      </DropdownItem>
+      <DropdownSeparator />
+      <form action={link('/api/auth/logout')} method="post" class="contents">
+        <DropdownItem as="button" type="submit" class="text-destructive w-full">
+          <Icon name="log-out" size={16} />
+          {t('component.userDropdown.logout')}
+        </DropdownItem>
+      </form>
+    </DropdownMenu>
+  )
+}

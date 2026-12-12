@@ -1,0 +1,99 @@
+---
+/**
+ * 统一按钮：站内所有按钮都走这里（button / a 双形态）。
+ * 视觉类名来自 variants.ts 的 shadcn 令牌，页面只传 variant / size / class。
+ */
+import { buttonClass, type ButtonSize, type ButtonVariant } from './variants';
+import { cn } from '@/lib/utils';
+
+interface Props {
+  variant?: ButtonVariant;
+  size?: ButtonSize;
+  href?: string;
+  type?: 'button' | 'submit' | 'reset';
+  class?: string;
+  disabled?: boolean;
+  /** 加载态：自动禁用并显示转圈，表单异步提交时用 */
+  loading?: boolean;
+  /** 占满父容器宽度 */
+  block?: boolean;
+  target?: string;
+  rel?: string;
+  title?: string;
+  id?: string;
+  name?: string;
+  value?: string;
+  'aria-label'?: string;
+  'aria-expanded'?: boolean | 'true' | 'false';
+  'aria-controls'?: string;
+  'aria-haspopup'?: boolean | 'menu' | 'listbox' | 'tree' | 'grid' | 'dialog';
+  'aria-pressed'?: boolean | 'true' | 'false';
+  'data-dialog-open'?: string;
+  'data-dialog-close'?: string | boolean;
+  'data-sheet-open'?: string;
+  'data-sheet-close'?: string | boolean;
+  'data-dropdown-trigger'?: string | boolean;
+  'data-theme-toggle'?: string | boolean;
+  'data-tabs-trigger'?: string;
+  form?: string;
+  [key: string]: unknown;
+}
+
+const {
+  variant = 'default',
+  size = 'default',
+  href,
+  type = 'button',
+  class: className,
+  disabled,
+  loading = false,
+  block = false,
+  ...rest
+} = Astro.props;
+
+const classes = buttonClass(variant, size, cn(block && 'w-full', className));
+const isLink = Boolean(href);
+const isDisabled = disabled || loading;
+---
+
+{
+  isLink ? (
+    <a
+      href={href}
+      data-slot="button"
+      data-variant={variant}
+      data-size={size}
+      class={classes}
+      aria-disabled={isDisabled ? 'true' : undefined}
+      aria-busy={loading ? 'true' : undefined}
+      {...rest}
+    >
+      {loading && (
+        <span
+          class="size-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+          aria-hidden="true"
+        />
+      )}
+      <slot />
+    </a>
+  ) : (
+    <button
+      type={type}
+      data-slot="button"
+      data-variant={variant}
+      data-size={size}
+      class={classes}
+      disabled={isDisabled}
+      aria-busy={loading ? 'true' : undefined}
+      {...rest}
+    >
+      {loading && (
+        <span
+          class="size-3 animate-spin rounded-full border-2 border-current border-t-transparent"
+          aria-hidden="true"
+        />
+      )}
+      <slot />
+    </button>
+  )
+}

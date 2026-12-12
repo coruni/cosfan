@@ -1,0 +1,69 @@
+---
+import { cn } from '@/lib/utils';
+import Icon from './Icon.astro';
+
+interface Props {
+  id: string;
+  side?: 'left' | 'right';
+  /** 顶部标题；不传则只保留右上角关闭按钮（移动端抽屉常配合内容自带标题） */
+  title?: string;
+  /** 无标题时给对话框一个无障碍名称 */
+  ariaLabel?: string;
+  class?: string;
+}
+
+const { id, side = 'left', title, ariaLabel, class: className } = Astro.props;
+---
+
+{/*
+  注意：外层必须是 display:contents 且**不能**带 pointer-events-none。
+  pointer-events 会继承，一旦在这里设成 none，抽屉内的遮罩和关闭按钮
+  都会收不到点击事件，表现为「菜单打开了关不掉」。
+*/}
+<div class="contents">
+  <div
+    id={id}
+    data-sheet
+    data-side={side}
+    class={cn('pointer-events-auto fixed inset-0 z-[1500] hidden data-[open=true]:block', className)}
+    role="dialog"
+    aria-modal="true"
+    aria-label={title ?? ariaLabel ?? 'menu'}
+  >
+    <div data-sheet-overlay class="absolute inset-0 bg-black/50"></div>
+    <aside
+      class={cn(
+        'bg-background absolute top-0 bottom-0 flex w-3/4 max-w-sm flex-col shadow-lg transition-transform duration-300',
+        side === 'left' ? 'left-0 border-r' : 'right-0 border-l',
+      )}
+    >
+      {
+        title ? (
+          <div class="flex items-center justify-between border-b px-4 py-3">
+            <span class="text-sm font-medium">{title}</span>
+            <button
+              type="button"
+              data-sheet-close
+              class="rounded-sm opacity-70 transition-opacity hover:opacity-100"
+              aria-label="关闭"
+            >
+              <Icon name="x" class="size-4" />
+            </button>
+          </div>
+        ) : (
+          <button
+            type="button"
+            data-sheet-close
+            class="ring-offset-background focus:ring-ring absolute top-3 right-3 z-10 rounded-md p-2 opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:outline-hidden"
+            aria-label="关闭"
+          >
+            <Icon name="x" class="size-5" />
+          </button>
+        )
+      }
+      <div class="min-h-0 flex-1 overflow-y-auto">
+        <slot />
+      </div>
+    </aside>
+  </div>
+</div>

@@ -1,0 +1,39 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import Button from '@/components/ui/Button.astro';
+import Icon from '@/components/ui/Icon.astro';
+import { pageContext } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+
+/**
+ * 404 视图：
+ * - /404 路由直接用
+ * - 详情页查不到数据时复用（状态码由页面在前置脚本里设为 404）
+ */
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const seo = ctx.seo({
+  title: t('notFound.title'),
+  description: t('notFound.description'),
+  canonical: localizePath('/404', locale),
+  noIndex: true,
+});
+---
+
+<MainLayout {seo} {locale} path="/404" {t} {session} {config} {pathname}>
+  <div class="flex min-h-[60vh] flex-col items-center justify-center gap-4 text-center">
+    <p class="text-primary text-6xl font-bold tracking-tighter">404</p>
+    <h1 class="text-2xl font-bold">{t('notFound.title')}</h1>
+    <p class="text-muted-foreground">{t('notFound.description')}</p>
+    <div class="mt-2 flex gap-2">
+      <Button href={localizePath('/', locale)}>
+        <Icon name="home" size={16} class="mr-2" />
+        {t('notFound.backHome')}
+      </Button>
+      <Button variant="outline" href={localizePath('/discover', locale)}>
+        {t('nav.list')}
+      </Button>
+    </div>
+  </div>
+</MainLayout>

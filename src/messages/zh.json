@@ -1,0 +1,1220 @@
+{
+  "common": {
+    "loading": "加载中...",
+    "save": "保存",
+    "cancel": "取消",
+    "confirm": "确认",
+    "delete": "删除",
+    "edit": "编辑",
+    "add": "添加",
+    "create": "创建",
+    "change": "更换",
+    "upload": "上传",
+    "close": "关闭",
+    "all": "全部",
+    "actions": "操作",
+    "notSet": "未设置",
+    "on": "开启",
+    "off": "关闭",
+    "user": "用户",
+    "settings": "设置",
+    "bind": "绑定",
+    "days": "天",
+    "articlesCount": "篇",
+    "confirmDelete": "确认删除",
+    "confirmCancel": "确认取消",
+    "sortBy": "排序方式",
+    "createdAt": "创建时间",
+    "newest": "最新",
+    "oldest": "最旧"
+  },
+  "validation": {
+    "usernamePasswordRequired": "用户名和密码为必填项",
+    "categoryNameRequired": "Coser 名称为必填项",
+    "tagNameRequired": "标签名称为必填项",
+    "configKeyValueRequired": "配置键和值为必填项",
+    "enterUsernameOrEmail": "请输入用户名或邮箱",
+    "passwordMinLength": "密码至少6位",
+    "passwordMaxLength": "密码最多50位",
+    "passwordMismatch": "两次密码不一致",
+    "usernameMinLength": "用户名至少3位",
+    "usernameMaxLength": "用户名最多20位",
+    "validEmail": "请输入有效的邮箱地址",
+    "codeLength": "验证码为6位数字",
+    "fillComplete": "请填写完整信息",
+    "newPasswordMinLength": "新密码长度至少6位",
+    "invalid": "填写内容格式不正确",
+    "required": "此项为必填内容"
+  },
+  "toast": {
+    "updateFailed": "更新失败",
+    "createFailed": "创建失败",
+    "deleteFailed": "删除失败",
+    "uploadFailed": "上传失败",
+    "sendFailed": "发送失败",
+    "cancelFailed": "取消失败",
+    "loginSuccess": "登录成功",
+    "loginFailed": "登录失败",
+    "loginFailedCheck": "登录失败，请检查账号密码",
+    "registerSuccess": "注册成功",
+    "registerFailed": "注册失败",
+    "registerFailedRetry": "注册失败，请稍后重试",
+    "codeSent": "验证码已发送",
+    "sendCodeFailed": "发送验证码失败",
+    "settingsSaved": "设置已保存",
+    "passwordChanged": "密码修改成功",
+    "passwordChangeFailed": "密码修改失败",
+    "profileUpdateSuccess": "资料更新成功",
+    "avatarUploadFailed": "头像上传失败",
+    "orderCreateFailed": "订单创建失败，请重试",
+    "createOrderFailed": "创建订单失败",
+    "paymentCreated": "支付创建成功",
+    "createPaymentFailed": "创建支付失败",
+    "user": {
+      "updateSuccess": "用户更新成功",
+      "createSuccess": "用户创建成功",
+      "deleteSuccess": "用户删除成功"
+    },
+    "article": {
+      "updateSuccess": "文章更新成功",
+      "deleteSuccess": "文章删除成功"
+    },
+    "category": {
+      "createSuccess": "Coser 创建成功",
+      "updateSuccess": "Coser 更新成功",
+      "deleteSuccess": "Coser 删除成功"
+    },
+    "tag": {
+      "updateSuccess": "标签更新成功",
+      "createSuccess": "标签创建成功",
+      "deleteSuccess": "标签删除成功"
+    },
+    "order": {
+      "cancelled": "订单已取消"
+    },
+    "config": {
+      "updateSuccess": "配置更新成功",
+      "createSuccess": "配置创建成功",
+      "deleteSuccess": "配置删除成功"
+    }
+  },
+  "status": {
+    "active": "正常",
+    "inactive": "未激活",
+    "banned": "已封禁",
+    "unknown": "未知",
+    "published": "已发布",
+    "draft": "草稿"
+  },
+  "order": {
+    "status": {
+      "pending": "待支付",
+      "paid": "已支付",
+      "cancelled": "已取消",
+      "refunded": "已退款",
+      "expired": "已过期"
+    },
+    "type": {
+      "article": "文章",
+      "membership": "会员",
+      "product": "商品",
+      "service": "服务"
+    }
+  },
+  "payment": {
+    "method": {
+      "alipay": "支付宝",
+      "wechat": "微信",
+      "balance": "余额",
+      "epay": "易支付"
+    }
+  },
+  "pagination": {
+    "info": "共 {total} 条记录，第 {page} / {totalPages} 页",
+    "pageInfo": "第 {page} / {total} 页",
+    "previous": "上一页",
+    "next": "下一页"
+  },
+  "auth": {
+    "login": "登录",
+    "logout": "退出登录",
+    "register": "注册",
+    "pleaseLogin": "请先登录",
+    "loginToViewProfile": "登录后查看个人中心",
+    "loginToViewSettings": "登录后查看设置",
+    "goLogin": "去登录",
+    "loginDesc": "输入您的账号信息登录",
+    "usernameOrEmail": "用户名/邮箱",
+    "enterUsernameOrEmail": "请输入用户名或邮箱",
+    "password": "密码",
+    "enterPassword": "请输入密码",
+    "loggingIn": "登录中...",
+    "noAccount": "还没有账号？",
+    "registerNow": "立即注册",
+    "forgotPassword": "忘记密码？",
+    "registerDesc": "创建您的账号",
+    "username": "用户名",
+    "enterUsername": "请输入用户名",
+    "email": "邮箱",
+    "enterEmail": "请输入邮箱",
+    "verificationCode": "验证码",
+    "enterCode": "请输入验证码",
+    "sending": "发送中...",
+    "sendCode": "发送验证码",
+    "confirmPassword": "确认密码",
+    "enterPasswordAgain": "请再次输入密码",
+    "registering": "注册中...",
+    "hasAccount": "已有账号？",
+    "loginNow": "立即登录",
+    "inviteCode": "邀请码",
+    "enterInviteCode": "请输入邀请码",
+    "registrationClosed": "当前站点已关闭注册，请稍后再试。",
+    "emailCodeRequired": "请输入6位邮箱验证码"
+  },
+  "nav": {
+    "home": "首页",
+    "coser": "Coser",
+    "search": "搜索",
+    "vip": "会员",
+    "wallet": "钱包",
+    "profile": "个人中心",
+    "settings": "设置",
+    "discover": "发现",
+    "list": "列表",
+    "nsfw": "NSFW",
+    "openMenu": "打开菜单",
+    "menu": "导航菜单",
+    "language": "语言",
+    "dashboard": {
+      "overview": "概览",
+      "users": "用户管理",
+      "cosers": "Coser管理",
+      "articles": "文章管理",
+      "parodies": "作品管理",
+      "orders": "订单管理",
+      "payments": "支付管理",
+      "permissions": "权限管理",
+      "roles": "角色管理",
+      "comments": "评论管理",
+      "settings": "系统设置",
+      "backToFront": "返回前台"
+    }
+  },
+  "home": {
+    "latestArticles": "最新图集",
+    "totalArticles": "共 {total} 套图集",
+    "empty": "暂无内容",
+    "siteDescription": "专业的Cosplay图集展示平台，汇聚海量优质Cosplay作品"
+  },
+  "search": {
+    "placeholder": "搜索图集...",
+    "search": "搜索",
+    "resultInfo": "搜索 \"{keyword}\" 找到 {total} 个结果",
+    "enterKeyword": "输入关键词开始搜索",
+    "sort": {
+      "latest": "最新发布",
+      "popular": "最多浏览",
+      "likes": "最多点赞"
+    },
+    "title": "搜索",
+    "description": "按标题、Coser、作品或角色检索图集"
+  },
+  "profile": {
+    "editProfile": "编辑资料",
+    "editProfileDesc": "修改您的个人信息",
+    "changeAvatar": "更换头像",
+    "historyDesc": "最近浏览的图集",
+    "likesDesc": "点赞过的图集",
+    "favoritesDesc": "收藏的图集",
+    "pagination": "第 {page} / {totalPages} 页",
+    "notLoggedIn": {
+      "title": "请先登录",
+      "description": "登录后查看个人中心",
+      "goLogin": "去登录"
+    },
+    "stats": {
+      "posts": "发布",
+      "followers": "粉丝",
+      "following": "关注",
+      "wallet": "钱包",
+      "balance": "余额",
+      "points": "积分"
+    },
+    "actions": {
+      "goSettings": "设置",
+      "editProfile": "编辑资料",
+      "renewVip": "续费会员",
+      "openVip": "立即开通"
+    },
+    "vip": {
+      "title": "VIP会员",
+      "standardMember": "标准会员",
+      "openVipTitle": "开通VIP会员",
+      "openVipDesc": "解锁高清原图下载、无广告体验等专属权益",
+      "expired": "已过期",
+      "expireTomorrow": "明天到期",
+      "expireInDays": "{days}天后到期",
+      "expire": "到期",
+      "validUntil": "有效期至"
+    },
+    "tabs": {
+      "history": "浏览历史",
+      "likes": "我的点赞",
+      "favorites": "我的收藏"
+    },
+    "form": {
+      "nickname": "昵称",
+      "nicknamePlaceholder": "输入昵称",
+      "bio": "个人介绍",
+      "bioPlaceholder": "介绍一下自己..."
+    }
+  },
+  "settings": {
+    "title": "设置",
+    "accountSecurity": "账户安全",
+    "changePassword": "修改密码",
+    "changePasswordDesc": "定期更换密码可以保护账户安全",
+    "bindPhone": "绑定手机",
+    "phoneBound": "已绑定 {phone}",
+    "notBound": "未绑定",
+    "bindEmail": "绑定邮箱",
+    "membership": "会员",
+    "vipCenter": "会员中心",
+    "vipCenterDesc": "查看会员权益和续费",
+    "preferences": "偏好设置",
+    "theme": "外观模式",
+    "themeLight": "浅色模式",
+    "themeDark": "深色模式",
+    "themeSystem": "跟随系统",
+    "light": "浅色",
+    "dark": "深色",
+    "system": "系统",
+    "systemNotification": "系统通知",
+    "systemNotificationDesc": "接收系统消息和公告",
+    "commentNotification": "评论通知",
+    "commentNotificationDesc": "有人评论时通知我",
+    "likeNotification": "点赞通知",
+    "likeNotificationDesc": "有人点赞时通知我",
+    "about": "关于",
+    "version": "版本",
+    "userAgreement": "用户协议",
+    "privacyPolicy": "隐私政策",
+    "contactSupport": "联系客服",
+    "oldPassword": "旧密码",
+    "enterOldPassword": "输入旧密码",
+    "newPassword": "新密码",
+    "enterNewPassword": "输入新密码（至少6位）",
+    "confirmNewPassword": "确认新密码",
+    "enterNewPasswordAgain": "再次输入新密码",
+    "confirmChange": "确认修改",
+    "edit": "编辑",
+    "bind": "绑定",
+    "change": "更换",
+    "nav": {
+      "language": "语言"
+    },
+    "description": "管理平台系统配置",
+    "addConfig": "添加配置",
+    "empty": "暂无配置数据",
+    "emptyHint": "点击\"添加配置\"创建新配置",
+    "public": "公开",
+    "editConfig": "编辑配置",
+    "editConfigDesc": "修改系统配置",
+    "addConfigDesc": "创建新的系统配置",
+    "uploadImage": "上传图片",
+    "table": {
+      "configKey": "配置键",
+      "configValue": "配置值",
+      "description": "描述",
+      "updatedAt": "更新时间"
+    },
+    "form": {
+      "image": "图片",
+      "preview": "预览",
+      "configKey": "配置键",
+      "configKeyPlaceholder": "例如：site_name",
+      "configValue": "配置值",
+      "configDescPlaceholder": "配置说明"
+    },
+    "group": {
+      "site": "网站设置",
+      "siteDesc": "网站基本信息配置",
+      "app": "APP设置",
+      "appDesc": "移动应用相关配置",
+      "user": "用户设置",
+      "userDesc": "用户注册与验证配置",
+      "membership": "会员设置",
+      "membershipDesc": "会员价格与权益配置",
+      "payment": "支付设置",
+      "paymentDesc": "支付网关与渠道配置",
+      "content": "内容设置",
+      "contentDesc": "文章与评论审核配置",
+      "advertisement": "广告设置",
+      "advertisementDesc": "全站广告位配置",
+      "seo": "SEO设置",
+      "seoDesc": "搜索引擎优化配置",
+      "invite": "邀请设置",
+      "inviteDesc": "邀请码与奖励配置",
+      "commission": "佣金设置",
+      "commissionDesc": "佣金分成比例配置",
+      "favorite": "收藏夹设置",
+      "favoriteDesc": "收藏夹创建费用配置",
+      "system": "系统设置",
+      "systemDesc": "系统维护模式配置"
+    },
+    "key": {
+      "ad_article_bottom_content": "文章底部广告内容",
+      "ad_article_bottom_enabled": "文章底部广告开关",
+      "ad_article_top_content": "文章顶部广告内容",
+      "ad_article_top_enabled": "文章顶部广告开关",
+      "ad_global_content": "全局广告内容",
+      "ad_global_enabled": "全局广告开关",
+      "ad_global_position": "全局广告位置",
+      "ad_global_style": "全局广告样式",
+      "ad_homepage_content": "首页广告内容",
+      "ad_homepage_enabled": "首页广告开关",
+      "ad_homepage_position": "首页广告位置",
+      "app_android_download_url": "Android下载链接",
+      "app_android_force_update_version": "Android强制更新版本",
+      "app_android_version": "Android当前版本",
+      "app_force_update": "是否强制更新",
+      "app_ios_download_url": "iOS下载链接",
+      "app_ios_force_update_version": "iOS强制更新版本",
+      "app_ios_version": "iOS当前版本",
+      "app_maintenance": "APP维护模式",
+      "app_maintenance_message": "APP维护提示信息",
+      "app_name": "APP名称",
+      "app_update_message": "APP更新提示信息",
+      "app_version": "APP当前版本",
+      "commission_author_rate": "作者佣金比例",
+      "commission_inviter_rate": "邀请人佣金比例",
+      "commission_platform_rate": "平台佣金比例",
+      "article_approval_required": "文章需要审核",
+      "article_free_images_count": "免费图片数量",
+      "comment_approval_required": "评论需要审核",
+      "favorite_create_cost": "创建收藏夹费用",
+      "favorite_max_free_count": "免费收藏夹数量上限",
+      "invite_code_enabled": "启用邀请码",
+      "invite_code_expire_days": "邀请码过期天数",
+      "invite_code_required": "注册需要邀请码",
+      "invite_default_commission_rate": "默认邀请佣金比例",
+      "membership_enabled": "启用会员功能",
+      "membership_name": "会员名称",
+      "membership_price": "会员价格",
+      "membership_price_12m": "12个月会员价格",
+      "membership_price_1m": "1个月会员价格",
+      "membership_price_3m": "3个月会员价格",
+      "membership_price_6m": "6个月会员价格",
+      "membership_price_lifetime": "终身会员价格",
+      "payment_alipay_app_id": "支付宝AppID",
+      "payment_alipay_enabled": "启用支付宝",
+      "payment_alipay_gateway": "支付宝网关",
+      "payment_alipay_private_key": "支付宝私钥",
+      "payment_alipay_public_key": "支付宝公钥",
+      "payment_epay_alipay_enabled": "易支付-支付宝开关",
+      "payment_epay_app_id": "易支付AppID",
+      "payment_epay_app_key": "易支付AppKey",
+      "payment_epay_enabled": "启用易支付",
+      "payment_epay_gateway": "易支付网关",
+      "payment_epay_notify_url": "易支付回调URL",
+      "payment_epay_usdt_enabled": "易支付-USDT开关",
+      "payment_epay_wxpay_enabled": "易支付-微信开关",
+      "payment_notify_url": "支付回调URL",
+      "payment_return_url": "支付返回URL",
+      "payment_wechat_api_key": "微信支付API密钥",
+      "payment_wechat_app_id": "微信AppID",
+      "payment_wechat_enabled": "启用微信支付",
+      "payment_wechat_mch_id": "微信商户号",
+      "payment_wechat_private_key": "微信支付私钥",
+      "payment_wechat_public_key": "微信支付公钥",
+      "payment_wechat_serial_no": "微信证书序列号",
+      "seo_article_page_keywords": "文章页关键词",
+      "seo_author_page_keywords": "作者页关键词",
+      "seo_home_keywords": "首页关键词",
+      "seo_long_tail_keywords": "长尾关键词",
+      "site_description": "网站描述",
+      "site_favicon": "网站图标",
+      "site_keywords": "网站关键词",
+      "site_layout": "网站布局",
+      "site_logo": "网站Logo",
+      "site_mail": "联系邮箱",
+      "site_name": "网站名称",
+      "site_subtitle": "网站副标题",
+      "maintenance_message": "维护提示信息",
+      "maintenance_mode": "维护模式",
+      "user_email_verification": "邮箱验证",
+      "user_registration_enabled": "开放注册"
+    }
+  },
+  "vip": {
+    "title": "VIP会员",
+    "seo": {
+      "title": "VIP会员 - {siteName}",
+      "description": "开通VIP会员，享受更多专属权益和高清图集下载 - {siteName}",
+      "keywords": "VIP,会员,高清,下载"
+    },
+    "expired": "已过期",
+    "expireTomorrow": "明天到期",
+    "expireInDays": "{days}天后到期",
+    "expire": "到期",
+    "standardMember": "标准会员",
+    "validUntil": "有效期至",
+    "renew": "续费会员",
+    "open": "开通VIP会员",
+    "benefitsDesc": "解锁高清原图下载、无广告体验等专属权益",
+    "openNow": "立即开通",
+    "loginToOpen": "登录后开通",
+    "benefits": "会员权益",
+    "selectPayment": "选择支付方式",
+    "willOpenPlan": "您将开通 {plan}，需支付 ¥{price}",
+    "paymentChannel": "支付渠道",
+    "selectPaymentMethod": "选择支付方式",
+    "paymentType": "支付类型",
+    "selectPaymentType": "选择支付类型",
+    "confirmPayment": "确认支付",
+    "paymentSuccess": "支付成功",
+    "paymentSuccessDesc": "恭喜您已成为VIP会员，现在可以享受所有会员权益！",
+    "backToHome": "返回首页",
+    "viewStatus": "查看会员状态",
+    "unlockMore": "解锁更多精彩内容",
+    "becomeVipDesc": "成为VIP会员，享受专属权益，畅享海量高清图集",
+    "popular": "最受欢迎",
+    "paymentMethod": {
+      "alipay": "支付宝",
+      "wechat": "微信支付",
+      "epay": "易支付"
+    },
+    "epayType": {
+      "alipay": "支付宝",
+      "wxpay": "微信支付",
+      "usdt": "USDT"
+    },
+    "features": {
+      "unlimitedBrowse": "无限浏览所有内容",
+      "hdDownload": "高清原图下载",
+      "vipBadge": "专属VIP标识",
+      "prioritySupport": "优先客服支持",
+      "exclusiveContent": "独家内容抢先看",
+      "adFree": "无广告体验"
+    },
+    "plans": {
+      "monthly": "月度会员",
+      "quarterly": "季度会员",
+      "halfYear": "半年会员",
+      "yearly": "年度会员",
+      "lifetime": "永久会员"
+    },
+    "period": {
+      "month": "月",
+      "quarter": "季",
+      "halfYear": "半年",
+      "year": "年",
+      "lifetime": "永久"
+    },
+    "discount": {
+      "save10": "省10%",
+      "save15": "省15%",
+      "save20": "省20%",
+      "lifetime": "一次付费永久享用"
+    },
+    "toast": {
+      "orderCreating": "订单已创建，正在跳转支付...",
+      "orderCreateFailed": "订单创建失败，请重试",
+      "createOrderFailed": "创建订单失败",
+      "paymentCreated": "支付创建成功",
+      "createPaymentFailed": "创建支付失败",
+      "pleaseLogin": "请先登录",
+      "linkCopied": "支付链接已复制，请在浏览器中打开完成支付",
+      "copyFailed": "复制失败，请点击'在新标签页打开'"
+    },
+    "redirectDialog": {
+      "title": "跳转到支付页面",
+      "description": "您正在使用 {browser} 浏览器，部分浏览器可能阻止自动跳转。请选择以下方式完成支付：",
+      "copyLink": "复制链接",
+      "openNewTab": "在新标签页打开",
+      "linkLabel": "支付链接"
+    },
+    "cancel": "取消"
+  },
+  "dashboard": {
+    "overview": {
+      "title": "控制台概览",
+      "welcome": "欢迎来到管理后台"
+    },
+    "stats": {
+      "totalUsers": "用户总数",
+      "totalUsersDesc": "平台注册用户",
+      "totalArticles": "文章总数",
+      "totalArticlesDesc": "已发布文章",
+      "totalWorks": "作品总数",
+      "totalWorksDesc": "平台收录作品",
+      "totalOrders": "订单总数",
+      "totalOrdersDesc": "交易订单"
+    },
+    "quickActions": {
+      "title": "快速操作",
+      "description": "常用管理功能入口",
+      "userManagement": "用户管理",
+      "userManagementDesc": "管理平台用户",
+      "articleManagement": "文章管理",
+      "articleManagementDesc": "审核和管理文章内容",
+      "orderManagement": "订单管理",
+      "orderManagementDesc": "查看和处理订单"
+    },
+    "categoryStats": {
+      "title": "Coser 统计",
+      "description": "文章 Coser 分布",
+      "empty": "暂无 Coser 数据"
+    }
+  },
+  "users": {
+    "title": "用户管理",
+    "description": "管理平台所有用户",
+    "addUser": "添加用户",
+    "searchPlaceholder": "搜索用户名、昵称、邮箱...",
+    "editUser": "编辑用户",
+    "editUserDesc": "修改用户信息",
+    "addUserDesc": "创建新用户账号",
+    "deleteConfirm": "确定要删除用户 \"{name}\" 吗？此操作不可撤销。",
+    "uploadAvatar": "上传头像",
+    "empty": "暂无用户数据",
+    "table": {
+      "user": "用户",
+      "email": "邮箱",
+      "phone": "手机",
+      "role": "角色",
+      "walletBalance": "钱包余额",
+      "status": "状态",
+      "registerTime": "注册时间"
+    },
+    "form": {
+      "avatar": "头像",
+      "nickname": "昵称",
+      "membershipStatus": "会员状态",
+      "member": "会员",
+      "nonMember": "非会员",
+      "membershipExpiredAt": "会员到期时间",
+      "walletBalance": "钱包余额",
+      "username": "用户名",
+      "password": "密码"
+    }
+  },
+  "articles": {
+    "title": "文章管理",
+    "description": "管理平台所有文章",
+    "searchPlaceholder": "搜索文章标题...",
+    "filterStatus": "状态筛选",
+    "editArticle": "编辑文章",
+    "editArticleDesc": "修改文章信息",
+    "deleteConfirm": "确定要删除文章 \"{title}\" 吗？此操作不可撤销。",
+    "empty": "暂无文章数据",
+    "permission": {
+      "requireLogin": "需登录",
+      "paid": "付费",
+      "member": "会员",
+      "public": "公开"
+    },
+    "table": {
+      "article": "文章",
+      "author": "作者",
+      "category": "Coser",
+      "tags": "标签",
+      "viewsLikesComments": "浏览/点赞/评论",
+      "permissions": "权限",
+      "createdAt": "创建时间"
+    },
+    "form": {
+      "title": "标题",
+      "summary": "摘要",
+      "accessPermission": "访问权限",
+      "requireLogin": "需要登录",
+      "requirePayment": "需要付费",
+      "requireMembership": "需要会员",
+      "viewPrice": "查看价格"
+    }
+  },
+  "categories": {
+    "title": "Coser 管理",
+    "description": "管理平台 Coser",
+    "addCategory": "添加 Coser",
+    "searchPlaceholder": "搜索 Coser 名称...",
+    "editCategory": "编辑 Coser",
+    "editCategoryDesc": "修改 Coser 信息",
+    "addCategoryDesc": "创建新的 Coser",
+    "deleteConfirm": "确定要删除 Coser \"{name}\" 吗？此操作不可撤销。",
+    "uploadAvatar": "上传头像",
+    "uploadBackground": "上传背景图",
+    "uploadCover": "上传封面图",
+    "empty": "暂无 Coser 数据",
+    "table": {
+      "name": "Coser 名称",
+      "description": "描述",
+      "avatar": "头像",
+      "articleCount": "文章数",
+      "sort": "排序"
+    },
+    "form": {
+      "name": "名称",
+      "avatarUrl": "头像URL",
+      "backgroundUrl": "背景图URL",
+      "coverUrl": "封面图URL",
+      "background": "背景图",
+      "cover": "封面图"
+    }
+  },
+  "tags": {
+    "title": "标签管理",
+    "description": "管理平台所有标签",
+    "addTag": "添加标签",
+    "searchPlaceholder": "搜索标签名称...",
+    "editTag": "编辑标签",
+    "editTagDesc": "修改标签信息",
+    "addTagDesc": "创建新标签",
+    "deleteConfirm": "确定要删除标签 \"{name}\" 吗？此操作不可撤销。",
+    "empty": "暂无标签数据",
+    "table": {
+      "tag": "标签",
+      "articleCount": "文章数",
+      "followCount": "关注数",
+      "createdAt": "创建时间"
+    }
+  },
+  "orders": {
+    "title": "订单管理",
+    "description": "管理平台所有订单",
+    "searchPlaceholder": "搜索用户ID...",
+    "empty": "暂无订单数据",
+    "confirmCancel": "确认取消订单",
+    "cancelConfirm": "确定要取消订单 \"{orderNo}\" 吗？",
+    "filter": {
+      "status": "状态",
+      "allStatus": "全部状态",
+      "type": "类型",
+      "allTypes": "全部类型"
+    },
+    "table": {
+      "orderNo": "订单号",
+      "title": "标题",
+      "type": "类型",
+      "amount": "金额",
+      "paymentMethod": "支付方式"
+    },
+    "detail": {
+      "title": "订单详情",
+      "description": "查看订单详细信息",
+      "orderType": "订单类型",
+      "orderAmount": "订单金额",
+      "orderStatus": "订单状态",
+      "userId": "用户ID",
+      "createdAt": "创建时间",
+      "paidAt": "支付时间",
+      "details": "订单详情",
+      "membershipType": "会员类型",
+      "plan": "套餐",
+      "duration": "时长",
+      "totalAmount": "总金额",
+      "remark": "备注"
+    }
+  },
+  "imageCrop": {
+    "title": "裁剪图片",
+    "description": "拖拽调整位置，滚轮或双指缩放",
+    "selectImage": "请选择图片文件",
+    "selectImageFirst": "请先选择图片",
+    "processFailed": "图片处理失败",
+    "uploadHint": "点击或拖拽图片到此处上传",
+    "supportedFormats": "支持 JPG、PNG、GIF 格式",
+    "rotateLeft": "向左旋转",
+    "rotateRight": "向右旋转",
+    "zoomHint": "滚轮或双指缩放 · 拖拽调整位置",
+    "reselectImage": "重新选择图片"
+  },
+  "coser": {
+    "list": "Coser列表",
+    "listDesc": "浏览所有Coser，发现精彩的Cosplay作品集",
+    "allCosers": "全部 Coser",
+    "browseAll": "在 {siteName} 浏览全部 {total} 位 Coser 及其 Cosplay 写真图集。",
+    "articlesCount": "{count} 套图集",
+    "worksCount": "{count} 套",
+    "viewWorks": "查看 {name} 的Cosplay作品集",
+    "totalCount": "共 {count} 位Coser",
+    "empty": "暂无Coser",
+    "searchPlaceholder": "搜索 Coser...",
+    "searchWorks": "搜索作品...",
+    "worksLabel": "作品",
+    "allWorks": "全部作品",
+    "sortLabel": "排序",
+    "sortLatest": "最新",
+    "sortPopular": "最热",
+    "sortViews": "最多浏览",
+    "topWorks": "常出作品",
+    "alsoWorkedWith": "同样出过 {tag} 的 coser",
+    "otherCosers": "其他 Coser",
+    "noWorks": "暂无作品",
+    "worksTotal": "共 {count} 套作品",
+    "autoDesc": "收录 {name} 全部 {count} 套 Cosplay 写真图集。",
+    "autoDescWithTags": "收录 {name} 全部 {count} 套 Cosplay 写真图集，包括 {tags} 等。",
+    "browseHint": "在 {siteName} 在线浏览高清原图。",
+    "backToCosers": "全部 Coser"
+  },
+  "nsfwPage": {
+    "title": "NSFW",
+    "description": "仅登录用户可见的 NSFW 内容",
+    "loginRequired": "该区域仅登录用户可访问",
+    "loginButton": "去登录",
+    "totalCount": "共 {count} 篇",
+    "empty": "暂无 NSFW 内容"
+  },
+  "discover": {
+    "title": "发现",
+    "popularCosers": "热门Coser",
+    "popularArticles": "热门推荐",
+    "articlesCount": "{count} 套",
+    "totalArticles": "共 {total} 套图集",
+    "empty": "暂无文章",
+    "coserWorks": "{name} - Cosplay作品集"
+  },
+  "parodyPage": {
+    "title": "作品",
+    "coserLabel": "Coser",
+    "allCharacters": "全部角色",
+    "articlesCount": "共 {count} 套图集",
+    "empty": "暂无图集",
+    "charactersTitle": "角色分类"
+  },
+  "cosersPage": {
+    "title": "Coser列表",
+    "description": "浏览所有Coser，发现精彩的Cosplay作品集",
+    "keywords": "coser,cosplay,二次元,角色扮演,图集"
+  },
+  "article": {
+    "notFound": "文章不存在或已被删除",
+    "backToHome": "返回首页",
+    "uncategorized": "未指定 Coser",
+    "uncategorizedAvatar": "{name}的头像",
+    "liked": "点赞成功",
+    "unliked": "取消点赞",
+    "favorited": "收藏成功",
+    "unfavorited": "取消收藏",
+    "operationFailed": "操作失败",
+    "linkCopied": "链接已复制到剪贴板",
+    "favoriteAction": "收藏",
+    "share": "分享",
+    "downloadResources": "下载资源",
+    "download": "下载",
+    "noDownloadResources": "暂无下载资源，如需下载请联系站点管理员",
+    "coserLabel": "Coser",
+    "tagsLabel": "作品",
+    "characterLabel": "角色",
+    "contentLabel": "内容",
+    "photoCount": "{count} 张照片",
+    "downloadCount": "下载 ({count})",
+    "resourcesCount": "共 {count} 个下载资源",
+    "password": "密码",
+    "extractionCode": "提取码",
+    "passwordCopied": "密码已复制",
+    "extractionCodeCopied": "提取码已复制",
+    "remainingImages": "还有 {count} 张图片未解锁",
+    "payToView": "支付 {price} 元查看完整内容",
+    "vipCanViewAll": "VIP会员可查看全部",
+    "loginToViewMore": "登录后可查看更多内容",
+    "loginToView": "登录查看更多",
+    "openVip": "开通VIP",
+    "payToUnlock": "支付 {price} 元解锁",
+    "noImages": "暂无图片内容",
+    "loginToViewButton": "登录查看更多",
+    "openVipButton": "开通VIP",
+    "payToUnlockButton": "支付 {price} 元解锁",
+    "aria": {
+      "viewCount": "浏览量 {count}",
+      "like": "点赞",
+      "unlike": "取消点赞",
+      "favorite": "收藏",
+      "unfavorite": "取消收藏",
+      "share": "分享文章",
+      "commentCount": "评论数 {count}"
+    },
+    "downloadType": {
+      "115": "115网盘",
+      "baidu": "百度网盘",
+      "quark": "夸克网盘",
+      "aliyun": "阿里云盘",
+      "onedrive": "OneDrive",
+      "google": "Google Drive",
+      "dropbox": "Dropbox",
+      "lanzou": "蓝奏云",
+      "mega": "Mega",
+      "xunlei": "迅雷",
+      "pikpak": "PikPak",
+      "telegram": "Telegram",
+      "direct": "直链下载",
+      "other": "其他",
+      "unknown": "未知"
+    },
+    "recommendations": "热门推荐",
+    "noRecommendations": "暂无推荐",
+    "sameCharacter": "同角色推荐",
+    "sameWork": "同作品 · {work} 推荐",
+    "loadMore": "加载更多",
+    "publishedAt": "发布于",
+    "downloadPageTitle": "下载",
+    "downloadVerifyRequired": "请完成人机验证以获取下载链接。",
+    "downloadVerifyNotConfigured": "人机验证未配置，暂时无法获取下载链接，请联系站点管理员",
+    "downloadVerifyCheckbox": "请验证您是真人",
+    "downloadVerifiedHint": "验证通过，请选择下载方式",
+    "downloadVerifyLoading": "正在验证...",
+    "downloadVerifyRetry": "重试",
+    "downloadVerifyFailed": "验证失败，请重试",
+    "downloadVerifyPoweredBy": "由 Cloudflare 提供人机验证",
+    "downloadsCount": "{count} 个下载",
+    "backToArticle": "返回图集",
+    "openDownload": "打开下载链接",
+    "downloadInstructions": "点击下方链接前往网盘 / 直链下载；如有提取码请先复制。"
+  },
+  "component": {
+    "article": {
+      "noImage": "暂无图片",
+      "cover": "{title} - {coser} 高清图集封面",
+      "avatar": "{name}的头像",
+      "download": "下载",
+      "imageCount": "{count}P"
+    },
+    "articleGrid": {
+      "empty": "暂无内容"
+    },
+    "imageGallery": {
+      "preview": "图片预览",
+      "reset": "重置",
+      "requireMembership": "需要会员",
+      "loadMore": "加载更多",
+      "openImage": "查看第 {index} 张图片",
+      "zoomIn": "放大",
+      "zoomOut": "缩小",
+      "imageAlt": "图集图片 {index}"
+    },
+    "userDropdown": {
+      "login": "登录",
+      "register": "注册",
+      "user": "用户",
+      "vip": "会员",
+      "enterDashboard": "进入后台",
+      "profile": "个人中心",
+      "settings": "设置",
+      "logout": "退出登录"
+    },
+    "footer": {
+      "aboutUs": "关于我们",
+      "contactUs": "联系我们",
+      "joinUs": "加入我们",
+      "helpCenter": "帮助中心",
+      "privacyPolicy": "隐私政策",
+      "termsOfService": "服务条款",
+      "weibo": "微博",
+      "wechat": "微信公众号",
+      "qqGroup": "QQ群",
+      "description": "专业的Cosplay图集展示平台，汇聚海量优质Cosplay作品，为用户提供最佳的浏览体验。",
+      "followUs": "关注我们"
+    },
+    "imageCropDialog": {
+      "uploadFailed": "上传失败",
+      "cancel": "取消",
+      "confirm": "确认"
+    },
+    "articleComments": {
+      "title": "全部评论",
+      "empty": "暂无评论，快来抢沙发吧",
+      "reply": "回复",
+      "viewMore": "查看更多 {count} 条回复",
+      "repliedTo": "回复了",
+      "user": "用户",
+      "placeholder": "写下你的评论...",
+      "submit": "发送",
+      "loginToComment": "登录后才能评论",
+      "commentSuccess": "评论成功",
+      "commentFailed": "评论失败，请重试",
+      "commentEmpty": "评论内容不能为空"
+    }
+  },
+  "legal": {
+    "userAgreement": {
+      "title": "用户协议",
+      "description": "用户服务协议",
+      "lastUpdated": "最后更新：2024年1月1日",
+      "section1": {
+        "title": "1. 协议的接受",
+        "content": "欢迎使用本平台。在使用本平台服务之前，请您仔细阅读并充分理解本协议的全部内容。您使用本平台服务即表示您已阅读、理解并同意接受本协议的全部内容。如果您不同意本协议的任何内容，请立即停止使用本平台服务。"
+      },
+      "section2": {
+        "title": "2. 服务说明",
+        "content": "本平台是一个专业的 Cosplay 图集展示平台，为用户提供图集浏览、上传、分享等服务。我们致力于为用户提供优质的内容和良好的使用体验。"
+      },
+      "section3": {
+        "title": "3. 用户注册",
+        "content": "您需要注册成为本平台用户才能使用部分服务。注册时，您应提供真实、准确、完整的个人信息，并及时更新。您应对您的账号和密码负责，因您的账号产生的所有行为由您承担责任。"
+      },
+      "section4": {
+        "title": "4. 用户行为规范",
+        "content": "您在使用本平台服务时，应遵守中华人民共和国相关法律法规，不得利用本平台从事违法违规活动。您不得上传、发布含有违法、暴力、色情、侵权等内容的信息。我们有权对违规内容进行删除，并对违规用户进行处罚。"
+      },
+      "section5": {
+        "title": "5. 知识产权",
+        "content": "本平台的所有内容，包括但不限于文字、图片、视频、音频、软件、程序、版面设计等，均受著作权法、商标法和其他法律法规的保护。未经授权，任何人不得复制、传播、展示、镜像、上传、下载使用本平台内容。"
+      },
+      "section6": {
+        "title": "6. 隐私保护",
+        "content": "我们重视用户隐私保护，将按照《隐私政策》的规定收集、使用、存储和保护您的个人信息。请您仔细阅读我们的隐私政策。"
+      },
+      "section7": {
+        "title": "7. 免责声明",
+        "content": "本平台对用户上传的内容不承担审查义务。用户上传的内容仅代表用户个人观点，与本平台无关。因用户上传内容引起的任何纠纷，由用户自行承担责任。本平台不对因不可抗力或其他本平台无法控制的原因造成的服务中断或其他缺陷承担责任。"
+      },
+      "section8": {
+        "title": "8. 协议的修改和终止",
+        "content": "我们有权根据需要修改本协议，修改后的协议将在本平台公布。如果您不同意修改后的协议，可以停止使用本平台服务。您继续使用本平台服务将被视为接受修改后的协议。"
+      }
+    },
+    "privacyPolicy": {
+      "title": "隐私政策",
+      "description": "隐私保护政策",
+      "lastUpdated": "最后更新：2024年1月1日",
+      "section1": {
+        "title": "1. 引言",
+        "content": "我们非常重视用户的隐私保护。本隐私政策说明了我们如何收集、使用、存储和保护您的个人信息。请您仔细阅读本政策，以了解我们对您个人信息的处理方式。"
+      },
+      "section2": {
+        "title": "2. 我们收集的信息",
+        "content": "为了向您提供服务，我们可能会收集以下信息：",
+        "item1": "账户信息：用户名、邮箱、手机号码、密码等",
+        "item2": "个人资料：昵称、头像、个人简介等",
+        "item3": "使用信息：浏览记录、搜索记录、点赞收藏记录等",
+        "item4": "设备信息：设备型号、操作系统、IP地址等"
+      },
+      "section3": {
+        "title": "3. 信息的使用",
+        "content": "我们收集的信息将用于以下目的：",
+        "item1": "提供、维护和改进我们的服务",
+        "item2": "处理您的请求和交易",
+        "item3": "向您发送服务通知和更新",
+        "item4": "分析用户行为，优化用户体验"
+      },
+      "section4": {
+        "title": "4. 信息的共享",
+        "content": "我们不会向第三方出售、出租或以其他方式披露您的个人信息，除非：(1) 获得您的明确同意；(2) 法律法规要求；(3) 为保护我们或他人的合法权益所必需。"
+      },
+      "section5": {
+        "title": "5. 信息的安全",
+        "content": "我们采取合理的安全措施保护您的个人信息，包括加密存储、访问控制等。但请注意，没有任何安全措施是绝对安全的，我们无法保证信息的绝对安全。"
+      },
+      "section6": {
+        "title": "6. 您的权利",
+        "content": "您有权访问、更正、删除您的个人信息。您可以通过账户设置页面管理您的信息，或联系我们的客服团队。"
+      },
+      "section7": {
+        "title": "7. Cookie 和类似技术",
+        "content": "我们使用 Cookie 和类似技术来改善用户体验、分析网站流量。您可以通过浏览器设置管理 Cookie，但这可能影响某些功能的使用。"
+      },
+      "section8": {
+        "title": "8. 政策更新",
+        "content": "我们可能会不时更新本隐私政策。更新后的政策将在本平台公布，并在公布后立即生效。我们建议您定期查看本政策以了解最新信息。"
+      }
+    }
+  },
+  "notFound": {
+    "title": "页面不存在",
+    "description": "您访问的页面可能已被删除或地址有误",
+    "backHome": "返回首页"
+  },
+  "admin": {
+    "actions": "操作",
+    "search": "搜索",
+    "empty": "暂无数据",
+    "create": "新增",
+    "edit": "编辑",
+    "delete": "删除",
+    "save": "保存",
+    "cancel": "取消",
+    "confirmDelete": "确定要删除 \"{name}\" 吗？此操作不可撤销。",
+    "createSuccess": "创建成功",
+    "updateSuccess": "更新成功",
+    "deleteSuccess": "删除成功",
+    "operationFailed": "操作失败，请稍后重试",
+    "backToFront": "返回前台",
+    "unauthorized": "需要管理员权限才能访问后台",
+    "quickCreate": {
+      "title": "新建{target}",
+      "coser": "Coser",
+      "work": "作品",
+      "character": "角色",
+      "name": "名称",
+      "namePlaceholder": "请输入名称",
+      "description": "简介（可选）",
+      "image": "图片地址（可选）",
+      "submit": "创建并选中",
+      "needWork": "请先选择作品，再新建角色",
+      "success": "创建成功，已自动选中",
+      "creating": "创建中..."
+    },
+    "searchPlaceholder": "搜索...",
+    "view": "查看",
+    "detail": "详情",
+    "all": "全部",
+    "comments": {
+      "title": "评论管理",
+      "description": "管理平台所有评论",
+      "searchPlaceholder": "搜索评论内容...",
+      "table": {
+        "content": "评论内容",
+        "author": "作者",
+        "article": "文章",
+        "likes": "点赞",
+        "replies": "回复",
+        "status": "状态",
+        "createdAt": "发布时间"
+      },
+      "form": {
+        "content": "评论内容",
+        "status": "状态"
+      }
+    },
+    "roles": {
+      "title": "角色管理",
+      "description": "管理平台角色与权限",
+      "add": "添加角色",
+      "searchPlaceholder": "搜索角色名称...",
+      "table": {
+        "name": "角色名称",
+        "displayName": "显示名称",
+        "description": "描述",
+        "permissions": "权限数量",
+        "status": "状态"
+      },
+      "form": {
+        "name": "角色名称",
+        "displayName": "显示名称",
+        "description": "描述"
+      }
+    },
+    "permissions": {
+      "title": "权限管理",
+      "description": "管理平台权限项",
+      "add": "添加权限",
+      "searchPlaceholder": "搜索权限名称...",
+      "table": {
+        "name": "权限名称",
+        "description": "描述"
+      },
+      "form": {
+        "name": "权限名称",
+        "description": "描述"
+      }
+    },
+    "parodies": {
+      "title": "作品管理",
+      "description": "管理平台作品与角色",
+      "add": "添加作品",
+      "searchPlaceholder": "搜索作品名称...",
+      "table": {
+        "work": "作品",
+        "characters": "角色数",
+        "articles": "文章数",
+        "status": "状态",
+        "sort": "排序"
+      },
+      "form": {
+        "name": "作品名称",
+        "description": "作品描述",
+        "sort": "排序",
+        "status": "状态",
+        "cover": "封面图",
+        "avatar": "头像",
+        "characterName": "角色名称"
+      }
+    },
+    "payments": {
+      "title": "支付管理",
+      "description": "管理平台支付记录",
+      "searchPlaceholder": "搜索订单号...",
+      "table": {
+        "orderNo": "订单号",
+        "user": "用户",
+        "amount": "金额",
+        "method": "支付方式",
+        "status": "状态",
+        "createdAt": "创建时间"
+      }
+    },
+    "settings": {
+      "title": "系统设置",
+      "description": "管理站点配置项",
+      "add": "新增配置",
+      "table": {
+        "key": "配置键",
+        "value": "配置值",
+        "description": "描述",
+        "group": "分组"
+      },
+      "form": {
+        "key": "配置键",
+        "value": "配置值",
+        "description": "描述",
+        "group": "分组"
+      },
+      "saveAll": "保存当前分组"
+    },
+    "groups": {
+      "site": "网站设置",
+      "user": "用户设置",
+      "membership": "会员设置",
+      "content": "内容设置",
+      "audit": "内容审核",
+      "payment": "支付设置",
+      "advertisement": "广告设置",
+      "seo": "SEO 设置",
+      "invite": "邀请设置",
+      "commission": "佣金设置",
+      "favorite": "收藏夹设置",
+      "app": "APP 设置",
+      "security": "安全设置",
+      "system": "系统设置"
+    },
+    "articles": {
+      "title": "文章",
+      "add": "新建文章"
+    },
+    "categories": {
+      "add": "新建 Coser"
+    },
+    "users": {
+      "add": "新建用户"
+    }
+  },
+  "period": {
+    "month": "/ 月",
+    "quarter": "/ 季",
+    "halfYear": "/ 半年",
+    "year": "/ 年",
+    "lifetime": "一次性"
+  },
+  "plans": {
+    "monthly": "月度会员",
+    "quarterly": "季度会员",
+    "halfYear": "半年会员",
+    "yearly": "年度会员",
+    "lifetime": "永久会员"
+  },
+  "discount": {
+    "lifetime": "限时特惠"
+  },
+  "features": {
+    "unlimitedBrowse": "无限浏览全部图集",
+    "hdDownload": "高清原图下载",
+    "vipBadge": "专属会员标识",
+    "prioritySupport": "优先客服支持",
+    "exclusiveContent": "会员专属内容",
+    "adFree": "全站无广告"
+  },
+  "imageCropDialog": {
+    "cancel": "取消",
+    "confirm": "确认裁剪"
+  }
+}

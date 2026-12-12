@@ -1,0 +1,171 @@
+---
+import Avatar from '@/components/ui/Avatar.astro';
+import Button from '@/components/ui/Button.astro';
+import Dialog from '@/components/ui/Dialog.astro';
+import Icon from '@/components/ui/Icon.astro';
+import type { Comment } from '@/lib/validation/models';
+import type { Translator } from '@/lib/i18n';
+import { timeAgo } from '@/lib/format';
+import type { Locale } from '@/lib/i18n';
+import type { User } from '@/lib/validation/models';
+
+interface Props {
+  articleId: string | number;
+  comments: Comment[];
+  count: number;
+  t: Translator;
+  locale: Locale;
+  user: User | null;
+  isAuthenticated: boolean;
+  action: string;
+}
+
+const {
+  articleId,
+  comments,
+  count,
+  t,
+  locale,
+  user,
+  isAuthenticated,
+  action,
+} = Astro.props;
+
+const repliedTo = t('component.articleComments.repliedTo');
+---
+
+<Button
+  variant="default"
+  size="icon"
+  class="fixed right-4 bottom-4 z-40 h-11 w-11 rounded-full shadow-lg transition-shadow hover:shadow-xl"
+  data-dialog-open="comments-dialog"
+  aria-label={t('component.articleComments.title')}
+>
+  <Icon name="message-circle" size={20} />
+  {
+    count > 0 && (
+      <span class="absolute -top-1 -right-1 flex h-5 min-w-5 items-center justify-center rounded-full bg-red-500 px-1 text-xs font-medium text-white">
+        {count > 99 ? '99+' : count}
+      </span>
+    )
+  }
+</Button>
+
+<Dialog
+  id="comments-dialog"
+  title={`${t('component.articleComments.title')} (${count})`}
+  size="sm:max-w-xl md:max-w-2xl lg:max-w-3xl"
+  panelClass="flex max-h-[85vh] min-h-0 flex-col overflow-hidden"
+>
+  <div class="flex min-h-0 flex-1 flex-col gap-3">
+    <form
+      action={action}
+      method="post"
+      data-ajax-form
+      data-loading={t('component.articleComments.submit')}
+      class="flex shrink-0 gap-3 border-b pb-3"
+    >
+      <input type="hidden" name="articleId" value={articleId} />
+      <input type="hidden" name="locale" value={locale} />
+      <Avatar
+        src={user?.avatar}
+        alt={user?.nickname ?? '?'}
+        fallback={user?.nickname ?? user?.username ?? '?'}
+        size="lg"
+        class="h-10 w-10 shrink-0"
+      />
+      <div class="flex flex-1 flex-col gap-2">
+        <textarea
+          name="content"
+          rows="2"
+          class="border-input min-h-[60px] w-full resize-none rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+          placeholder={isAuthenticated
+            ? t('component.articleComments.placeholder')
+            : t('component.articleComments.loginToComment')}
+          disabled={!isAuthenticated}
+        ></textarea>
+        <div class="flex justify-end">
+          <Button type="submit" size="sm" disabled={!isAuthenticated}>
+            <Icon name="send" size={16} />
+            {t('component.articleComments.submit')}
+          </Button>
+        </div>
+      </div>
+    </form>
+
+    <div class="min-h-0 flex-1 space-y-4 overflow-y-auto">
+      {
+        comments.length === 0 ? (
+          <p class="text-muted-foreground py-10 text-center">
+            {t('component.articleComments.empty')}
+          </p>
+        ) : (
+          comments.map((comment) => (
+            <div class="flex gap-3">
+              <Avatar
+                src={comment.author?.avatar}
+                alt={comment.author?.nickname ?? '?'}
+                fallback={comment.author?.nickname ?? '?'}
+                size="lg"
+                class="h-10 w-10 shrink-0"
+              />
+              <div class="min-w-0 flex-1">
+                <div class="flex items-center gap-2">
+                  <span class="text-sm font-medium">{comment.author?.nickname}</span>
+                  <span class="text-muted-foreground text-xs">
+                    {timeAgo(comment.createdAt, locale)}
+                  </span>
+                </div>
+                <p class="mt-1 text-sm wrap-break-word">{comment.content}</p>
+                <div class="mt-2 flex items-center gap-4">
+                  <span class="text-muted-foreground flex items-center gap-1 text-xs">
+                    <Icon name="heart" size={14} />
+                    {comment.likes}
+                  </span>
+                  <span class="text-muted-foreground text-xs">
+                    {t('component.articleComments.reply')}
+                  </span>
+                </div>
+
+                {(comment.replies?.length ?? 0) > 0 && (
+                  <div class="border-muted mt-3 space-y-3 border-l-2 pl-3">
+                    {(comment.replies as Array<Record<string, unknown>>).slice(0, 2).map((reply) => {
+                      const author = reply.author as { nickname?: string; avatar?: string } | undefined;
+                      const parent = reply.parent as { author?: { nickname?: string } } | undefined;
+                      return (
+                        <div class="flex gap-2">
+                          <Avatar
+                            src={author?.avatar}
+                            alt={author?.nickname ?? '?'}
+                            fallback={author?.nickname ?? '?'}
+                            class="h-8 w-8 shrink-0"
+                          />
+                          <div class="min-w-0 flex-1">
+                            <div class="flex items-center gap-2">
+                              <span class="text-sm font-medium">{author?.nickname}</span>
+                              <span class="text-muted-foreground text-xs">
+                                {repliedTo} {parent?.author?.nickname ?? t('component.articleComments.user')}
+                              </span>
+                            </div>
+                            <p class="mt-0.5 text-sm wrap-break-word">{String(reply.content ?? '')}</p>
+                          </div>
+                        </div>
+                      );
+                    })}
+                    {(comment.replies?.length ?? 0) > 2 && (
+                      <span class="text-primary text-xs">
+                        {t('component.articleComments.viewMore', {
+                          count: (comment.replies?.length ?? 0) - 2,
+                        })}
+                      </span>
+                    )}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))
+        )
+      }
+    </div>
+  </div>
+</Dialog>

@@ -1,0 +1,433 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import AdSlot from '@/components/common/AdSlot.astro';
+import Breadcrumbs from '@/components/common/Breadcrumbs.astro';
+import ArticleCard from '@/components/article/ArticleCard.astro';
+import ImageGallery from '@/components/article/ImageGallery.astro';
+import ArticleComments from '@/components/article/ArticleComments.astro';
+import Badge from '@/components/ui/Badge.astro';
+import Button from '@/components/ui/Button.astro';
+import Icon from '@/components/ui/Icon.astro';
+import { getArticleRecommendations, getArticleRelated, getArticles, getCommentCount, getComments } from '@/lib/api/endpoints';
+import { pageContext } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+import { formatDate } from '@/lib/format';
+import { articleJsonLd, breadcrumbJsonLd, absoluteUrl } from '@/lib/seo';
+import { pageContainer } from '@/lib/layout';
+import type { Article } from '@/lib/validation/models';
+
+interface Props {
+  id: string;
+  /** 由页面预先取好（查不到时页面渲染 404 视图，不会进入本组件） */
+  article: Article;
+}
+
+const { id, article } = Astro.props;
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+const auth = session.auth;
+
+const [recommendations, related, sidebarFallback, commentCount, comments] = await Promise.all([
+  getArticleRecommendations(id, auth),
+  getArticleRelated(id, auth),
+  getArticles({ page: 1, limit: 12 }),
+  getCommentCount(id),
+  getComments(id, { page: 1, limit: 50 }, session.isAuthenticated ? auth : undefined),
+]);
+
+// 侧栏：推荐不足时用最新文章兜底
+const sidebarArticles = (recommendations.length > 0 ? recommendations : sidebarFallback.data)
+  .filter((item) => item.id !== Number(id))
+  .slice(0, 8);
+
+// 同角色聚合
+const sameCharacterCosers = (() => {
+  const map = new Map<number, { id: number; name: string; avatar?: string; count: number }>();
+  for (const item of related.sameCharacter) {
+    const category = item.category;
+    if (!category?.id) continue;
+    const existing = map.get(category.id);
+    if (existing) existing.count += 1;
+    else map.set(category.id, { id: category.id, name: category.name, avatar: category.avatar ?? undefined, count: 1 });
+  }
+  return [...map.values()];
+})();
+
+const imageUrls = article.images ?? [];
+const imageCount = article.imageCount ?? imageUrls.length;
+const canViewAllImages = imageCount === imageUrls.length;
+const remainingImages = imageCount > imageUrls.length ? imageCount - imageUrls.length : 0;
+
+const articlePath = `/article/${id}`;
+const articleUrl = absoluteUrl(localizePath(articlePath, locale));
+const coverImage = article.cover || imageUrls[0];
+
+const seo = ctx.seo({
+  title: article.title,
+  description:
+    article.summary ||
+    `${article.title} - ${locale === 'zh' ? '高清图集' : 'HD Gallery'}`,
+  keywords: [config?.seo_long_tail_keywords, config?.seo_article_page_keywords]
+    .filter(Boolean)
+    .join(',')
+    .split(',')
+    .filter(Boolean),
+  canonical: localizePath(articlePath, locale),
+  image: coverImage,
+  type: 'article',
+  publishedTime: article.createdAt ?? undefined,
+  authors: article.author?.nickname ? [article.author.nickname] : undefined,
+  // 成人内容页不进索引：既不污染站点整体评级，也不会被 SafeSearch 判定为成人站点
+  noIndex: Boolean(article.isNsfw),
+});
+
+const jsonLd = [
+  articleJsonLd({
+    title: article.title,
+    description: article.summary || `${article.title}`,
+    url: articleUrl,
+    images: coverImage ? [coverImage, ...imageUrls.slice(0, 4)] : undefined,
+    datePublished: article.createdAt ?? undefined,
+    dateModified: article.updatedAt ?? undefined,
+    authorName: article.author?.nickname ?? undefined,
+    publisherName: config?.site_name ?? '',
+    publisherLogo: config?.site_logo ?? absoluteUrl('/favicon.svg'),
+  }),
+  breadcrumbJsonLd([
+    { name: t('nav.home'), url: absoluteUrl(localizePath('/', locale)) },
+    { name: t('nav.coser'), url: absoluteUrl(localizePath('/cosers', locale)) },
+    { name: article.title, url: articleUrl },
+  ]),
+];
+---
+
+<MainLayout
+  {seo}
+  {locale}
+  path={articlePath}
+  {t}
+  {session}
+  {config}
+  {pathname}
+  {jsonLd}
+>
+  <AdSlot type="articleTop" {config} />
+
+  <div class={pageContainer('wide')}>
+    <Breadcrumbs
+      items={[
+        { name: t('nav.home'), href: localizePath('/', locale) },
+        { name: 'Cosers', href: localizePath('/cosers', locale) },
+        {
+          name: article.category?.name || t('article.uncategorized'),
+          href: article.category?.id
+            ? localizePath(`/cosers/${article.category.id}`, locale)
+            : undefined,
+        },
+      ]}
+    />
+
+    <div class="flex flex-col gap-8 lg:flex-row">
+      <article class="min-w-0 flex-1 space-y-6">
+        <header class="space-y-4">
+          <div class="flex flex-wrap items-start justify-between gap-4">
+            <div class="flex flex-wrap items-center gap-2">
+              <h1 class="text-2xl font-bold md:text-3xl">{article.title}</h1>
+              {article.isNsfw && <Badge variant="destructive" class="text-xs">NSFW</Badge>}
+            </div>
+            <a
+              href={localizePath(`/download/cosplay/${article.id}`, locale)}
+              target="_blank"
+              rel="noopener noreferrer"
+              class="shrink-0"
+            >
+              <Button>
+                <Icon name="download" size={16} />
+                {t('article.download')}
+              </Button>
+            </a>
+          </div>
+
+          <div class="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
+            <span class="inline-flex items-center gap-1.5">
+              <Icon name="calendar-days" size={16} />
+              {formatDate(article.createdAt, locale)}
+            </span>
+            {
+              article.work && (
+                <span class="inline-flex flex-wrap items-center gap-1.5">
+                  <span>{t('article.tagsLabel')}：</span>
+                  <a href={localizePath(`/parody/${article.work.id}`, locale)}>
+                    <Badge variant="secondary" class="hover:text-primary">
+                      {article.work.name}
+                    </Badge>
+                  </a>
+                </span>
+              )
+            }
+            {
+              article.character && (
+                <span class="inline-flex flex-wrap items-center gap-1.5">
+                  <span>{t('article.characterLabel')}：</span>
+                  <a
+                    href={localizePath(
+                      article.work
+                        ? `/parody/${article.work.id}?character=${article.character.id}`
+                        : '#',
+                      locale,
+                    )}
+                  >
+                    <Badge variant="outline" class="hover:text-primary">
+                      {article.character.name}
+                    </Badge>
+                  </a>
+                </span>
+              )
+            }
+            <a
+              href={localizePath(`/cosers/${article.category?.id ?? ''}`, locale)}
+              class="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
+            >
+              <Icon name="user" size={16} />
+              {article.category?.name || t('article.uncategorized')}
+            </a>
+          </div>
+
+          <div class="flex flex-wrap items-center gap-2 text-sm">
+            <span class="text-muted-foreground inline-flex items-center gap-1 px-2 py-1">
+              <Icon name="eye" size={16} />
+              {article.views}
+            </span>
+            <span class="text-muted-foreground inline-flex items-center gap-1 px-2 py-1">
+              <Icon name="message-circle" size={16} />
+              {article.commentCount}
+            </span>
+          </div>
+
+          {
+            article.content && (
+              <p class="text-muted-foreground">{article.content}</p>
+            )
+          }
+        </header>
+
+        {
+          imageUrls.length > 0 ? (
+            <>
+              <ImageGallery images={imageUrls} {t} priority />
+
+              {!canViewAllImages && remainingImages > 0 && (
+                <div class="flex flex-col items-center justify-center space-y-4 border-t py-10">
+                  <Icon name="lock" size={48} class="text-muted-foreground" />
+                  <p class="text-lg font-medium">
+                    {t('article.remainingImages', { count: remainingImages })}
+                  </p>
+                  {article.requirePayment && article.viewPrice && (
+                    <p class="text-muted-foreground">
+                      {t('article.payToView', { price: article.viewPrice })}
+                    </p>
+                  )}
+                  {article.requireMembership && (
+                    <div class="text-primary flex items-center gap-2">
+                      <Icon name="crown" size={20} />
+                      <span>{t('article.vipCanViewAll')}</span>
+                    </div>
+                  )}
+                  {article.requireLogin && !session.isAuthenticated && (
+                    <p class="text-muted-foreground">{t('article.loginToViewMore')}</p>
+                  )}
+                  {!session.isAuthenticated ? (
+                    <a
+                      href={localizePath(
+                        `/login?redirect=${encodeURIComponent(pathname)}`,
+                        locale,
+                      )}
+                    >
+                      <Button>{t('article.loginToView')}</Button>
+                    </a>
+                  ) : article.requireMembership && !session.user?.membershipStatus ? (
+                    <a href={localizePath('/vip', locale)}>
+                      <Button>
+                        <Icon name="crown" size={16} />
+                        {t('article.openVip')}
+                      </Button>
+                    </a>
+                  ) : article.requirePayment ? (
+                    <Button>{t('article.payToUnlock', { price: article.viewPrice ?? 0 })}</Button>
+                  ) : null}
+                </div>
+              )}
+            </>
+          ) : (
+            <div class="flex flex-col items-center justify-center space-y-4 py-20">
+              <Icon name="lock" size={64} class="text-muted-foreground" />
+              <p class="text-lg font-medium">{t('article.noImages')}</p>
+            </div>
+          )
+        }
+
+        <dl class="grid grid-cols-[72px_1fr] items-start gap-x-4 gap-y-2 border-t pt-6 text-sm">
+          <dt class="text-muted-foreground">{t('article.coserLabel')}</dt>
+          <dd>
+            {
+              article.category ? (
+                <a
+                  href={localizePath(`/cosers/${article.category.id}`, locale)}
+                  class="hover:text-primary"
+                >
+                  {article.category.name}
+                </a>
+              ) : (
+                t('article.uncategorized')
+              )
+            }
+          </dd>
+          <dt class="text-muted-foreground">{t('article.tagsLabel')}</dt>
+          <dd>
+            {
+              article.work ? (
+                <a href={localizePath(`/parody/${article.work.id}`, locale)} class="hover:text-primary">
+                  {article.work.name}
+                </a>
+              ) : (
+                '-'
+              )
+            }
+          </dd>
+          <dt class="text-muted-foreground">{t('article.characterLabel')}</dt>
+          <dd>
+            {
+              article.character ? (
+                <a
+                  href={localizePath(
+                    article.work
+                      ? `/parody/${article.work.id}?character=${article.character.id}`
+                      : '#',
+                    locale,
+                  )}
+                  class="hover:text-primary"
+                >
+                  {article.character.name}
+                </a>
+              ) : (
+                '-'
+              )
+            }
+          </dd>
+          <dt class="text-muted-foreground">{t('article.contentLabel')}</dt>
+          <dd>{t('article.photoCount', { count: imageCount })}</dd>
+          <dt class="text-muted-foreground">{t('article.publishedAt')}</dt>
+          <dd>{formatDate(article.createdAt, locale)}</dd>
+        </dl>
+
+        {
+          sameCharacterCosers.length > 0 && (
+            <section class="space-y-4 border-t pt-6">
+              <h2 class="text-base font-semibold">{t('article.sameCharacter')}</h2>
+              <div class="flex flex-wrap gap-3">
+                {sameCharacterCosers.map((coser) => (
+                  <a
+                    href={localizePath(`/cosers/${coser.id}`, locale)}
+                    class="group hover:border-primary flex w-[150px] flex-col items-center gap-2 rounded-lg border p-3 transition-colors"
+                  >
+                    <div class="bg-muted relative h-16 w-16 overflow-hidden rounded-full">
+                      {coser.avatar ? (
+                        <img
+                          src={coser.avatar}
+                          alt={coser.name}
+                          class="h-full w-full object-cover"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div class="flex h-full items-center justify-center">
+                          <Icon name="user" size={24} class="text-muted-foreground/40" />
+                        </div>
+                      )}
+                    </div>
+                    <p class="group-hover:text-primary line-clamp-1 text-sm font-medium">
+                      {coser.name}
+                    </p>
+                    <p class="text-muted-foreground text-xs">{coser.count} 套</p>
+                  </a>
+                ))}
+              </div>
+            </section>
+          )
+        }
+
+        {
+          related.sameWork.length > 0 && (
+            <section class="space-y-4 border-t pt-6">
+              <h2 class="text-base font-semibold">
+                {t('article.sameWork', { work: article.work?.name ?? '' })}
+              </h2>
+              <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+                {related.sameWork.map((item, index) => (
+                  <ArticleCard article={item} {locale} {t} priority={index < 4} />
+                ))}
+              </div>
+            </section>
+          )
+        }
+      </article>
+
+      <aside class="hidden w-[300px] shrink-0 lg:block">
+        <h2 class="mb-4 text-base font-semibold">{t('article.recommendations')}</h2>
+        {
+          sidebarArticles.length > 0 ? (
+            <div class="space-y-4">
+              {sidebarArticles.map((item) => {
+                const recImg = item.cover || item.images?.[0];
+                return (
+                  <a
+                    href={localizePath(`/article/${item.id}`, locale)}
+                    class="group flex gap-3"
+                  >
+                    <div class="bg-muted relative h-[60px] w-[96px] shrink-0 overflow-hidden rounded-md">
+                      {recImg ? (
+                        <img
+                          src={recImg}
+                          alt={item.title}
+                          class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                          loading="lazy"
+                        />
+                      ) : (
+                        <div class="text-muted-foreground flex h-full items-center justify-center text-xs">
+                          {t('article.noImages')}
+                        </div>
+                      )}
+                    </div>
+                    <div class="min-w-0 flex-1">
+                      <h3 class="group-hover:text-primary line-clamp-2 text-sm leading-snug transition-colors">
+                        {item.title}
+                      </h3>
+                      <p class="text-muted-foreground mt-1 text-xs">
+                        {formatDate(item.createdAt, locale)}
+                      </p>
+                    </div>
+                  </a>
+                );
+              })}
+            </div>
+          ) : (
+            <p class="text-muted-foreground text-sm">{t('article.noRecommendations')}</p>
+          )
+        }
+      </aside>
+    </div>
+  </div>
+
+  <AdSlot type="articleBottom" {config} />
+
+  <ArticleComments
+    articleId={article.id}
+    {comments}
+    count={commentCount}
+    {t}
+    {locale}
+    user={session.user}
+    isAuthenticated={session.isAuthenticated}
+    action="/api/comments"
+  />
+</MainLayout>

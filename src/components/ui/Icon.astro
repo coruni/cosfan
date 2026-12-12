@@ -1,0 +1,50 @@
+---
+/**
+ * 原生图标组件：直接内联 Lucide 路径，零运行时依赖、无 JS。
+ */
+import { ICON_PATHS, type IconName } from './icon-data';
+import { ICON_EXTRA, type IconExtraName } from './icon-extra';
+import { cn } from '@/lib/utils';
+
+const ALL_ICONS = { ...ICON_PATHS, ...ICON_EXTRA } as Record<string, string>;
+
+interface Props {
+  name: IconName | IconExtraName;
+  class?: string;
+  size?: number | string;
+  strokeWidth?: number | string;
+  /** 语义化标签；为空时对读屏隐藏 */
+  label?: string;
+  [key: string]: unknown;
+}
+
+const {
+  name,
+  class: className,
+  size = 16,
+  strokeWidth = 2,
+  label,
+  ...rest
+} = Astro.props;
+
+const paths = ALL_ICONS[name] ?? '';
+const numericSize = typeof size === 'number' ? size : Number(size) || 16;
+---
+
+<svg
+  xmlns="http://www.w3.org/2000/svg"
+  viewBox="0 0 24 24"
+  width={numericSize}
+  height={numericSize}
+  fill="none"
+  stroke="currentColor"
+  stroke-width={strokeWidth}
+  stroke-linecap="round"
+  stroke-linejoin="round"
+  class={cn('shrink-0', className)}
+  aria-hidden={label ? undefined : 'true'}
+  role={label ? 'img' : undefined}
+  aria-label={label}
+  set:html={paths}
+  {...rest}
+/>

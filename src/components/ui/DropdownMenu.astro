@@ -1,0 +1,114 @@
+---
+import { cn } from '@/lib/utils';
+
+interface Props {
+  /** 内容对齐方向（以触发器左右边缘为基准） */
+  align?: 'start' | 'end';
+  /** 内容宽度类 */
+  width?: string;
+  class?: string;
+}
+
+const { align = 'end', width = 'w-56', class: className } = Astro.props;
+---
+
+{/*
+  定位交给脚本处理：面板用 fixed 贴到触发器下方，底部空间不足时自动上翻，
+  左右也会被夹在视口内。
+  之前是 absolute + top-full，挂在侧边栏底部的用户菜单会直接掉出屏幕。
+*/}
+<div data-dropdown data-open="false" data-align={align} class="relative inline-block text-left">
+  <slot name="trigger" />
+  <div
+    data-dropdown-content
+    data-positioned="false"
+    class={cn(
+      'bg-popover text-popover-foreground fixed z-[1200] hidden min-w-[8rem] overflow-hidden rounded-md border p-1 opacity-0 shadow-md transition-opacity duration-100',
+      'data-[open=true]:block data-[positioned=true]:opacity-100',
+      width,
+      className,
+    )}
+    role="menu"
+  >
+    <slot />
+  </div>
+</div>
+<script>
+  /** 触发器与面板之间的间距 */
+  const GAP = 6;
+  /** 距离视口边缘的最小留白 */
+  const MARGIN = 8;
+
+  function positionPanel(menu: HTMLElement): void {
+    const trigger = menu.querySelector<HTMLElement>('[data-dropdown-trigger]') ?? menu;
+    const content = menu.querySelector<HTMLElement>('[data-dropdown-content]');
+    if (!content) return;
+
+    // 先量尺寸（面板此时已是 display:block，只是透明）
+    const rect = trigger.getBoundingClientRect();
+    const panel = content.getBoundingClientRect();
+    const panelW = panel.width || content.offsetWidth;
+    const panelH = panel.height || content.offsetHeight;
+
+    const viewportW = document.documentElement.clientWidth;
+    const viewportH = document.documentElement.clientHeight;
+
+    // 垂直方向：优先向下，放不下则上翻，仍放不下就贴边
+    let top = rect.bottom + GAP;
+    if (top + panelH > viewportH - MARGIN) {
+      const above = rect.top - GAP - panelH;
+      top = above >= MARGIN ? above : Math.max(MARGIN, viewportH - MARGIN - panelH);
+    }
+
+    // 水平方向：按 align 贴边后夹到视口内
+    const align = menu.dataset.align === 'start' ? 'start' : 'end';
+    let left = align === 'start' ? rect.left : rect.right - panelW;
+    if (left + panelW > viewportW - MARGIN) left = viewportW - MARGIN - panelW;
+    if (left < MARGIN) left = MARGIN;
+
+    content.style.top = `${Math.round(top)}px`;
+    content.style.left = `${Math.round(left)}px`;
+    content.dataset.positioned = 'true';
+  }
+
+  const sync = () => {
+    document.querySelectorAll<HTMLElement>('[data-dropdown]').forEach((menu) => {
+      const content = menu.querySelector<HTMLElement>('[data-dropdown-content]');
+      if (!content) return;
+      const open = menu.dataset.open === 'true';
+      content.dataset.open = open ? 'true' : 'false';
+      if (open) {
+        positionPanel(menu);
+      } else {
+        // 关闭时清掉内联定位，避免下次打开时先闪一下旧位置
+        content.dataset.positioned = 'false';
+        content.style.removeProperty('top');
+        content.style.removeProperty('left');
+      }
+    });
+  };
+
+  const observe = () => {
+    document.querySelectorAll<HTMLElement>('[data-dropdown]').forEach((menu) => {
+      if (menu.dataset.bound === 'true') return;
+      menu.dataset.bound = 'true';
+      new MutationObserver(sync).observe(menu, {
+        attributes: true,
+        attributeFilter: ['data-open'],
+      });
+    });
+  };
+
+  const repositionOpen = () => {
+    document.querySelectorAll<HTMLElement>('[data-dropdown][data-open="true"]').forEach((menu) => {
+      positionPanel(menu);
+    });
+  };
+
+  observe();
+  sync();
+
+  // 滚动 / 缩放导致视图变化时重新贴合（捕获阶段才能拿到滚动容器的事件）
+  window.addEventListener('scroll', repositionOpen, { passive: true, capture: true });
+  window.addEventListener('resize', repositionOpen, { passive: true });
+</script>

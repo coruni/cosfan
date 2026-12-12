@@ -1,0 +1,119 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import ArticleGrid from '@/components/article/ArticleGrid.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import Icon from '@/components/ui/Icon.astro';
+import Button from '@/components/ui/Button.astro';
+import { searchArticles } from '@/lib/api/endpoints';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { pageContainer } from '@/lib/layout';
+import { PAGE_SIZE } from '@/lib/constants';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const url = Astro.url;
+const keyword = url.searchParams.get('q') ?? '';
+const sort = url.searchParams.get('sort') ?? 'latest';
+const page = intParam(url, 'page', 1);
+
+const results = keyword
+  ? await searchArticles(keyword, { page, limit: PAGE_SIZE, sort }, session.auth)
+  : { data: [], meta: { total: 0, page: 1, limit: PAGE_SIZE } };
+
+const total = results.meta.total;
+const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+const basePath = localizePath('/search', locale);
+
+const SORT_OPTIONS = [
+  { value: 'latest', label: t('search.sort.latest') },
+  { value: 'popular', label: t('search.sort.popular') },
+  { value: 'likes', label: t('search.sort.likes') },
+];
+
+const seo = ctx.seo({
+  title: t('search.title'),
+  description: t('search.description'),
+  canonical: basePath,
+  noIndex: !keyword,
+});
+---
+
+<MainLayout
+  {seo}
+  {locale}
+  path="/search"
+  {t}
+  {session}
+  {config}
+  {pathname}
+>
+  <div class={pageContainer('default', 'space-y-6')}>
+    <form action={basePath} method="get" class="mb-6">
+      <div class="flex gap-2">
+        <div class="relative flex-1">
+          <Icon
+            name="search"
+            size={16}
+            class="text-muted-foreground absolute top-1/2 left-3 -translate-y-1/2"
+          />
+          <input
+            type="search"
+            name="q"
+            value={keyword}
+            placeholder={t('search.placeholder')}
+            class="border-input h-9 w-full min-w-0 rounded-md border bg-transparent py-1 pr-3 pl-10 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] md:text-sm"
+          />
+        </div>
+        <select
+          name="sort"
+          class="border-input dark:bg-input/30 h-9 w-[140px] rounded-md border bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring"
+          aria-label={t('common.sortBy')}
+        >
+          {
+            SORT_OPTIONS.map((option) => (
+              <option value={option.value} selected={sort === option.value}>
+                {option.label}
+              </option>
+            ))
+          }
+        </select>
+        <Button type="submit">{t('search.search')}</Button>
+      </div>
+    </form>
+
+    {
+      keyword && (
+        <p class="text-muted-foreground">{t('search.resultInfo', { keyword, total })}</p>
+      )
+    }
+
+    {
+      !keyword ? (
+        <div class="text-muted-foreground py-20 text-center">
+          <Icon name="search" size={64} class="mx-auto mb-4 opacity-50" />
+          <p>{t('search.enterKeyword')}</p>
+        </div>
+      ) : (
+        <>
+          <ArticleGrid articles={results.data} {locale} {t} />
+          <Pagination
+            class="mt-8"
+            page={page}
+            totalPages={totalPages}
+            buildUrl={(target) =>
+              withQuery(basePath, {
+                q: keyword,
+                sort: sort !== 'latest' ? sort : undefined,
+                page: target > 1 ? target : undefined,
+              })
+            }
+            {t}
+            caption={t('pagination.pageInfo', { page, total: totalPages })}
+          />
+        </>
+      )
+    }
+  </div>
+</MainLayout>

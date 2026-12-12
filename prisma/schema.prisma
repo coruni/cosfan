@@ -1,0 +1,450 @@
+// Prisma schema —— CosFan 全栈数据模型
+// 说明：上游业务 API 仍是数据权威源；本 schema 用于本地持久化层
+// （会话、缓存登记、后台镜像/离线数据），可逐步承接写入。
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+// ---------------------------------------------------------------- 账号与权限
+
+model User {
+  id             BigInt    @id @default(autoincrement())
+  username       String    @unique @db.VarChar(50)
+  nickname       String?   @db.VarChar(50)
+  email          String?   @unique @db.VarChar(120)
+  phone          String?   @unique @db.VarChar(30)
+  passwordHash   String?   @map("password_hash")
+  avatar         String?
+  description    String?
+  wallet         Decimal   @default(0) @db.Decimal(12, 2)
+  points         Int       @default(0)
+  inviteCode     String?   @unique @map("invite_code") @db.VarChar(32)
+  invitedById    BigInt?   @map("invited_by_id")
+  isMember       Boolean   @default(false) @map("is_member")
+  membershipEnd  DateTime? @map("membership_end")
+  status         String    @default("ACTIVE") @db.VarChar(20)
+  createdAt      DateTime  @default(now()) @map("created_at")
+  updatedAt      DateTime  @updatedAt @map("updated_at")
+
+  roles        UserRole[]
+  articles     Article[]
+  comments     Comment[]
+  orders       Order[]
+  likes        ArticleLike[]
+  favorites    Favorite[]
+  histories    BrowseHistory[]
+  sessions     Session[]
+  transactions WalletTransaction[]
+  invitee      User?    @relation("Invite", fields: [invitedById], references: [id])
+  inviter      User[]   @relation("Invite")
+
+  @@map("users")
+}
+
+model Role {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @unique @db.VarChar(50)
+  label     String?  @db.VarChar(80)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  users       UserRole[]
+  permissions RolePermission[]
+
+  @@map("roles")
+}
+
+model Permission {
+  id        BigInt   @id @default(autoincrement())
+  code      String   @unique @db.VarChar(80)
+  name      String?  @db.VarChar(80)
+  group     String?  @db.VarChar(50)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  roles RolePermission[]
+
+  @@map("permissions")
+}
+
+model UserRole {
+  userId BigInt @map("user_id")
+  roleId BigInt @map("role_id")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+  role Role @relation(fields: [roleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, roleId])
+  @@map("user_roles")
+}
+
+model RolePermission {
+  roleId       BigInt @map("role_id")
+  permissionId BigInt @map("permission_id")
+
+  role       Role       @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+
+  @@id([roleId, permissionId])
+  @@map("role_permissions")
+}
+
+/// 本地会话（cookie 内只存 sid，服务端可撤销）
+model Session {
+  id        String   @id @db.VarChar(64)
+  userId    BigInt   @map("user_id")
+  deviceId  String?  @map("device_id") @db.VarChar(80)
+  userAgent String?  @map("user_agent")
+  ip        String?  @db.VarChar(64)
+  expiresAt DateTime @map("expires_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@map("sessions")
+}
+
+// ---------------------------------------------------------------- 内容
+
+model Category {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @db.VarChar(80)
+  slug        String?  @unique @db.VarChar(80)
+  description String?
+  avatar      String?
+  cover       String?
+  background  String?
+  sort        Int      @default(0)
+  status      String   @default("ENABLED") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  articles Article[]
+
+  @@map("categories")
+}
+
+model Work {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @db.VarChar(120)
+  description String?
+  cover       String?
+  avatar      String?
+  background  String?
+  sort        Int      @default(0)
+  status      String   @default("ENABLED") @db.VarChar(20)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  characters Character[]
+  articles   Article[]
+
+  @@map("works")
+}
+
+model Character {
+  id          BigInt   @id @default(autoincrement())
+  name        String   @db.VarChar(120)
+  description String?
+  avatar      String?
+  sort        Int      @default(0)
+  workId      BigInt?  @map("work_id")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  work     Work?     @relation(fields: [workId], references: [id], onDelete: SetNull)
+  articles Article[]
+
+  @@index([workId])
+  @@map("characters")
+}
+
+model Article {
+  id               BigInt   @id @default(autoincrement())
+  title            String   @db.VarChar(200)
+  content          String?
+  summary          String?
+  cover            String?
+  sort             Int      @default(0)
+  views            Int      @default(0)
+  likes            Int      @default(0)
+  favoriteCount    Int      @default(0) @map("favorite_count")
+  commentCount     Int      @default(0) @map("comment_count")
+  imageCount       Int      @default(0) @map("image_count")
+  status           String   @default("DRAFT") @db.VarChar(20)
+  type             String   @default("mixed") @db.VarChar(20)
+  isNsfw           Boolean  @default(false) @map("is_nsfw")
+  requireLogin     Boolean  @default(false) @map("require_login")
+  requireFollow    Boolean  @default(false) @map("require_follow")
+  requirePayment   Boolean  @default(false) @map("require_payment")
+  requireMembership Boolean @default(false) @map("require_membership")
+  listRequireLogin Boolean  @default(false) @map("list_require_login")
+  viewPrice        Decimal  @default(0) @map("view_price") @db.Decimal(10, 2)
+  authorId         BigInt?  @map("author_id")
+  categoryId       BigInt?  @map("category_id")
+  workId           BigInt?  @map("work_id")
+  characterId      BigInt?  @map("character_id")
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  author    User?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
+  category  Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  work      Work?      @relation(fields: [workId], references: [id], onDelete: SetNull)
+  character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
+
+  images     ArticleImage[]
+  tags       ArticleTag[]
+  downloads  Download[]
+  comments   Comment[]
+  likesRel   ArticleLike[]
+  favorites  Favorite[]
+  histories  BrowseHistory[]
+
+  @@index([categoryId])
+  @@index([workId])
+  @@index([characterId])
+  @@index([status, createdAt])
+  @@map("articles")
+}
+
+model ArticleImage {
+  id        BigInt  @id @default(autoincrement())
+  articleId BigInt  @map("article_id")
+  url       String
+  width     Int?
+  height    Int?
+  sort      Int     @default(0)
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+  @@map("article_images")
+}
+
+model Download {
+  id             BigInt  @id @default(autoincrement())
+  articleId      BigInt  @map("article_id")
+  type           String  @default("other") @db.VarChar(20)
+  url            String
+  password       String? @db.VarChar(60)
+  extractionCode String? @map("extraction_code") @db.VarChar(60)
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([articleId])
+  @@map("downloads")
+}
+
+model Tag {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @unique @db.VarChar(60)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  articles ArticleTag[]
+
+  @@map("tags")
+}
+
+model ArticleTag {
+  articleId BigInt @map("article_id")
+  tagId     BigInt @map("tag_id")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  tag     Tag     @relation(fields: [tagId], references: [id], onDelete: Cascade)
+
+  @@id([articleId, tagId])
+  @@map("article_tags")
+}
+
+model Comment {
+  id        BigInt   @id @default(autoincrement())
+  articleId BigInt   @map("article_id")
+  userId    BigInt   @map("user_id")
+  parentId  BigInt?  @map("parent_id")
+  rootId    BigInt?  @map("root_id")
+  content   String
+  likes     Int      @default(0)
+  status    String   @default("VISIBLE") @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  article Article  @relation(fields: [articleId], references: [id], onDelete: Cascade)
+  user    User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent  Comment? @relation("Replies", fields: [parentId], references: [id], onDelete: Cascade)
+  replies Comment[] @relation("Replies")
+
+  @@index([articleId])
+  @@index([userId])
+  @@map("comments")
+}
+
+model ArticleLike {
+  userId    BigInt   @map("user_id")
+  articleId BigInt   @map("article_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, articleId])
+  @@map("article_likes")
+}
+
+model Favorite {
+  userId    BigInt   @map("user_id")
+  articleId BigInt   @map("article_id")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@id([userId, articleId])
+  @@map("favorites")
+}
+
+model BrowseHistory {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt   @map("user_id")
+  articleId BigInt   @map("article_id")
+  progress  Int      @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user    User    @relation(fields: [userId], references: [id], onDelete: Cascade)
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, articleId])
+  @@index([userId, createdAt])
+  @@map("browse_histories")
+}
+
+// ---------------------------------------------------------------- 交易
+
+model Order {
+  id            BigInt    @id @default(autoincrement())
+  orderNo       String    @unique @map("order_no") @db.VarChar(40)
+  userId        BigInt    @map("user_id")
+  articleId     BigInt?   @map("article_id")
+  plan          String?   @db.VarChar(20)
+  amount        Decimal   @db.Decimal(12, 2)
+  status        String    @default("PENDING") @db.VarChar(20)
+  paymentMethod String?   @map("payment_method") @db.VarChar(20)
+  paidAt        DateTime? @map("paid_at")
+  createdAt     DateTime  @default(now()) @map("created_at")
+  updatedAt     DateTime  @updatedAt @map("updated_at")
+
+  user     User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  payments Payment[]
+
+  @@index([userId])
+  @@index([status])
+  @@map("orders")
+}
+
+model Payment {
+  id            BigInt    @id @default(autoincrement())
+  orderId       BigInt    @map("order_id")
+  paymentMethod String    @map("payment_method") @db.VarChar(20)
+  tradeNo       String?   @map("trade_no") @db.VarChar(80)
+  paymentUrl    String?   @map("payment_url")
+  amount        Decimal   @db.Decimal(12, 2)
+  status        String    @default("PENDING") @db.VarChar(20)
+  createdAt     DateTime  @default(now()) @map("created_at")
+  paidAt        DateTime? @map("paid_at")
+
+  order Order @relation(fields: [orderId], references: [id], onDelete: Cascade)
+
+  @@index([orderId])
+  @@map("payments")
+}
+
+model WalletTransaction {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt   @map("user_id")
+  amount    Decimal  @db.Decimal(12, 2)
+  type      String   @db.VarChar(20)
+  remark    String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("wallet_transactions")
+}
+
+// ---------------------------------------------------------------- 系统配置
+
+model Config {
+  id        BigInt   @id @default(autoincrement())
+  key       String   @unique @db.VarChar(80)
+  value     String?
+  group     String   @default("general") @db.VarChar(40)
+  remark    String?
+  updatedAt DateTime @updatedAt @map("updated_at")
+
+  @@map("configs")
+}
+
+model Banner {
+  id        BigInt   @id @default(autoincrement())
+  title     String?  @db.VarChar(120)
+  image     String
+  link      String?
+  sort      Int      @default(0)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("banners")
+}
+
+model Report {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt?  @map("user_id")
+  targetType String  @map("target_type") @db.VarChar(20)
+  targetId  BigInt   @map("target_id")
+  reason    String?
+  status    String   @default("PENDING") @db.VarChar(20)
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([targetType, targetId])
+  @@map("reports")
+}
+
+model Invite {
+  id        BigInt   @id @default(autoincrement())
+  code      String   @unique @db.VarChar(32)
+  inviterId BigInt?  @map("inviter_id")
+  usedById  BigInt?  @map("used_by_id")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("invites")
+}
+
+model PointsActivity {
+  id        BigInt   @id @default(autoincrement())
+  name      String   @db.VarChar(80)
+  points    Int      @default(0)
+  type      String   @default("EARN") @db.VarChar(20)
+  isActive  Boolean  @default(true) @map("is_active")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@map("points_activities")
+}
+
+model Message {
+  id        BigInt   @id @default(autoincrement())
+  userId    BigInt   @map("user_id")
+  title     String?  @db.VarChar(160)
+  content   String?
+  type      String   @default("SYSTEM") @db.VarChar(20)
+  isRead    Boolean  @default(false) @map("is_read")
+  createdAt DateTime @default(now()) @map("created_at")
+
+  @@index([userId, isRead])
+  @@map("messages")
+}

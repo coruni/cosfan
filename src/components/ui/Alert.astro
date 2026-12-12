@@ -1,0 +1,34 @@
+---
+import { cn } from '@/lib/utils';
+import Icon from './Icon.astro';
+
+interface Props {
+  variant?: 'default' | 'destructive';
+  title?: string;
+  class?: string;
+}
+
+const { variant = 'default', title, class: className } = Astro.props;
+const tone =
+  variant === 'destructive'
+    ? 'border-destructive/40 text-destructive [&>svg]:text-destructive'
+    : 'text-card-foreground';
+---
+
+<div
+  data-slot="alert"
+  role="alert"
+  class={cn(
+    'relative w-full rounded-lg border px-4 py-3 text-sm grid has-[>svg]:grid-cols-[calc(var(--spacing)*4)_1fr] grid-cols-[0_1fr] has-[>svg]:gap-x-3 gap-y-0.5 items-start [&>svg]:size-4 [&>svg]:translate-y-0.5',
+    tone,
+    className,
+  )}
+>
+  <slot name="icon">
+    <Icon name={variant === 'destructive' ? 'circle-alert' : 'info'} />
+  </slot>
+  {title && <div data-slot="alert-title" class="col-start-2 font-medium">{title}</div>}
+  <div data-slot="alert-description" class="col-start-2 text-muted-foreground text-sm">
+    <slot />
+  </div>
+</div>

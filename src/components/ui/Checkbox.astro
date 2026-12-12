@@ -1,0 +1,29 @@
+---
+import { cn } from '@/lib/utils';
+
+interface Props {
+  name?: string;
+  id?: string;
+  checked?: boolean;
+  disabled?: boolean;
+  class?: string;
+  value?: string;
+  [key: string]: unknown;
+}
+
+const { name, id, checked = false, disabled, class: className, ...rest } = Astro.props;
+---
+
+<input
+  type="checkbox"
+  id={id}
+  name={name}
+  checked={checked}
+  disabled={disabled}
+  class={cn(
+    'border-input accent-primary size-4 shrink-0 rounded-[4px] border shadow-xs transition-shadow outline-none',
+    disabled && 'cursor-not-allowed opacity-50',
+    className,
+  )}
+  {...rest}
+/>

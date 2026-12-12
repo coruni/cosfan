@@ -1,0 +1,8 @@
+---
+import AdminListView from '@/views/admin/AdminListView.astro';
+import { adminGuard } from '@/lib/admin/guard';
+
+const denied = await adminGuard(Astro);
+if (denied) return denied;
+---
+<AdminListView resource="categories" />

@@ -1,0 +1,507 @@
+---
+/**
+ * 个人中心：资料卡 + 会员状态卡 + 浏览历史 / 点赞 / 收藏（?tab= 服务端切换）。
+ * 全部服务端渲染，仅在「编辑资料 + 头像裁剪」处使用原生交互脚本。
+ */
+import MainLayout from '@/layouts/MainLayout.astro';
+import Card from '@/components/ui/Card.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardTitle from '@/components/ui/CardTitle.astro';
+import CardDescription from '@/components/ui/CardDescription.astro';
+import Avatar from '@/components/ui/Avatar.astro';
+import Badge from '@/components/ui/Badge.astro';
+import Button from '@/components/ui/Button.astro';
+import Separator from '@/components/ui/Separator.astro';
+import Icon from '@/components/ui/Icon.astro';
+import Label from '@/components/ui/Label.astro';
+import Input from '@/components/ui/Input.astro';
+import Textarea from '@/components/ui/Textarea.astro';
+import Dialog from '@/components/ui/Dialog.astro';
+import ArticleGrid from '@/components/article/ArticleGrid.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import { getBrowseHistory, getFavoritedArticles, getLikedArticles } from '@/lib/api/endpoints';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { formatDateLong } from '@/lib/format';
+import { cn } from '@/lib/utils';
+import { pageContainer } from '@/lib/layout';
+import type { Article } from '@/lib/validation/models';
+import { PAGE_SIZE } from '@/lib/constants';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const url = Astro.url;
+
+const TABS = [
+  { id: 'history', icon: 'eye', label: t('profile.tabs.history'), description: t('profile.historyDesc') },
+  { id: 'likes', icon: 'heart', label: t('profile.tabs.likes'), description: t('profile.likesDesc') },
+  {
+    id: 'favorites',
+    icon: 'bookmark',
+    label: t('profile.tabs.favorites'),
+    description: t('profile.favoritesDesc'),
+  },
+] as const;
+
+const requestedTab = url.searchParams.get('tab') ?? 'history';
+const activeTab = TABS.find((tab) => tab.id === requestedTab) ?? TABS[0];
+const page = intParam(url, 'page', 1);
+const basePath = localizePath('/profile', locale);
+
+const user = session.user;
+const displayName = user?.nickname || user?.username || '';
+
+const seo = ctx.seo({
+  title: `${t('nav.profile')}${displayName ? ` - ${displayName}` : ''}`,
+  description: t('profile.notLoggedIn.description'),
+  canonical: basePath,
+  noIndex: true,
+});
+
+// ---- 会员状态
+const expireAt = user?.membershipEndDate ?? '';
+const daysLeft = expireAt
+  ? Math.ceil((new Date(expireAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
+  : 0;
+const vipExpired = Boolean(expireAt) && daysLeft <= 0;
+const isVip = Boolean(user?.isMember || user?.membershipStatus === 'active') && !vipExpired;
+
+function vipExpireText(): string {
+  if (!expireAt) return '';
+  if (daysLeft <= 0) return t('profile.vip.expired');
+  if (daysLeft === 1) return t('profile.vip.expireTomorrow');
+  if (daysLeft <= 30) return t('profile.vip.expireInDays', { days: daysLeft });
+  return `${formatDateLong(expireAt, locale)} ${t('profile.vip.expire')}`;
+}
+
+// ---- 列表数据：只请求当前 Tab
+let list: { data: Article[]; meta: { total: number } } = {
+  data: [],
+  meta: { total: 0 },
+};
+
+if (session.isAuthenticated) {
+  const query = { page, limit: PAGE_SIZE };
+  if (activeTab.id === 'history') list = await getBrowseHistory(query, session.auth);
+  else if (activeTab.id === 'likes') list = await getLikedArticles(query, session.auth);
+  else list = await getFavoritedArticles(query, session.auth);
+}
+
+const total = list.meta.total;
+const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+const buildTabUrl = (tab: string, target?: number) =>
+  withQuery(basePath, {
+    tab: tab === 'history' ? undefined : tab,
+    page: target && target > 1 ? target : undefined,
+  });
+
+const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperCase() || 'U';
+---
+
+<MainLayout {seo} {locale} path="/profile" {t} {session} {config} {pathname}>
+  {
+    !session.isAuthenticated || !user ? (
+      <div class={pageContainer('default', 'py-6')}>
+        <Card class="mx-auto max-w-md">
+          <CardHeader class="text-center">
+            <CardTitle>{t('profile.notLoggedIn.title')}</CardTitle>
+            <CardDescription>{t('profile.notLoggedIn.description')}</CardDescription>
+          </CardHeader>
+          <CardContent class="text-center">
+            <Button href={localizePath('/login', locale)}>{t('profile.notLoggedIn.goLogin')}</Button>
+          </CardContent>
+        </Card>
+      </div>
+    ) : (
+      <div class={pageContainer('default', 'py-6')}>
+        {/* ---------------------------------------------------- 资料卡 */}
+        <Card class="mb-6">
+          <CardContent class="p-6">
+            <div class="flex flex-col items-start gap-6 md:flex-row md:items-center">
+              <Avatar
+                src={user.avatar}
+                alt={displayName}
+                fallback={displayName}
+                class="size-24 text-2xl"
+                loading="eager"
+              />
+
+              <div class="flex-1">
+                <div class="mb-2 flex items-center gap-2">
+                  <h1 class="text-2xl font-bold">{displayName}</h1>
+                  {isVip && (
+                    <Badge class="border-0 bg-gradient-to-r from-amber-500 to-orange-500 text-white">
+                      <Icon name="crown" size={12} class="mr-1" />
+                      VIP
+                    </Badge>
+                  )}
+                </div>
+                <p class="text-muted-foreground mb-2">@{user.username}</p>
+                {user.description && (
+                  <p class="text-muted-foreground mb-2 text-sm">{user.description}</p>
+                )}
+                {user.email && <p class="text-muted-foreground text-sm">{user.email}</p>}
+              </div>
+
+              <div class="flex gap-2">
+                <Button variant="outline" size="sm" href={localizePath('/settings', locale)}>
+                  {t('profile.actions.goSettings')}
+                </Button>
+                <Button variant="outline" size="sm" data-dialog-open="edit-profile">
+                  <Icon name="edit" size={16} class="mr-2" />
+                  {t('profile.actions.editProfile')}
+                </Button>
+              </div>
+            </div>
+
+            <Separator class="my-6" />
+
+            <div class="grid grid-cols-2 gap-4 md:grid-cols-4">
+              <div class="text-center">
+                <p class="text-2xl font-bold">{user.articleCount ?? 0}</p>
+                <p class="text-muted-foreground text-sm">{t('profile.stats.posts')}</p>
+              </div>
+              <div class="text-center">
+                <p class="text-2xl font-bold">{user.followerCount ?? 0}</p>
+                <p class="text-muted-foreground text-sm">{t('profile.stats.followers')}</p>
+              </div>
+              <div class="text-center">
+                <p class="text-2xl font-bold">{user.followingCount ?? 0}</p>
+                <p class="text-muted-foreground text-sm">{t('profile.stats.following')}</p>
+              </div>
+              <div class="text-center">
+                <p class="text-2xl font-bold">{user.points ?? 0}</p>
+                <p class="text-muted-foreground text-sm">{t('profile.stats.points')}</p>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        {/* ---------------------------------------------------- 会员卡 */}
+        <Card class="mb-6">
+          <CardContent class="p-6">
+            {isVip ? (
+              <div class="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
+                <div class="flex items-center gap-4">
+                  <div class="flex size-16 items-center justify-center rounded-full bg-gradient-to-br from-amber-400 to-orange-500">
+                    <Icon name="crown" size={32} class="text-white" />
+                  </div>
+                  <div>
+                    <div class="mb-1 flex items-center gap-2">
+                      <h3 class="text-lg font-bold">{t('profile.vip.title')}</h3>
+                      <Badge
+                        variant="secondary"
+                        class="bg-amber-100 text-amber-700 dark:bg-amber-900 dark:text-amber-300"
+                      >
+                        {user.membershipLevelName || t('profile.vip.standardMember')}
+                      </Badge>
+                    </div>
+                    <div class="text-muted-foreground flex items-center gap-2 text-sm">
+                      <Icon name="clock" size={16} />
+                      <span>{vipExpireText()}</span>
+                    </div>
+                  </div>
+                </div>
+                <Button
+                  variant="outline"
+                  href={localizePath('/vip', locale)}
+                  class="border-amber-500 text-amber-600 hover:bg-amber-50 dark:hover:bg-amber-950"
+                >
+                  <Icon name="sparkles" size={16} class="mr-2" />
+                  {t('profile.actions.renewVip')}
+                </Button>
+              </div>
+            ) : (
+              <div class="flex flex-col items-start justify-between gap-4 md:flex-row md:items-center">
+                <div class="flex items-center gap-4">
+                  <div class="bg-muted flex size-16 items-center justify-center rounded-full">
+                    <Icon name="crown" size={32} class="text-muted-foreground" />
+                  </div>
+                  <div>
+                    <h3 class="mb-1 text-lg font-bold">{t('profile.vip.openVipTitle')}</h3>
+                    <p class="text-muted-foreground text-sm">{t('profile.vip.openVipDesc')}</p>
+                  </div>
+                </div>
+                <Button
+                  href={localizePath('/vip', locale)}
+                  class="border-0 bg-gradient-to-r from-amber-500 to-orange-500 text-white hover:from-amber-600 hover:to-orange-600"
+                >
+                  <Icon name="crown" size={16} class="mr-2" />
+                  {t('profile.actions.openVip')}
+                </Button>
+              </div>
+            )}
+          </CardContent>
+        </Card>
+
+        {/* ---------------------------------------------------- 内容 Tabs */}
+        <div class="space-y-6">
+          <div
+            role="tablist"
+            class="bg-muted text-muted-foreground grid h-9 w-full max-w-md grid-cols-3 items-center justify-center rounded-lg p-1"
+          >
+            {TABS.map((tab) => (
+              <a
+                href={buildTabUrl(tab.id)}
+                role="tab"
+                aria-selected={tab.id === activeTab.id ? 'true' : 'false'}
+                class={cn(
+                  'inline-flex items-center justify-center gap-2 rounded-md px-3 py-1 text-sm font-medium whitespace-nowrap transition-all',
+                  tab.id === activeTab.id
+                    ? 'bg-background text-foreground shadow-sm'
+                    : 'hover:text-foreground',
+                )}
+              >
+                <Icon name={tab.icon} size={16} />
+                {tab.label}
+              </a>
+            ))}
+          </div>
+
+          <Card>
+            <CardHeader>
+              <CardTitle>{activeTab.label}</CardTitle>
+              <CardDescription>{activeTab.description}</CardDescription>
+            </CardHeader>
+            <CardContent>
+              <ArticleGrid articles={list.data} {locale} {t} />
+              <Pagination
+                class="mt-6"
+                page={page}
+                totalPages={totalPages}
+                buildUrl={(target) => buildTabUrl(activeTab.id, target)}
+                {t}
+                caption={t('profile.pagination', { page, totalPages })}
+              />
+            </CardContent>
+          </Card>
+        </div>
+      </div>
+    )
+  }
+</MainLayout>
+
+{
+  session.isAuthenticated && user && (
+    <>
+      {/* ------------------------------------------------ 编辑资料 */}
+      <Dialog
+        id="edit-profile"
+        title={t('profile.editProfile')}
+        description={t('profile.editProfileDesc')}
+        size="sm:max-w-md"
+      >
+        <form
+          action="/api/profile/update"
+          method="post"
+          data-ajax-form
+          data-success-close="dialog"
+        >
+          <input type="hidden" name="locale" value={locale} />
+          <div class="space-y-4 py-4">
+            <div class="flex flex-col items-center gap-4">
+              <Button
+                type="button"
+                variant="unstyled"
+                size="raw"
+                data-dialog-open="avatar-crop"
+                class="relative cursor-pointer"
+                aria-label={t('profile.changeAvatar')}
+              >
+                <span
+                  data-slot="avatar"
+                  class="group/avatar relative flex size-20 shrink-0 overflow-hidden rounded-full select-none"
+                >
+                  <img
+                    id="avatar-preview"
+                    src={user.avatar ?? ''}
+                    alt={displayName}
+                    class="aspect-square size-full object-cover"
+                    hidden={!user.avatar}
+                  />
+                  <span
+                    id="avatar-fallback"
+                    class="bg-muted text-muted-foreground flex size-full items-center justify-center rounded-full"
+                    hidden={Boolean(user.avatar)}
+                  >
+                    {initial}
+                  </span>
+                </span>
+                <span class="bg-primary absolute right-0 bottom-0 flex size-6 items-center justify-center rounded-full">
+                  <Icon name="camera" size={12} class="text-primary-foreground" />
+                </span>
+              </Button>
+              <Button variant="ghost" size="sm" data-dialog-open="avatar-crop">
+                {t('profile.changeAvatar')}
+              </Button>
+            </div>
+
+            <input type="hidden" name="avatar" id="avatar-value" value={user.avatar ?? ''} />
+
+            <div class="space-y-2">
+              <Label for="nickname">{t('profile.form.nickname')}</Label>
+              <Input
+                id="nickname"
+                name="nickname"
+                value={user.nickname ?? ''}
+                placeholder={t('profile.form.nicknamePlaceholder')}
+              />
+              <p class="text-destructive text-sm" data-error-for="nickname"></p>
+            </div>
+
+            <div class="space-y-2">
+              <Label for="bio">{t('profile.form.bio')}</Label>
+              <Textarea
+                id="bio"
+                name="bio"
+                rows={3}
+                placeholder={t('profile.form.bioPlaceholder')}
+              >{user.description ?? ''}</Textarea>
+              <p class="text-destructive text-sm" data-error-for="bio"></p>
+            </div>
+          </div>
+
+          <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" data-dialog-close>{t('common.cancel')}</Button>
+            <Button type="submit">{t('common.save')}</Button>
+          </div>
+        </form>
+      </Dialog>
+
+      {/* ------------------------------------------------ 头像裁剪 */}
+      <Dialog
+        id="avatar-crop"
+        title={t('profile.changeAvatar')}
+        description={t('imageCrop.description')}
+        size="sm:max-w-md"
+      >
+        <div
+          data-image-crop
+          data-crop-error={t('imageCrop.selectImage')}
+          data-crop-empty={t('imageCrop.selectImageFirst')}
+          data-crop-failed={t('imageCrop.processFailed')}
+        >
+          <div class="space-y-4">
+            <div
+              data-crop-dropzone
+              class="hover:border-primary cursor-pointer rounded-lg border-2 border-dashed p-8 text-center transition-colors"
+            >
+              <Icon name="upload" size={40} class="text-muted-foreground mx-auto mb-4" />
+              <p class="text-muted-foreground text-sm">{t('imageCrop.uploadHint')}</p>
+              <p class="text-muted-foreground mt-1 text-xs">{t('imageCrop.supportedFormats')}</p>
+            </div>
+
+            <div data-crop-stage class="hidden space-y-4">
+              <div class="bg-muted flex touch-none justify-center rounded-lg p-2 select-none">
+                <canvas data-crop-canvas class="cursor-move"></canvas>
+              </div>
+
+              <div class="flex items-center gap-3">
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-crop-rotate-left
+                  class="gap-1 px-2.5 text-xs"
+                >
+                  <Icon name="rotate-ccw" size={14} />
+                  {t('imageCrop.rotateLeft')}
+                </Button>
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="sm"
+                  data-crop-rotate-right
+                  class="gap-1 px-2.5 text-xs"
+                >
+                  <Icon name="rotate-ccw" size={14} class="scale-x-[-1]" />
+                  {t('imageCrop.rotateRight')}
+                </Button>
+                <input
+                  data-crop-zoom
+                  type="range"
+                  min="1"
+                  max="3"
+                  step="0.01"
+                  value="1"
+                  class="accent-primary h-1.5 flex-1"
+                  aria-label={t('imageCrop.zoomHint')}
+                />
+              </div>
+
+              <p class="text-muted-foreground text-center text-xs">{t('imageCrop.zoomHint')}</p>
+
+              <Button variant="outline" size="sm" class="w-full" data-crop-reselect>
+                {t('imageCrop.reselectImage')}
+              </Button>
+            </div>
+
+            <input data-crop-input type="file" accept="image/*" class="hidden" />
+          </div>
+
+          <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+            <Button variant="outline" data-dialog-close>{t('imageCropDialog.cancel')}</Button>
+            <Button data-crop-confirm disabled>{t('imageCropDialog.confirm')}</Button>
+          </div>
+        </div>
+      </Dialog>
+    </>
+  )
+}
+
+<script>
+  import '@/scripts/image-crop';
+
+  const uploadUrl = '/api/upload';
+  const cropDialog = document.getElementById('avatar-crop') as HTMLDialogElement | null;
+  const editDialog = document.getElementById('edit-profile') as HTMLDialogElement | null;
+  const valueInput = document.getElementById('avatar-value') as HTMLInputElement | null;
+  const preview = document.getElementById('avatar-preview') as HTMLImageElement | null;
+  const fallback = document.getElementById('avatar-fallback') as HTMLElement | null;
+
+  function applyAvatar(url: string): void {
+    if (valueInput) valueInput.value = url;
+    if (preview) {
+      preview.src = url;
+      preview.hidden = !url;
+    }
+    if (fallback) fallback.hidden = Boolean(url);
+  }
+
+  cropDialog?.addEventListener('crop:confirm', async (event) => {
+    const detail = (event as CustomEvent<{ file: File }>).detail;
+    const formData = new FormData();
+    formData.append('file', detail.file);
+
+    const submitButton = cropDialog.querySelector<HTMLButtonElement>('[data-crop-confirm]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+      const response = await fetch(uploadUrl, {
+        method: 'POST',
+        body: formData,
+        headers: { Accept: 'application/json', 'X-Requested-With': 'fetch' },
+        credentials: 'same-origin',
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | { ok?: boolean; url?: string; message?: string }
+        | null;
+
+      if (!response.ok || !payload?.url) {
+        window.toast?.(payload?.message ?? '', 'error');
+        return;
+      }
+
+      applyAvatar(payload.url);
+      cropDialog.close();
+      if (editDialog && !editDialog.open) editDialog.showModal();
+    } catch {
+      window.toast?.('', 'error');
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+  });
+</script>

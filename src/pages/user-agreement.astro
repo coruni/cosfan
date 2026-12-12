@@ -1,0 +1,19 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import LegalDoc from '@/components/common/LegalDoc.astro';
+import { pageContext } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const seo = ctx.seo({
+  title: t('legal.userAgreement.title'),
+  description: t('legal.userAgreement.description'),
+  canonical: localizePath('/user-agreement', locale),
+});
+---
+
+<MainLayout {seo} {locale} path="/user-agreement" {t} {session} {config} {pathname}>
+  <LegalDoc namespace="legal.userAgreement" {t} />
+</MainLayout>

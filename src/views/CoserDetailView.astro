@@ -1,0 +1,285 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import Breadcrumbs from '@/components/common/Breadcrumbs.astro';
+import EmptyState from '@/components/common/EmptyState.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import Icon from '@/components/ui/Icon.astro';
+import { getArticles, getCosers } from '@/lib/api/endpoints';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { absoluteUrl, personJsonLd } from '@/lib/seo';
+import { pageContainer } from '@/lib/layout';
+import type { Category } from '@/lib/validation/models';
+import { PAGE_SIZE } from '@/lib/constants';
+
+
+interface Props {
+  id: string;
+  /** 由页面预先取好（查不到时页面渲染 404 视图，不会进入本组件） */
+  coser: Category;
+}
+
+const { id, coser } = Astro.props;
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const url = Astro.url;
+const page = intParam(url, 'page', 1);
+
+// 该 Coser 的全部作品（最多 100 条，用于聚合标签）
+const articles = await getArticles({ categoryId: Number(id), page: 1, limit: 100 });
+const allArticles = articles.data;
+
+// 作品聚合
+const workMap = new Map<number, { id: number; name: string; count: number }>();
+for (const article of allArticles) {
+  const work = article.work;
+  if (!work?.id) continue;
+  const prev = workMap.get(work.id);
+  if (prev) prev.count += 1;
+  else workMap.set(work.id, { id: work.id, name: work.name, count: 1 });
+}
+const workStats = [...workMap.values()].sort((a, b) => b.count - a.count);
+const topWorks = workStats.slice(0, 10);
+const topWork = topWorks[0];
+
+// 同样出过该作品的 Coser
+const relatedFromWork = topWork
+  ? await getArticles({ workId: topWork.id, page: 1, limit: 100 })
+  : { data: [], meta: { total: 0, page: 1, limit: 100 } };
+
+const relatedCosers = (() => {
+  const map = new Map<number, { id: number; name: string; count: number }>();
+  for (const article of relatedFromWork.data) {
+    const category = article.category;
+    if (!category || category.id === Number(id)) continue;
+    const prev = map.get(category.id);
+    if (prev) prev.count += 1;
+    else map.set(category.id, { id: category.id, name: category.name, count: 1 });
+  }
+  return [...map.values()].sort((a, b) => b.count - a.count).slice(0, 8);
+})();
+
+// 没有同好时兜底展示其他 Coser
+const otherCosers =
+  relatedCosers.length === 0
+    ? (await getCosers({ page: 1, limit: 12, sortBy: 'articleCount', sortOrder: 'DESC' })).data
+    : [];
+
+const sortedArticles = [...allArticles].sort((a, b) => b.id - a.id);
+const total = sortedArticles.length;
+const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+const pageArticles = sortedArticles.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+
+const bannerImage = coser.background || coser.cover || '';
+
+const description =
+  coser.description ||
+  (() => {
+    const count = coser.articleCount ?? allArticles.length;
+    const workNames = topWorks.slice(0, 4).map((w) => w.name).join('、');
+    const base = workNames
+      ? t('coser.autoDescWithTags', { name: coser.name, count, tags: workNames })
+      : t('coser.autoDesc', { name: coser.name, count });
+    return `${base}${t('coser.browseHint', { siteName: config?.site_name ?? '' })}`;
+  })();
+
+const coserPath = `/cosers/${id}`;
+const seo = ctx.seo({
+  title: coser.name || 'Coser',
+  description,
+  keywords: [...(config?.site_keywords ?? '').split(','), coser.name, 'coser'].filter(Boolean),
+  canonical: localizePath(coserPath, locale),
+  image: bannerImage || coser.avatar || undefined,
+  type: 'profile',
+});
+
+const jsonLd = personJsonLd({
+  name: coser.name,
+  url: absoluteUrl(localizePath(coserPath, locale)),
+  image: coser.avatar ?? undefined,
+  description,
+});
+---
+
+<MainLayout
+  {seo}
+  {locale}
+  path={coserPath}
+  {t}
+  {session}
+  {config}
+  {pathname}
+  {jsonLd}
+>
+  <div class={pageContainer('default', 'space-y-6 pb-10')}>
+    <Breadcrumbs
+      items={[
+        { name: t('nav.home'), href: localizePath('/', locale) },
+        { name: 'Cosers', href: localizePath('/cosers', locale) },
+        { name: coser.name },
+      ]}
+    />
+
+    <div class="bg-muted relative h-[200px] w-full overflow-hidden rounded-lg md:h-[320px]">
+      {
+        bannerImage ? (
+          <img
+            src={bannerImage}
+            alt={coser.name}
+            class="h-full w-full object-cover"
+            loading="eager"
+          />
+        ) : (
+          <div class="flex h-full items-center justify-center">
+            <Icon name="user" size={64} class="text-muted-foreground/40" />
+          </div>
+        )
+      }
+    </div>
+
+    <section class="px-1">
+      <div class="flex items-end gap-5">
+        <div
+          class="bg-muted border-background relative -mt-14 h-24 w-24 shrink-0 overflow-hidden rounded-md border-4 shadow-sm"
+        >
+          {
+            coser.avatar || coser.cover ? (
+              <img
+                src={coser.avatar || coser.cover || ''}
+                alt={coser.name}
+                class="h-full w-full object-cover"
+                sizes="96px"
+              />
+            ) : (
+              <div class="flex h-full w-full items-center justify-center">
+                <Icon name="user" size={32} class="text-muted-foreground/50" />
+              </div>
+            )
+          }
+        </div>
+        <div class="min-w-0 pb-1">
+          <h1 class="truncate text-2xl font-bold tracking-tight">{coser.name}</h1>
+          <p class="text-muted-foreground mt-1 text-sm">
+            {t('coser.worksTotal', { count: coser.articleCount ?? allArticles.length })}
+          </p>
+        </div>
+      </div>
+
+      {description && <p class="text-muted-foreground mt-4 text-sm leading-7">{description}</p>}
+
+      {
+        topWorks.length > 0 && (
+          <div class="mt-3 flex flex-wrap items-baseline gap-x-1 gap-y-1 text-sm">
+            <span class="text-muted-foreground">{t('coser.topWorks')}：</span>
+            {topWorks.slice(0, 8).map((work, index) => (
+              <span class="inline-flex items-baseline">
+                {index > 0 && <span class="text-muted-foreground mx-2">·</span>}
+                <a
+                  href={localizePath(`/parody/${work.id}`, locale)}
+                  class="hover:text-primary text-foreground underline-offset-4 hover:underline"
+                >
+                  {work.name}
+                </a>
+                <span class="text-muted-foreground ml-0.5">（{work.count}）</span>
+              </span>
+            ))}
+          </div>
+        )
+      }
+
+      {
+        topWork && relatedCosers.length > 0 && (
+          <div class="mt-2 flex flex-wrap items-baseline gap-x-1 gap-y-1 text-sm">
+            <span class="text-muted-foreground">
+              {t('coser.alsoWorkedWith', { tag: topWork.name })}：
+            </span>
+            {relatedCosers.map((item, index) => (
+              <span class="inline-flex items-baseline">
+                {index > 0 && <span class="text-muted-foreground mx-2">·</span>}
+                <a
+                  href={localizePath(`/cosers/${item.id}`, locale)}
+                  class="hover:text-primary text-foreground underline-offset-4 hover:underline"
+                >
+                  {item.name}
+                </a>
+                <span class="text-muted-foreground ml-0.5">（{item.count}）</span>
+              </span>
+            ))}
+          </div>
+        )
+      }
+
+      {
+        relatedCosers.length === 0 && otherCosers.length > 0 && (
+          <div class="mt-2 flex flex-wrap items-baseline gap-x-1 gap-y-1 text-sm">
+            <span class="text-muted-foreground">{t('coser.otherCosers')}：</span>
+            {otherCosers
+              .filter((item) => item.id !== Number(id))
+              .slice(0, 8)
+              .map((item, index) => (
+                <span class="inline-flex items-baseline">
+                  {index > 0 && <span class="text-muted-foreground mx-2">·</span>}
+                  <a
+                    href={localizePath(`/cosers/${item.id}`, locale)}
+                    class="hover:text-primary text-foreground underline-offset-4 hover:underline"
+                  >
+                    {item.name}
+                  </a>
+                  <span class="text-muted-foreground ml-0.5">（{item.articleCount ?? 0}）</span>
+                </span>
+              ))}
+          </div>
+        )
+      }
+    </section>
+
+    {
+      pageArticles.length === 0 ? (
+        <EmptyState title={t('coser.noWorks')} />
+      ) : (
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+          {pageArticles.map((article) => (
+            <a
+              href={localizePath(`/article/${article.id}`, locale)}
+              class="group bg-muted relative block aspect-[4/3] overflow-hidden rounded-md"
+            >
+              {article.cover ? (
+                <img
+                  src={article.cover}
+                  alt={article.title}
+                  class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                  sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
+                  loading="lazy"
+                />
+              ) : (
+                <div class="flex h-full w-full items-center justify-center">
+                  <Icon name="user" size={32} class="text-muted-foreground/40" />
+                </div>
+              )}
+              <div class="absolute inset-0 bg-gradient-to-t from-black/60 via-transparent to-transparent opacity-0 transition-opacity group-hover:opacity-100"></div>
+              <div class="absolute inset-x-0 bottom-0 line-clamp-2 p-2 text-xs font-medium text-white opacity-0 transition-opacity group-hover:opacity-100">
+                {article.title}
+              </div>
+            </a>
+          ))}
+        </div>
+      )
+    }
+
+    <Pagination
+      variant="compact"
+      page={page}
+      totalPages={totalPages}
+      buildUrl={(target) =>
+        withQuery(localizePath(`/cosers/${id}`, locale), {
+          page: target > 1 ? target : undefined,
+        })
+      }
+      {t}
+    />
+
+    <p class="text-muted-foreground text-sm">{t('coser.worksTotal', { count: total })}</p>
+  </div>
+</MainLayout>

@@ -1,0 +1,210 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import Card from '@/components/ui/Card.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardTitle from '@/components/ui/CardTitle.astro';
+import CardDescription from '@/components/ui/CardDescription.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import CardFooter from '@/components/ui/CardFooter.astro';
+import Button from '@/components/ui/Button.astro';
+import Input from '@/components/ui/Input.astro';
+import Label from '@/components/ui/Label.astro';
+import { pageContext } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const registrationEnabled = config?.user_registration_enabled !== false;
+const inviteRequired = Boolean(config?.invite_code_enabled && config?.invite_code_required);
+const emailVerificationRequired = Boolean(config?.user_email_verification);
+
+const seo = ctx.seo({
+  title: t('auth.register'),
+  canonical: localizePath('/register', locale),
+  noIndex: true,
+});
+---
+
+<MainLayout {seo} {locale} path="/register" {t} {session} {config} {pathname}>
+  <div class="flex min-h-[80vh] items-center justify-center">
+    {
+      !registrationEnabled ? (
+        <p class="text-muted-foreground text-center">{t('auth.registrationClosed')}</p>
+      ) : (
+        <Card class="w-full max-w-md">
+          <CardHeader class="space-y-1">
+            <CardTitle class="text-center text-2xl font-bold">{t('auth.register')}</CardTitle>
+            <CardDescription class="text-center">{t('auth.registerDesc')}</CardDescription>
+          </CardHeader>
+          <CardContent>
+            <form
+              action="/api/auth/register"
+              method="post"
+              data-ajax-form
+              data-register-form
+              data-msg-invalid-email={t('validation.validEmail')}
+              data-msg-send-failed={t('toast.sendCodeFailed')}
+              class="space-y-4"
+            >
+              <input type="hidden" name="locale" value={locale} />
+              <div class="space-y-2">
+                <Label for="username">{t('auth.username')}</Label>
+                <Input
+                  id="username"
+                  name="username"
+                  autocomplete="username"
+                  placeholder={t('auth.enterUsername')}
+                  required
+                  minlength={3}
+                  maxlength={20}
+                />
+                <p data-error-for="username" class="text-destructive text-sm"></p>
+              </div>
+
+              <div class="space-y-2">
+                <Label for="email">{t('auth.email')}</Label>
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  autocomplete="email"
+                  placeholder={t('auth.enterEmail')}
+                  required
+                />
+                <p data-error-for="email" class="text-destructive text-sm"></p>
+              </div>
+
+              {emailVerificationRequired && (
+                <div class="space-y-2">
+                  <Label for="code">{t('auth.verificationCode')}</Label>
+                  <div class="flex gap-2">
+                    <Input
+                      id="code"
+                      name="code"
+                      inputmode="numeric"
+                      maxlength={6}
+                      placeholder={t('auth.enterCode')}
+                      required
+                    />
+                    <Button
+                      type="button"
+                      variant="outline"
+                      data-send-code
+                      data-cooldown-label={t('common.loading')}
+                    >
+                      {t('auth.sendCode')}
+                    </Button>
+                  </div>
+                  <p data-error-for="code" class="text-destructive text-sm"></p>
+                </div>
+              )}
+
+              {inviteRequired && (
+                <div class="space-y-2">
+                  <Label for="inviteCode">{t('auth.inviteCode')}</Label>
+                  <Input
+                    id="inviteCode"
+                    name="inviteCode"
+                    placeholder={t('auth.enterInviteCode')}
+                    required
+                  />
+                  <p data-error-for="inviteCode" class="text-destructive text-sm"></p>
+                </div>
+              )}
+
+              <div class="space-y-2">
+                <Label for="password">{t('auth.password')}</Label>
+                <Input
+                  id="password"
+                  name="password"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder={t('auth.enterPassword')}
+                  required
+                  minlength={6}
+                />
+                <p data-error-for="password" class="text-destructive text-sm"></p>
+              </div>
+
+              <div class="space-y-2">
+                <Label for="confirmPassword">{t('auth.confirmPassword')}</Label>
+                <Input
+                  id="confirmPassword"
+                  name="confirmPassword"
+                  type="password"
+                  autocomplete="new-password"
+                  placeholder={t('auth.enterPasswordAgain')}
+                  required
+                  minlength={6}
+                />
+                <p data-error-for="confirmPassword" class="text-destructive text-sm"></p>
+              </div>
+
+              <Button type="submit" class="w-full" data-loading={t('auth.registering')}>
+                {t('auth.register')}
+              </Button>
+            </form>
+          </CardContent>
+          <CardFooter>
+            <div class="text-muted-foreground w-full text-center text-sm">
+              {t('auth.hasAccount')}
+              <a href={localizePath('/login', locale)} class="text-primary hover:underline">
+                {t('auth.loginNow')}
+              </a>
+            </div>
+          </CardFooter>
+        </Card>
+      )
+    }
+  </div>
+</MainLayout>
+
+<script>
+  const form = document.querySelector<HTMLFormElement>('[data-register-form]');
+  const sendButton = form?.querySelector<HTMLButtonElement>('[data-send-code]');
+  const localeValue = form?.querySelector<HTMLInputElement>('input[name="locale"]')?.value ?? 'zh';
+
+  sendButton?.addEventListener('click', async () => {
+    const emailInput = form?.querySelector<HTMLInputElement>('input[name="email"]');
+    const email = emailInput?.value.trim();
+    if (!email || !emailInput?.checkValidity()) {
+      emailInput?.focus();
+      window.toast?.(form?.dataset.msgInvalidEmail ?? '', 'error');
+      return;
+    }
+
+    const original = sendButton.textContent ?? '';
+    sendButton.disabled = true;
+
+    try {
+      const response = await fetch('/api/auth/send-code', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ email, type: 'register', locale: localeValue }),
+      });
+      const payload = (await response.json()) as { ok?: boolean; message?: string };
+      window.toast?.(payload.message ?? '', payload.ok ? 'success' : 'error');
+      if (!payload.ok) {
+        sendButton.disabled = false;
+        return;
+      }
+
+      let seconds = 60;
+      sendButton.textContent = `${seconds}s`;
+      const timer = window.setInterval(() => {
+        seconds -= 1;
+        if (seconds <= 0) {
+          window.clearInterval(timer);
+          sendButton.disabled = false;
+          sendButton.textContent = original;
+        } else {
+          sendButton.textContent = `${seconds}s`;
+        }
+      }, 1000);
+    } catch {
+      window.toast?.(form?.dataset.msgSendFailed ?? '', 'error');
+      sendButton.disabled = false;
+    }
+  });
+</script>

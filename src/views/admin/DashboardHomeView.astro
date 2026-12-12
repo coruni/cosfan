@@ -1,0 +1,182 @@
+---
+/** 后台概览：统计卡 + 快捷入口 + Coser 内容分布 */
+import AdminLayout from '@/layouts/AdminLayout.astro';
+import Card from '@/components/ui/Card.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardTitle from '@/components/ui/CardTitle.astro';
+import CardDescription from '@/components/ui/CardDescription.astro';
+import Icon from '@/components/ui/Icon.astro';
+import { adminList, getCosers } from '@/lib/api/endpoints';
+import { pageContext } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+import type { IconName } from '@/components/ui/icon-data';
+
+const ctx = await pageContext(Astro);
+
+const { locale, t, session, config, pathname } = ctx;
+
+const seo = ctx.seo({
+  title: t('dashboard.overview.title'),
+  description: t('dashboard.overview.welcome'),
+  canonical: localizePath('/dashboard', locale),
+  noIndex: true,
+});
+
+const auth = session.auth;
+const [users, articles, works, orders, cosers] = await Promise.all([
+  adminList<Record<string, unknown>>('/user', { limit: 1 }, auth),
+  adminList<Record<string, unknown>>('/article', { limit: 1 }, auth),
+  adminList<Record<string, unknown>>('/parody', { limit: 1 }, auth),
+  adminList<Record<string, unknown>>('/order', { limit: 1 }, auth),
+  getCosers({ page: 1, limit: 5 }),
+]);
+
+interface Stat {
+  title: string;
+  value: number;
+  description: string;
+  icon: IconName;
+  color: string;
+  bg: string;
+}
+
+const stats: Stat[] = [
+  {
+    title: t('dashboard.stats.totalUsers'),
+    value: users.meta.total,
+    description: t('dashboard.stats.totalUsersDesc'),
+    icon: 'users',
+    color: 'text-blue-600',
+    bg: 'bg-blue-100 dark:bg-blue-900/30',
+  },
+  {
+    title: t('dashboard.stats.totalArticles'),
+    value: articles.meta.total,
+    description: t('dashboard.stats.totalArticlesDesc'),
+    icon: 'file-text',
+    color: 'text-green-600',
+    bg: 'bg-green-100 dark:bg-green-900/30',
+  },
+  {
+    title: t('dashboard.stats.totalWorks'),
+    value: works.meta.total,
+    description: t('dashboard.stats.totalWorksDesc'),
+    icon: 'package',
+    color: 'text-purple-600',
+    bg: 'bg-purple-100 dark:bg-purple-900/30',
+  },
+  {
+    title: t('dashboard.stats.totalOrders'),
+    value: orders.meta.total,
+    description: t('dashboard.stats.totalOrdersDesc'),
+    icon: 'shopping-cart',
+    color: 'text-orange-600',
+    bg: 'bg-orange-100 dark:bg-orange-900/30',
+  },
+];
+
+const quickActions = [
+  {
+    href: '/dashboard/users',
+    icon: 'users' as IconName,
+    color: 'text-blue-600',
+    title: t('dashboard.quickActions.userManagement'),
+    description: t('dashboard.quickActions.userManagementDesc'),
+  },
+  {
+    href: '/dashboard/articles',
+    icon: 'file-text' as IconName,
+    color: 'text-green-600',
+    title: t('dashboard.quickActions.articleManagement'),
+    description: t('dashboard.quickActions.articleManagementDesc'),
+  },
+  {
+    href: '/dashboard/orders',
+    icon: 'shopping-cart' as IconName,
+    color: 'text-orange-600',
+    title: t('dashboard.quickActions.orderManagement'),
+    description: t('dashboard.quickActions.orderManagementDesc'),
+  },
+];
+---
+
+<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active="/dashboard">
+  <div class="space-y-6">
+    <div>
+      <h1 class="text-3xl font-bold">{t('dashboard.overview.title')}</h1>
+      <p class="text-muted-foreground">{t('dashboard.overview.welcome')}</p>
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
+      {
+        stats.map((stat) => (
+          <Card>
+            <CardHeader class="flex flex-row items-center justify-between pb-2">
+              <CardTitle class="text-muted-foreground text-sm font-medium">{stat.title}</CardTitle>
+              <div class={`rounded-lg p-2 ${stat.bg}`}>
+                <Icon name={stat.icon} size={16} class={stat.color} />
+              </div>
+            </CardHeader>
+            <CardContent>
+              <div class="text-2xl font-bold">{stat.value}</div>
+              <p class="text-muted-foreground mt-1 text-xs">{stat.description}</p>
+            </CardContent>
+          </Card>
+        ))
+      }
+    </div>
+
+    <div class="grid gap-4 md:grid-cols-2">
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('dashboard.quickActions.title')}</CardTitle>
+          <CardDescription>{t('dashboard.quickActions.description')}</CardDescription>
+        </CardHeader>
+        <CardContent class="grid gap-2">
+          {
+            quickActions.map((action) => (
+              <a
+                href={localizePath(action.href, locale)}
+                class="hover:bg-muted flex items-center gap-3 rounded-lg p-3 transition-colors"
+              >
+                <Icon name={action.icon} size={20} class={action.color} />
+                <div>
+                  <p class="font-medium">{action.title}</p>
+                  <p class="text-muted-foreground text-sm">{action.description}</p>
+                </div>
+              </a>
+            ))
+          }
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
+          <CardTitle>{t('dashboard.categoryStats.title')}</CardTitle>
+          <CardDescription>{t('dashboard.categoryStats.description')}</CardDescription>
+        </CardHeader>
+        <CardContent>
+          <div class="space-y-3">
+            {
+              cosers.data.length === 0 ? (
+                <p class="text-muted-foreground py-4 text-center text-sm">
+                  {t('dashboard.categoryStats.empty')}
+                </p>
+              ) : (
+                cosers.data.map((coser) => (
+                  <div class="flex items-center justify-between">
+                    <span class="text-sm">{coser.name}</span>
+                    <span class="text-muted-foreground text-sm">
+                      {coser.articleCount ?? 0} {t('common.articlesCount')}
+                    </span>
+                  </div>
+                ))
+              )
+            }
+          </div>
+        </CardContent>
+      </Card>
+    </div>
+  </div>
+</AdminLayout>

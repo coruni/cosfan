@@ -1,0 +1,33 @@
+---
+import Icon from '@/components/ui/Icon.astro';
+import { cn } from '@/lib/utils';
+
+export interface Crumb {
+  name: string;
+  href?: string;
+}
+
+interface Props {
+  items: Crumb[];
+  class?: string;
+}
+
+const { items, class: className } = Astro.props;
+---
+
+<nav class={cn('mb-4 flex items-center gap-2 text-sm text-muted-foreground', className)} aria-label="Breadcrumb">
+  {
+    items.map((item, index) => (
+      <>
+        {index > 0 && <Icon name="chevron-right" size={16} aria-hidden="true" />}
+        {item.href ? (
+          <a href={item.href} class="truncate transition-colors hover:text-foreground">
+            {item.name}
+          </a>
+        ) : (
+          <span class="truncate text-foreground">{item.name}</span>
+        )}
+      </>
+    ))
+  }
+</nav>

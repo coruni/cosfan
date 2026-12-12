@@ -1,0 +1,17 @@
+---
+import CoserDetailView from '@/views/CoserDetailView.astro';
+import NotFoundView from '@/views/NotFoundView.astro';
+import { getCoser } from '@/lib/api/endpoints';
+import { pageContext } from '@/lib/page';
+
+const { id } = Astro.params;
+if (!id) return Astro.redirect('/cosers');
+
+await pageContext(Astro);
+const coser = await getCoser(id);
+
+// 查不到该 Coser → 同 URL 返回 404
+if (!coser) Astro.response.status = 404;
+---
+
+{coser ? <CoserDetailView id={id} coser={coser} /> : <NotFoundView />}

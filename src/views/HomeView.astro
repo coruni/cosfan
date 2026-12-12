@@ -1,0 +1,93 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import ArticleGrid from '@/components/article/ArticleGrid.astro';
+import AdSlot from '@/components/common/AdSlot.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import EmptyState from '@/components/common/EmptyState.astro';
+import { getArticles } from '@/lib/api/endpoints';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { mergeKeywords, organizationJsonLd, websiteJsonLd } from '@/lib/seo';
+import { PAGE_SIZE, SITE_URL } from '@/lib/constants';
+import { pageContainer } from '@/lib/layout';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config } = ctx;
+
+const url = Astro.url;
+const page = intParam(url, 'page', 1);
+
+const articles = await getArticles({ page, limit: PAGE_SIZE });
+
+const total = articles.meta.total;
+const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+const basePath = localizePath('/', locale);
+
+const seo = ctx.seo({
+  title: config?.site_subtitle ? `${config.site_name} | ${config.site_subtitle}` : (config?.site_name ?? ''),
+  description: config?.site_description ?? '',
+  keywords: mergeKeywords(
+    config?.site_keywords,
+    config?.seo_home_keywords,
+    config?.seo_long_tail_keywords,
+  ),
+  canonical: localizePath('/', locale),
+});
+
+const jsonLd = [
+  organizationJsonLd(config, SITE_URL),
+  websiteJsonLd(config, SITE_URL),
+];
+---
+
+<MainLayout
+  {seo}
+  {locale}
+  path="/"
+  {t}
+  {session}
+  {config}
+  pathname={ctx.pathname}
+  {jsonLd}
+>
+  <div class={pageContainer('default', 'space-y-6')}>
+    <AdSlot type="homepage" {config} />
+
+    <section aria-labelledby="latest-articles">
+      <div class="mb-4 flex items-center justify-between">
+        <h2 id="latest-articles" class="text-xl font-bold">{t('home.latestArticles')}</h2>
+        {
+          total > 0 && (
+            <span class="text-muted-foreground text-sm">
+              {t('home.totalArticles', { total })}
+            </span>
+          )
+        }
+      </div>
+
+      {
+        articles.data.length === 0 ? (
+          <EmptyState title={t('home.empty')} />
+        ) : (
+          <>
+            <ArticleGrid
+              articles={articles.data}
+              {locale}
+              {t}
+              priority
+              class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
+            />
+            <Pagination
+              class="mt-8"
+              page={page}
+              totalPages={totalPages}
+              buildUrl={(target) => withQuery(basePath, { page: target > 1 ? target : undefined })}
+              {t}
+              caption={t('pagination.pageInfo', { page, total: totalPages })}
+            />
+          </>
+        )
+      }
+    </section>
+  </div>
+</MainLayout>

@@ -1,0 +1,61 @@
+---
+import Skeleton from '@/components/ui/Skeleton.astro';
+import ArticleCard from './ArticleCard.astro';
+import EmptyState from '@/components/common/EmptyState.astro';
+import type { Article } from '@/lib/validation/models';
+import type { Translator, Locale } from '@/lib/i18n';
+
+interface Props {
+  articles: Article[];
+  locale: Locale;
+  t: Translator;
+  /** 首屏前 N 张优先加载 */
+  priority?: boolean;
+  /** 空状态文案，默认取 component.articleGrid.empty */
+  emptyText?: string;
+  class?: string;
+}
+
+const {
+  articles,
+  locale,
+  t,
+  priority = false,
+  emptyText,
+  class: className = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6',
+} = Astro.props;
+---
+
+{
+  articles.length === 0 ? (
+    <EmptyState title={emptyText ?? t('component.articleGrid.empty')} />
+  ) : (
+    <div class={className}>
+      {articles.map((article, index) => (
+        <ArticleCard
+          article={article}
+          locale={locale}
+          t={t}
+          priority={priority && index < 6}
+        />
+      ))}
+    </div>
+  )
+}
+
+<!-- 骨架屏：供 Suspense 之外的加载占位复用 -->
+<template id="article-grid-skeleton">
+  <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+    {
+      Array.from({ length: 12 }).map(() => (
+        <div class="overflow-hidden rounded-lg border bg-card">
+          <Skeleton class="aspect-3/4" />
+          <div class="space-y-2 p-3">
+            <Skeleton class="h-4 w-full" />
+            <Skeleton class="h-4 w-2/3" />
+          </div>
+        </div>
+      ))
+    }
+  </div>
+</template>

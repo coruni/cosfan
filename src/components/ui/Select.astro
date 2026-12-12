@@ -1,0 +1,115 @@
+---
+import { cn } from '@/lib/utils';
+import Icon from './Icon.astro';
+
+export interface SelectOption {
+  value: string;
+  label: string;
+  disabled?: boolean;
+}
+
+interface Props {
+  name?: string;
+  id?: string;
+  value?: string;
+  options?: SelectOption[];
+  class?: string;
+  /** 未选择时显示的占位文本 */
+  placeholder?: string;
+  disabled?: boolean;
+  required?: boolean;
+  'aria-label'?: string;
+  [key: string]: unknown;
+}
+
+const {
+  name,
+  id,
+  value = '',
+  options = [],
+  class: className,
+  placeholder = '',
+  disabled = false,
+  required = false,
+  'aria-label': ariaLabel,
+  ...rest
+} = Astro.props;
+
+const current = options.find((option) => option.value === value);
+const label = current?.label ?? '';
+---
+
+{/*
+  自定义下拉：不使用原生 <select>（样式/高亮色/暗色都不可控）。
+  结构需与 src/scripts/select.ts 保持一致：
+    [data-select] > input[hidden] + button[trigger] + div[panel][role=listbox] > div[option]
+  值由隐藏 input 承载，FormData / [name=x].value 用法不变。
+*/}
+<div
+  data-select
+  data-select-name={name}
+  data-placeholder={placeholder}
+  data-value={value}
+  data-open="false"
+  class={cn('relative w-full', className)}
+>
+  <input
+    type="hidden"
+    name={name}
+    value={value}
+    disabled={disabled}
+    data-select-input
+    {...rest}
+  />
+
+  <button
+    type="button"
+    id={id}
+    data-select-trigger
+    disabled={disabled}
+    aria-haspopup="listbox"
+    aria-expanded="false"
+    aria-label={ariaLabel}
+    aria-required={required ? 'true' : undefined}
+    class="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-transparent px-3 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50"
+  >
+    <span
+      data-select-label
+      data-empty={label ? 'false' : 'true'}
+      class="truncate data-[empty=true]:text-muted-foreground"
+    >
+      {label || placeholder}
+    </span>
+    <Icon name="chevron-down" size={16} class="text-muted-foreground size-4 shrink-0 opacity-50" />
+  </button>
+
+  <div
+    data-select-panel
+    data-open="false"
+    data-positioned="false"
+    role="listbox"
+    aria-label={ariaLabel ?? name}
+    class="bg-popover text-popover-foreground z-[1300] hidden max-h-60 min-w-full overflow-y-auto rounded-md border p-1 opacity-0 shadow-md data-[open=true]:block data-[positioned=true]:opacity-100"
+    style="position: fixed"
+  >
+    {
+      options.map((option) => (
+        <div
+          role="option"
+          data-select-option
+          data-value={option.value}
+          data-disabled={option.disabled ? 'true' : undefined}
+          data-active="false"
+          aria-selected={option.value === value ? 'true' : 'false'}
+          class="relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[active=true]:bg-accent data-[active=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50"
+        >
+          {option.label}
+        </div>
+      ))
+    }
+  </div>
+</div>
+
+<script>
+  import '@/scripts/select';
+</script>

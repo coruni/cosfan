@@ -1,0 +1,318 @@
+---
+/**
+ * 系统设置：按分组编辑站点配置。
+ * 每行根据值/键推断控件类型（开关 / 图片 / 多行文本 / 普通输入），整组一次性保存。
+ */
+import AdminLayout from '@/layouts/AdminLayout.astro';
+import Card from '@/components/ui/Card.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardTitle from '@/components/ui/CardTitle.astro';
+import CardDescription from '@/components/ui/CardDescription.astro';
+import Button from '@/components/ui/Button.astro';
+import Input from '@/components/ui/Input.astro';
+import Textarea from '@/components/ui/Textarea.astro';
+import Label from '@/components/ui/Label.astro';
+import Icon from '@/components/ui/Icon.astro';
+import Dialog from '@/components/ui/Dialog.astro';
+import { getConfigGroup, type ConfigItem } from '@/lib/api/endpoints';
+import { pageContext } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import type { IconName } from '@/components/ui/icon-data';
+
+const ctx = await pageContext(Astro);
+
+const { locale, t, session, config, pathname } = ctx;
+
+const GROUPS: Array<{ value: string; icon: IconName }> = [
+  { value: 'site', icon: 'globe' },
+  { value: 'user', icon: 'users' },
+  { value: 'membership', icon: 'crown' },
+  { value: 'content', icon: 'file-text' },
+  { value: 'audit', icon: 'shield-check' },
+  { value: 'payment', icon: 'credit-card' },
+  { value: 'advertisement', icon: 'megaphone' },
+  { value: 'seo', icon: 'search' },
+  { value: 'invite', icon: 'user-plus' },
+  { value: 'commission', icon: 'percent' },
+  { value: 'favorite', icon: 'heart' },
+  { value: 'app', icon: 'smartphone' },
+  { value: 'security', icon: 'shield' },
+  { value: 'system', icon: 'settings' },
+];
+
+const activeGroup = GROUPS.find((g) => g.value === Astro.url.searchParams.get('group'))?.value ?? 'site';
+const items: ConfigItem[] = await getConfigGroup(activeGroup, session.auth);
+
+const basePath = localizePath('/dashboard/settings', locale);
+const seo = ctx.seo({
+  title: t('admin.settings.title'),
+  description: t('admin.settings.description'),
+  canonical: basePath,
+  noIndex: true,
+});
+
+type Control = 'switch' | 'image' | 'textarea' | 'text';
+
+function controlOf(item: ConfigItem): Control {
+  const value = item.value.toLowerCase();
+  if (value === 'true' || value === 'false') return 'switch';
+  const key = item.key.toLowerCase();
+  if (key.includes('logo') || key.includes('favicon') || key.includes('banner')) return 'image';
+  if (value.length > 60 || key.includes('content') || key.includes('message')) return 'textarea';
+  return 'text';
+}
+
+const itemsJson = JSON.stringify(
+  items.map((item) => ({ id: item.id, key: item.key, value: item.value, description: item.description })),
+);
+---
+
+<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active="/dashboard/settings">
+  <div class="space-y-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-2xl font-bold md:text-3xl">{t('admin.settings.title')}</h1>
+        <p class="text-muted-foreground text-sm md:text-base">{t('admin.settings.description')}</p>
+      </div>
+      <Button data-dialog-open="config-create">
+        <Icon name="plus" size={16} class="mr-2" />
+        {t('admin.settings.add')}
+      </Button>
+    </div>
+
+    <div class="bg-muted flex h-auto flex-wrap gap-1 rounded-lg p-1">
+      {
+        GROUPS.map((group) => (
+          <a
+            href={withQuery(basePath, { group: group.value })}
+            class={cn(
+              'inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors',
+              group.value === activeGroup
+                ? 'bg-background text-foreground shadow-sm'
+                : 'text-muted-foreground hover:text-foreground',
+            )}
+          >
+            <Icon name={group.icon} size={16} />
+            {t(`admin.groups.${group.value}`)}
+          </a>
+        ))
+      }
+    </div>
+
+    <Card>
+      <CardHeader>
+        <CardTitle class="text-lg">{t(`admin.groups.${activeGroup}`)}</CardTitle>
+        <CardDescription>
+          {items.length} {locale === 'zh' ? '项配置' : 'config entries'}
+        </CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form
+          action="/api/admin-config/group"
+          method="post"
+          data-ajax-form
+          data-config-form
+          data-locale={locale}
+        >
+          <input type="hidden" name="locale" value={locale} />
+          <input type="hidden" name="items" value={itemsJson} />
+
+          {
+            items.length === 0 ? (
+              <p class="text-muted-foreground py-8 text-center text-sm">{t('admin.empty')}</p>
+            ) : (
+              <div class="space-y-5">
+                {items.map((item) => (
+                  <div class="space-y-2" data-config-row data-key={item.key}>
+                    <div class="flex flex-wrap items-center justify-between gap-2">
+                      <Label for={`cfg-${item.key}`}>
+                        {item.description || item.key}
+                        <code class="bg-muted rounded px-1 py-0.5 font-mono text-[11px] font-normal">
+                          {item.key}
+                        </code>
+                      </Label>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        class="text-destructive"
+                        data-remove-config={item.id}
+                      >
+                        {t('admin.delete')}
+                      </Button>
+                    </div>
+
+                    {controlOf(item) === 'switch' ? (
+                      <select
+                        id={`cfg-${item.key}`}
+                        data-config-value={item.key}
+                        class="border-input dark:bg-input/30 h-9 w-full rounded-md border bg-transparent px-2 text-sm"
+                      >
+                        <option value="true" selected={item.value === 'true'}>
+                          {t('common.on')}
+                        </option>
+                        <option value="false" selected={item.value !== 'true'}>
+                          {t('common.off')}
+                        </option>
+                      </select>
+                    ) : controlOf(item) === 'textarea' ? (
+                      <Textarea
+                        id={`cfg-${item.key}`}
+                        data-config-value={item.key}
+                        rows={3}
+                      >{item.value}</Textarea>
+                    ) : controlOf(item) === 'image' ? (
+                      <div class="flex items-center gap-2">
+                        <Input
+                          id={`cfg-${item.key}`}
+                          data-config-value={item.key}
+                          value={item.value}
+                          placeholder="https://"
+                        />
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          data-upload-for={`cfg-${item.key}`}
+                        >
+                          {t('common.upload')}
+                        </Button>
+                      </div>
+                    ) : (
+                      <Input
+                        id={`cfg-${item.key}`}
+                        data-config-value={item.key}
+                        value={item.value}
+                      />
+                    )}
+                  </div>
+                ))}
+              </div>
+            )
+          }
+
+          <div class="mt-6 flex justify-end gap-2">
+            <Button type="submit" disabled={items.length === 0}>
+              <Icon name="save" size={16} class="mr-2" />
+              {t('admin.settings.saveAll')}
+            </Button>
+          </div>
+        </form>
+      </CardContent>
+    </Card>
+  </div>
+</AdminLayout>
+
+{/* -------------------------------------------------- 新增配置 */}
+<Dialog
+  id="config-create"
+  title={t('admin.settings.add')}
+  description={t('admin.settings.description')}
+  size="sm:max-w-md"
+>
+  <form action="/api/admin/config" method="post" data-ajax-form data-success-close="dialog">
+    <input type="hidden" name="locale" value={locale} />
+    <input type="hidden" name="_action" value="create" />
+    <input type="hidden" name="group" value={activeGroup} />
+    <div class="space-y-4 py-4">
+      <div class="space-y-2">
+        <Label for="create-key">{t('admin.settings.form.key')} *</Label>
+        <Input id="create-key" name="key" required />
+        <p class="text-destructive text-sm" data-error-for="key"></p>
+      </div>
+      <div class="space-y-2">
+        <Label for="create-value">{t('admin.settings.form.value')} *</Label>
+        <Input id="create-value" name="value" required />
+        <p class="text-destructive text-sm" data-error-for="value"></p>
+      </div>
+      <div class="space-y-2">
+        <Label for="create-description">{t('admin.settings.form.description')}</Label>
+        <Input id="create-description" name="description" />
+      </div>
+    </div>
+    <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+      <Button variant="outline" data-dialog-close>{t('admin.cancel')}</Button>
+      <Button type="submit">{t('admin.create')}</Button>
+    </div>
+  </form>
+</Dialog>
+
+<script>
+  import '@/scripts/admin-form';
+
+  const form = document.querySelector<HTMLFormElement>('[data-config-form]');
+
+  form?.addEventListener('submit', async (event) => {
+    event.preventDefault();
+
+    const items = Array.from(form.querySelectorAll<HTMLElement>('[data-config-value]')).map(
+      (input) => {
+        const key = input.dataset.configValue ?? '';
+        const row = input.closest('[data-config-row]');
+        const id = row?.querySelector<HTMLElement>('[data-remove-config]')?.dataset.removeConfig ?? '0';
+        const value =
+          input instanceof HTMLInputElement ||
+          input instanceof HTMLTextAreaElement ||
+          input instanceof HTMLSelectElement
+            ? input.value
+            : '';
+        return { id: Number(id) || undefined, key, value };
+      },
+    );
+
+    const submitButton = form.querySelector<HTMLButtonElement>('[type="submit"]');
+    if (submitButton) submitButton.disabled = true;
+
+    try {
+      const response = await fetch('/api/admin-config/group', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ locale: form.dataset.locale ?? 'zh', items }),
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | { ok?: boolean; message?: string }
+        | null;
+
+      if (!response.ok || payload?.ok === false) {
+        window.toast?.(payload?.message ?? '', 'error');
+        return;
+      }
+      window.toast?.(payload?.message ?? '', 'success');
+      window.location.reload();
+    } catch {
+      window.toast?.('', 'error');
+    } finally {
+      if (submitButton) submitButton.disabled = false;
+    }
+  });
+
+  // 删除单条配置
+  document.querySelectorAll<HTMLElement>('[data-remove-config]').forEach((button) => {
+    button.addEventListener('click', async () => {
+      const id = button.dataset.removeConfig ?? '';
+      if (!id || !window.confirm('Delete this config?')) return;
+
+      try {
+        const response = await fetch('/api/admin/config', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          credentials: 'same-origin',
+          body: JSON.stringify({ _action: 'delete', id, locale: form?.dataset.locale ?? 'zh' }),
+        });
+        const payload = (await response.json().catch(() => null)) as
+          | { ok?: boolean; message?: string }
+          | null;
+        if (!response.ok || payload?.ok === false) {
+          window.toast?.(payload?.message ?? '', 'error');
+          return;
+        }
+        window.location.reload();
+      } catch {
+        window.toast?.('', 'error');
+      }
+    });
+  });
+</script>

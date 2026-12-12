@@ -1,0 +1,78 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import ArticleGrid from '@/components/article/ArticleGrid.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import EmptyState from '@/components/common/EmptyState.astro';
+import { getArticles } from '@/lib/api/endpoints';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { breadcrumbJsonLd } from '@/lib/seo';
+import { PAGE_SIZE, SITE_URL } from '@/lib/constants';
+import { pageContainer } from '@/lib/layout';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const page = intParam(Astro.url, 'page', 1);
+
+const articles = await getArticles({ page, limit: PAGE_SIZE });
+const total = articles.meta.total;
+const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+const basePath = localizePath('/discover', locale);
+
+const seo = ctx.seo({
+  title: t('discover.title'),
+  description:
+    locale === 'zh'
+      ? `浏览全部 Cosplay 图集与文章。${config?.site_name ? ` - ${config.site_name}` : ''}`
+      : `Browse all cosplay galleries and articles.${config?.site_name ? ` - ${config.site_name}` : ''}`,
+  canonical: localizePath('/discover', locale),
+});
+
+const jsonLd = breadcrumbJsonLd([
+  { name: config?.site_name || 'Home', url: SITE_URL },
+  { name: t('discover.title'), url: `${SITE_URL}${localizePath('/discover', locale)}` },
+]);
+---
+
+<MainLayout
+  {seo}
+  {locale}
+  path="/discover"
+  {t}
+  {session}
+  {config}
+  {pathname}
+  {jsonLd}
+>
+  <div class={pageContainer('default', 'space-y-6')}>
+    <div class="flex items-center justify-between">
+      <h1 class="text-2xl font-bold">{t('discover.title')}</h1>
+      {
+        total > 0 && (
+          <span class="text-muted-foreground text-sm">
+            {t('discover.totalArticles', { total })}
+          </span>
+        )
+      }
+    </div>
+
+    {
+      articles.data.length === 0 ? (
+        <EmptyState title={t('discover.empty')} />
+      ) : (
+        <>
+          <ArticleGrid articles={articles.data} {locale} {t} priority />
+          <Pagination
+            class="mt-8"
+            page={page}
+            totalPages={totalPages}
+            buildUrl={(target) => withQuery(basePath, { page: target > 1 ? target : undefined })}
+            {t}
+            caption={t('pagination.pageInfo', { page, total: totalPages })}
+          />
+        </>
+      )
+    }
+  </div>
+</MainLayout>

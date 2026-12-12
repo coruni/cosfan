@@ -1,0 +1,292 @@
+# cosfan-astro
+
+由 Next.js 16 + React 19 项目 1:1 迁移而来的 **Astro 7 全栈站点**。
+
+- **零 React**：全部页面与组件使用 `.astro` + 原生 TypeScript 编写，未引入 React 岛屿，未套壳任何 React 组件源码
+- **布局与样式保持一致**：shadcn/ui 设计令牌（oklch 变量、`@theme inline`、暗色变体）整体迁移，类名逐字对齐原 `cva` 字符串
+- **单份页面实现 i18n**：`/en/*` 由中间件 `rewrite` 复用同一份页面，不存在 `pages/en/` 副本
+- **全栈能力**：PostgreSQL + Prisma 7、Redis 缓存（缺省自动回退内存）、Zod 校验、Tailwind CSS 4
+
+---
+
+## 技术栈
+
+| 层 | 选型 | 说明 |
+| :-- | :-- | :-- |
+| 框架 | Astro 7.5（`output: 'server'`） | 页面即服务端模板，交互用原生脚本 |
+| 适配器 | `@astrojs/node` standalone | `node ./dist/server/entry.mjs` 常驻运行 |
+| 样式 | Tailwind CSS 4（`@tailwindcss/vite`） | 不经 PostCSS，避免探到上层目录遗留配置 |
+| 数据库 | PostgreSQL + Prisma 7 | schema 不写 `url`，走 `prisma.config.ts` + `@prisma/adapter-pg` |
+| 缓存 | ioredis / 内存 Map | 未配置或连接失败自动降级，业务不报错 |
+| 校验 | Zod 4 | `looseObject` + `safeParse`，上游字段漂移不回白屏 |
+| 类型 | TypeScript 6 + `astro check` | 构建前零错误校验 |
+
+**已移除的依赖**：`react`、`react-dom`、`@astrojs/react`、`@radix-ui/*`、`react-hook-form`、`@tanstack/react-query`、`sonner`、`cmdk`、`lucide-react`。
+
+---
+
+## 快速开始
+
+```bash
+npm install
+
+# 1) 配置环境变量
+cp .env.example .env
+
+# 2) 建库建表（首次 / schema 变更后）
+npm run db:push      # prisma db push
+
+# 3) 灌入种子数据（Coser / 作品 / 角色 / 文章 / 配置 / 管理员）
+npm run seed         # admin / admin123 · editor / admin123 · demo / user123
+
+# 4) 启动
+npm run dev          # http://localhost:4321
+npm run build        # 产物 ./dist
+npm run preview
+npm run check        # TypeScript 零错误校验
+```
+
+> 数据库需自行先创建：`CREATE DATABASE cosfan;`（表结构由 `db:push` 生成）
+
+生产运行（standalone）：
+
+```bash
+npm run build
+HOST=0.0.0.0 PORT=4321 node ./dist/server/entry.mjs
+```
+
+---
+
+## 环境变量
+
+| 变量 | 必需 | 默认 | 说明 |
+| :-- | :-: | :-- | :-- |
+| `DATABASE_URL` | ✅ | — | PostgreSQL 连接串；数据层唯一数据源 |
+| `PUBLIC_SITE_URL` | ✅ | `http://localhost:4321` | 站点对外地址，用于 canonical / `og:url` |
+| `REDIS_URL` | ⬜ | 空 | 留空或不填 → 直接使用内存缓存 |
+| `REDIS_PREFIX` | ⬜ | `cosfan:` | 键前缀 |
+| `CACHE_TTL` | ⬜ | `60` | 默认缓存秒数 |
+
+变量集中由 `src/lib/env.ts` 收口并做类型化读取（先读 `process.env`，再回退解析项目根目录 `.env`），不在业务代码里散落 `import.meta.env`。
+
+> **不再有上游依赖**：原 NestJS 后端已完全移除，页面、接口、后台 CRUD 一律直连本地 PostgreSQL。
+> 上传的图片写入项目根目录 `uploads/YYYY/MM/`，由 `src/pages/uploads/[...path].ts` 读取（带路径穿越防护 + 一年强缓存）。
+
+---
+
+## 目录结构
+
+```text
+cosfan-astro/
+├── prisma/schema.prisma          # 27 个模型（User / Article / Work / Character / Order / Config ...）
+├── prisma.config.ts              # Prisma 7 配置入口（连接串在此注入）
+├── scripts/seed.mjs              # 种子数据（幂等 upsert）：角色权限 / 用户 / Coser / 作品 / 文章 / 配置
+├── scripts/gen-icons.mjs         # Lucide 图标路径 → src/components/ui/icon-data.ts
+├── uploads/                      # 运行期上传目录（YYYY/MM），由 /uploads/[...path] 读取
+├── public/                       # favicon、fonts/（可变字体）、robots.txt
+└── src/
+    ├── middleware.ts             # 语言重写 / device_id / 登录守卫 / 安全响应头
+    ├── env.d.ts                  # App.Locals 类型声明
+    ├── layouts/
+    │   ├── BaseLayout.astro      # html 骨架、SEO、主题脚本、安全头占位
+    │   ├── MainLayout.astro      # 前台壳（Sidebar + 顶栏 + 广告位）
+    │   └── AdminLayout.astro     # 后台壳（可折叠侧边栏 + 移动端 Sheet）
+    ├── pages/                    # 只做「取数 + 传参」，视图在 views/
+    │   ├── index.astro
+    │   ├── discover/  cosers/  article/[id]  search/  nsfw/
+    │   ├── parody/[id]  download/cosplay/[id]
+    │   ├── vip/  profile/  settings/  login  register
+    │   ├── privacy-policy  user-agreement  404
+    │   ├── dashboard/            # 后台 9 个资源 + 文章编辑 + 系统设置
+    │   └── api/                  # 同源 BFF 路由（见表下说明）
+    ├── views/                    # 页面级模板（约 17 个）
+    │   └── admin/                # AdminListView / ArticleFormView / AdminSettingsView / DashboardHomeView
+    ├── components/
+    │   ├── ui/                   # shadcn 等价原语（Button/Card/Dialog/Table/Pagination/Icon ...）
+    │   ├── article/              # ArticleCard / ArticleGrid / ArticleComments / ImageGallery
+    │   ├── common/               # Breadcrumbs / EmptyState / SectionHeader / LegalDoc / AdSlot
+    │   ├── layout/               # Sidebar / UserMenu
+    │   └── seo/JsonLd.astro
+    ├── scripts/                  # 客户端原生 TS（构建时打包，零框架）
+    │   ├── interactions.ts       # data-ajax-form / data-autosubmit / 主题 / 下拉 / Sheet
+    │   ├── gallery.ts  image-crop.ts  turnstile.ts
+    │   ├── admin-form.ts         # 后台行操作、上传、删除确认
+    │   └── article-form.ts       # 文章表单：图集增删、下载资源、作品→角色级联
+    ├── lib/
+    │   ├── api/endpoints.ts      # 数据访问层：全部走本地 Prisma（读写 + 缓存策略）
+    │   ├── api/auth-context.ts    # 认证上下文类型
+    │   ├── api/parse.ts          # safeParse 安全解析
+    │   ├── api/handler.ts        # 表单读取 / 字段错误翻译 / localeOf
+    │   ├── auth/                 # password（bcrypt）+ session-store + session + context + guard
+    │   ├── cache/                # index（统一入口）+ redis.ts + memory.ts
+    │   ├── db/client.ts          # Prisma 单例（pg adapter）
+    │   ├── db/mappers.ts         # BigInt / Decimal / Date → JSON 友好值
+    │   ├── validation/           # models.ts（模型）+ forms.ts（表单）
+    │   ├── admin/resources.ts    # 后台资源注册表（列/字段/权限/路由）
+    │   ├── layout.ts             # 全站容器宽度（pageContainer）
+    │   ├── i18n/index.ts         # t() / stripLocale / localePath
+    │   └── format.ts seo.ts page.ts constants.ts utils.ts
+    ├── messages/{zh,en}.json     # 全部文案（扁平 key）
+    └── styles/globals.css        # 设计令牌 + @theme inline + 基础层
+```
+
+**`pages/` 与 `views/` 分离**：`pages/*.astro` 只负责鉴权、取数、拼参数；`views/*.astro` 负责整页结构。这样同一份视图可以被两种路由复用（例如 `/` 与 `/en`）。
+
+---
+
+## i18n 方案（重点）
+
+不使用 Astro 的 `i18n` 配置块，也不用 `pages/en/**` 双份副本：
+
+1. 中间件从 `URL.pathname` 判断语言：首段是 `en` → 英文，否则默认中文；
+2. 英文请求 `context.rewrite('/vip?x=1')`，**内部重写**到同一份页面，浏览器地址栏仍是 `/en/vip`；
+3. `Astro.originPathname` 保留原始路径，用于生成当前语言下的链接与 canonical；
+4. `t(key, params)` 读 `src/messages/{locale}.json`，key 缺失时回退中文并原样返回 key（便于发现漏翻）；
+5. 所有 AJAX 表单都带 `<input type="hidden" name="locale">`，API 侧用 `localeOf(context, body)` 决定返回哪国语言的校验错误。
+
+结果：**页面实现只有一份**，新增语言只需加一个 `messages/xx.json` 并在 `LOCALES` 注册。
+
+---
+
+## 缓存与降级
+
+`src/lib/cache/index.ts` 是唯一入口，业务只调 `cached(key, ttl, loader)` / `cacheInvalidate(prefix)`：
+
+| 场景 | 行为 |
+| :-- | :-- |
+| 配置了 `REDIS_URL` 且连接成功 | 使用 Redis（`lazyConnect` + 有限重试） |
+| 未配置 `REDIS_URL` | 直接用进程内 `Map`（TTL + LRU 上限） |
+| Redis 连不上 / 运行期报错 | 打印告警，静默降级为内存缓存，请求不失败 |
+| `loader` 抛错 | 不写缓存，异常上抛由页面兜底 |
+| 任意 `get/set/del/flushPrefix` 异常 | 吞掉异常，按缓存未命中处理 |
+
+缓存键统一由 `cacheKey` 生成（`config:public`、`article:list:*`、`cosers:*` …），写操作后按前缀批量失效。降级原因记录在 `peekCacheState().reason`。
+
+---
+
+## 数据与校验
+
+- **Prisma**：27 个模型覆盖用户/角色/权限、文章/图集/标签/分类/评论/点赞/收藏/浏览历史、作品/角色、订单/支付/钱包/积分、配置/邀请/举报/消息/会话/轮播。`prisma/schema.prisma` 中不写 `url`，连接串由 `prisma.config.ts` 注入，运行时用 `@prisma/adapter-pg`。
+- **数据访问层**：`lib/api/endpoints.ts` 全部改为本地 Prisma 查询，`db/mappers.ts` 统一把 `BigInt / Decimal / Date` 转成 JSON 友好值，视图层不再感知 Prisma 类型。
+- **Zod 双层**：`lib/validation/models.ts` 声明领域模型形状（`looseObject`，未知字段忽略、类型不符回退空值）；`lib/validation/forms.ts` 校验用户提交。
+- **会话**：`sessions` 表存服务端会话，cookie 只放 32 字节 hex 的 sid，30 天 TTL，剩余 <7 天自动续期；密码用 bcryptjs（cost 10）。
+- **无数据时降级**：列表页以空数据渲染（空态、区块隐藏），详情页（文章 / Coser / 作品 / 下载）在**同一 URL** 返回 404 视图，不做跳转。
+- **404 语义**：状态码一律在页面 frontmatter 里设置（`Astro.response.status = 404`）。Astro 组件中 `return Astro.redirect()` 无效，且流式输出后再改状态码会抛 `ResponseSentError`，因此守卫与 404 判断只放在 `pages/` 层。
+
+---
+
+## 后台通用 CRUD
+
+9 个资源（users / categories / articles / parodies / orders / payments / comments / permissions / roles）共用一套实现：
+
+```text
+lib/admin/resources.ts      →  一段配置描述列、表单字段、权限、路由
+views/admin/AdminListView   →  按 column.type / field.type 分支渲染表格、搜索、四个 Dialog
+pages/dashboard/<name>.astro→  4 行薄壳：守卫 + 取数 + 渲染
+pages/api/admin/[resource]  →  统一承接 _action=create|update|delete，写入本地数据库
+```
+
+新增一个资源 = 在 `resources.ts` 加一段配置 + 4 行页面，无需新增模板或接口文件。
+
+文章（articles）例外，走专用 `ArticleFormView` + `scripts/article-form.ts`：图集增删排序上传、下载资源行编辑、作品 → 角色级联、权限开关，均以 `data-*` 驱动并由原生脚本处理。
+
+---
+
+## 路由清单
+
+**前台**
+
+| 路径 | 说明 |
+| :-- | :-- |
+| `/` | 首页（轮播、推荐、最新、榜单） |
+| `/discover` | 发现流 |
+| `/cosers`、`/cosers/[id]` | Coser 列表 / 详情 |
+| `/article/[id]` | 文章详情 + 评论 + 相关推荐 |
+| `/search` | 搜索（标题 / 排序 / 分页） |
+| `/nsfw` | NSFW 专区（未登录显示锁定卡） |
+| `/parody/[id]` | 作品详情 + 角色筛选 + 图集分页 |
+| `/download/cosplay/[id]` | 下载页（Turnstile 人机验证 → 网盘链接 / 提取码复制） |
+| `/vip` | 会员套餐（按配置过滤价格、三种支付方式） |
+| `/profile` | 个人中心（资料/统计/历史/点赞/收藏，头像裁剪上传） |
+| `/settings` | 设置（账号安全、会员、主题、语言、通知开关） |
+| `/login`、`/register` | 登录 / 注册（含验证码） |
+| `/privacy-policy`、`/user-agreement` | 法务文档（8 个 section，共用 `LegalDoc`） |
+| `/404` | 未找到（服务端返回 404 状态码） |
+
+以上全部支持 `/en` 前缀。
+
+**后台**：`/dashboard`、`/dashboard/{users,cosers,articles,parodies,orders,payments,comments,permissions,roles,settings}`、`/dashboard/articles/new`、`/dashboard/articles/[id]/edit`。
+
+**BFF 接口**（同源，浏览器只与本服务通信）
+
+```text
+POST /api/auth/{login,register,logout,send-code,change-password}
+POST /api/profile/update        POST /api/settings/notifications
+POST /api/vip/order             POST /api/comments
+POST /api/upload                POST /api/turnstile/verify
+POST /api/admin/[resource]      PATCH /api/admin-config/group
+POST /api/admin-quick-create    # 文章表单内联新建 Coser / 作品 / 角色
+GET  /api/admin-options/characters?workId=
+GET  /uploads/[...path]         # 读取 uploads/ 下的上传文件（路径穿越防护 + 一年强缓存）
+```
+
+---
+
+## 页面宽度与布局稳定性
+
+- **宽度只有一处定义**：`src/lib/layout.ts` 的 `pageContainer()`（`1728 / 1840 / 880` 三档）。所有视图都用它，不再各自写 `max-w-[1500px]`、`max-w-6xl`。后台内容区固定 `max-w-[1600px]`。
+  > 常规页从 1440px 放宽到 1728px、图文页到 1840px：外层 `<main>` 已有 `p-4 / md:p-8` 内边距与 244px 侧边栏，旧的 1440px 上限在 1920 屏上会白白空出两侧各约 112px、2K 屏接近 400px。
+- **字体单文件**：`Geist-Variable.woff2` / `GeistMono-Variable.woff2` 覆盖 100–900 全部字重，`BaseLayout` 里 `rel=preload` 提前请求。此前 4 个静态字重分批加载，会让粗体文字二次重排。
+- **滚动条补偿**：`html { scrollbar-gutter: stable }`，打开弹窗 / 抽屉锁定滚动时页面不再横向抖动。
+- **图像占位**：列表与灯箱图片都在 `aspect-3/4` 容器内绝对定位，异步加载不会撑开布局。
+- **信息密度**：列表网格最多 6 列（`grid-cols-2 → sm:3 → md:4 → lg:5 → xl:6`），卡片内边距收到 `px-2.5`、标题 `13px`、角标 `11px`，与 1728px 容器匹配。
+- **每页条数**：`lib/constants.ts` 的 `PAGE_SIZE = 24`，必须同时是 6（桌面）与 2（手机）的整数倍——24 = 6×4 = 2×12，满页不会缺格。所有列表页统一引用这个常量，不再各写 `const PAGE_SIZE = 20`（20 在 6 列下会余 2 格空挡）。
+- **图片查看器**：用 [Viewer.js](https://github.com/fengyuanchen/viewerjs)（`viewerjs`）替代手写 `<dialog>` 灯箱——手势缩放、旋转翻转、键盘、工具栏都是现成的；首屏只渲染 12 张，`viewer.update()` 追加后续批次。
+- **下拉菜单定位**：`ui/DropdownMenu.astro` 用 `position: fixed` + 脚本测量触发器，底部空间不足自动上翻、左右夹在视口内（此前 `absolute top-full` 会让挂在侧边栏底部的用户菜单掉出屏幕）。
+- **Toast 不参与文档流**：`#toaster` 固定定位在右下角，服务端就带上定位类，避免提示在页面底部插入元素把内容顶开。
+
+## Toast 与按钮
+
+- `src/scripts/interactions.ts` 暴露 `window.toast(message, kind)`：固定定位、最多 3 条、相同文案 1.2s 去重、错误用 `role=alert`。
+- 异步表单提交时按钮保留原始 `innerHTML`（图标不会丢），并加 `aria-busy`。
+- 全站按钮统一走 `src/components/ui/Button.astro`：`variant`（含 `unstyled`）、`size`（含 `raw`，用于缩略图 / 灯箱）、`href` 自动渲染为 `<a>`、`loading` 自动转圈并禁用、`block` 占满宽度。
+
+## NSFW 与搜索引擎收录
+
+目标：**成人内容不进索引，整站保持 general 评级**。
+
+| 手段 | 位置 |
+| :-- | :-- |
+| `isNsfw` 文章 `noindex, nofollow, noarchive, noimageindex` | `ArticleView` 的 `ctx.seo({ noIndex: Boolean(article.isNsfw) })` |
+| NSFW 专区 / 下载页 / 后台 / 账号页响应头 `X-Robots-Tag` | `middleware.ts` 的 `NO_INDEX_PREFIXES`（重定向响应同样生效） |
+| 站点级 `rating: general`、`SafeSearch: safe`、`adult-content: no` | `BaseLayout` |
+| 抓取规则（含 Googlebot-Image / Baiduspider） | `public/robots.txt` |
+
+注意：**不要**给 NSFW 页设置 `rating: adult`——那才会让整站被标记；正确做法是让页面本身不进入索引。
+
+## 后台：文章内联创建关联数据
+
+发布文章时不必先跳到 Coser / 作品 / 角色管理页：
+
+- Coser、作品、角色三个下拉右侧各有 `＋` 按钮，弹窗里填名称即可创建；
+- 目标 → 数据层路径的映射集中在 `pages/api/admin-quick-create.ts`（`/category`、`/parody`、`/character`）；
+- 需要管理员身份，创建成功后自动把新项插入下拉并选中，作品创建后还会自动拉取其角色列表；
+- 角色必须先选作品，否则提示「请先选择作品」。
+
+## 守护与安全
+
+- `middleware.ts` 只凭 `access_token` cookie 是否存在判定登录态（零 API 调用），受保护路由 302 到 `/{locale}/login?redirect=...`；
+- 已登录访问 `/login`、`/register` 反向跳回首页；
+- 会话过期由 `lib/auth/session.ts` 用 `refresh_token` 自动续期，失败则清 cookie 并置 `auth_expired=1`；
+- 后台额外校验角色，非管理员 302 回首页（`lib/admin/guard.ts`）；
+- 全站注入安全响应头（`SECURITY_HEADERS`）。
+
+---
+
+## 与源项目的一致性说明
+
+- 组件类名、间距、圆角、排版逐字对齐原 shadcn/ui `cva` 输出，仅把 `cn()` 换成同样的 `clsx + tailwind-merge` 组合；
+- Radix Dialog → 原生 `<dialog>` + `showModal()`；Dropdown / Sheet / Tabs / Switch → `data-*` 属性 + 事件委托 / 服务端 `?tab=` 切换；
+- `lucide-react` → 构建期提取的 SVG path 常量（`icon-data.ts` + `icon-extra.ts`），运行时零依赖；
+- `react-avatar-editor` → `scripts/image-crop.ts`（Canvas，支持拖拽、滚轮/双指缩放、90° 旋转、圆形预览/方形导出）；
+- `@marsidev/react-turnstile` → `scripts/turnstile.ts`（单次加载 SDK，服务端二次校验）。

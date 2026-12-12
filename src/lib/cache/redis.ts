@@ -1,0 +1,109 @@
+import { Redis } from 'ioredis';
+import type { CacheDriver } from './types';
+
+export interface RedisCacheOptions {
+  url: string;
+  prefix?: string;
+}
+
+/**
+ * Redis 缓存驱动。
+ * 连接采用 lazyConnect，首次使用时才建立连接；
+ * 任何连接/命令异常都会向上抛出，由上层 CacheManager 降级到内存实现。
+ */
+export class RedisCache implements CacheDriver {
+  readonly name = 'redis' as const;
+
+  #client: Redis;
+  #prefix: string;
+
+  constructor({ url, prefix = '' }: RedisCacheOptions) {
+    this.#prefix = prefix;
+    this.#client = new Redis(url, {
+      lazyConnect: true,
+      maxRetriesPerRequest: 1,
+      enableOfflineQueue: false,
+      connectTimeout: 1500,
+      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 200, 1000)),
+    });
+    // 阻止未捕获的 error 事件导致进程崩溃
+    this.#client.on('error', () => {});
+  }
+
+  #key(key: string) {
+    return `${this.#prefix}${key}`;
+  }
+
+  async ready(): Promise<void> {
+    if (this.#client.status === 'wait' || this.#client.status === 'end') {
+      await this.#client.connect();
+    }
+    await this.#client.ping();
+  }
+
+  async get<T>(key: string): Promise<T | null> {
+    const raw = await this.#client.get(this.#key(key));
+    if (raw === null) return null;
+    try {
+      return JSON.parse(raw) as T;
+    } catch {
+      return null;
+    }
+  }
+
+  async set<T>(key: string, value: T, ttlSeconds?: number): Promise<void> {
+    const payload = JSON.stringify(value);
+    if (ttlSeconds && ttlSeconds > 0) {
+      await this.#client.set(this.#key(key), payload, 'EX', ttlSeconds);
+    } else {
+      await this.#client.set(this.#key(key), payload);
+    }
+  }
+
+  async del(...keys: string[]): Promise<void> {
+    if (!keys.length) return;
+    await this.#client.del(...keys.map((k) => this.#key(k)));
+  }
+
+  async incr(key: string, ttlSeconds?: number): Promise<number> {
+    const full = this.#key(key);
+    const value = await this.#client.incr(full);
+    if (value === 1 && ttlSeconds && ttlSeconds > 0) {
+      await this.#client.expire(full, ttlSeconds);
+    }
+    return value;
+  }
+
+  async flushPrefix(prefix: string): Promise<void> {
+    const pattern = `${this.#prefix}${prefix}*`;
+    let cursor = '0';
+    do {
+      const [next, keys] = await this.#client.scan(
+        cursor,
+        'MATCH',
+        pattern,
+        'COUNT',
+        200,
+      );
+      cursor = next;
+      if (keys.length) await this.#client.del(...keys);
+    } while (cursor !== '0');
+  }
+
+  async ping(): Promise<boolean> {
+    const result = await this.#client.ping();
+    return result === 'PONG';
+  }
+
+  async quit(): Promise<void> {
+    try {
+      await this.#client.quit();
+    } catch {
+      this.#client.disconnect();
+    }
+  }
+
+  get client(): Redis {
+    return this.#client;
+  }
+}

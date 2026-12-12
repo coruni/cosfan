@@ -1,0 +1,232 @@
+---
+/**
+ * 下载页：图集信息 + Cloudflare Turnstile 人机验证 + 网盘下载入口。
+ * 验证通过后由脚本显示下载面板，密码 / 提取码支持一键复制。
+ */
+import MainLayout from '@/layouts/MainLayout.astro';
+import Icon from '@/components/ui/Icon.astro';
+import Button from '@/components/ui/Button.astro';
+import { pageContext } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+import { pageContainer } from '@/lib/layout';
+import type { Article } from '@/lib/validation/models';
+
+interface Props {
+  id: string;
+  /** 由页面预先取好（查不到时页面渲染 404 视图，不会进入本组件） */
+  article: Article | null;
+}
+
+const { id, article } = Astro.props;
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const seo = ctx.seo({
+  title: article
+    ? `${article.title} - ${t('article.downloadPageTitle')}`
+    : t('article.notFound'),
+  description: article?.summary ?? undefined,
+  canonical: localizePath(`/download/cosplay/${id}`, locale),
+  noIndex: true,
+});
+
+const turnstileEnabled =
+  config?.turnstile_enabled === true || config?.turnstile_enabled === 'true';
+const siteKey = typeof config?.turnstile_site_key === 'string' ? config.turnstile_site_key : '';
+const verifierAvailable = turnstileEnabled && Boolean(siteKey);
+
+const downloads = article?.downloads ?? [];
+const imageCount = article?.imageCount ?? article?.images?.length ?? 0;
+const headerTags = [article?.work?.name, article?.character?.name].filter(Boolean).join(' - ');
+const typeLabel = (type?: string | null) =>
+  t(`article.downloadType.${type || 'other'}`);
+---
+
+<MainLayout {seo} {locale} path="/download" {t} {session} {config} {pathname}>
+  {
+    !article ? (
+      <div class={pageContainer('wide', 'text-muted-foreground flex flex-col items-center gap-3 py-24')}>
+        <p class="text-lg">{t('article.notFound')}</p>
+        <Button href={localizePath('/', locale)} class="mt-2">
+          {t('article.backToHome')}
+        </Button>
+      </div>
+    ) : (
+      <div class={pageContainer('wide', 'space-y-4')}>
+        <a
+          href={localizePath(`/article/${article.id}`, locale)}
+          class="text-muted-foreground hover:text-foreground inline-flex items-center gap-1.5 text-sm transition-colors"
+        >
+          <Icon name="chevron-left" size={16} />
+          {t('article.backToArticle')}
+        </a>
+
+        <div class="bg-card overflow-hidden rounded-lg border">
+          {/* 顶部信息条 */}
+          <div class="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3 text-sm">
+            <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
+              <span class="font-medium">
+                [{article.category?.name || t('article.uncategorized')}]
+              </span>
+              <span class="text-muted-foreground">[{imageCount}P]</span>
+              {headerTags && <span>{headerTags}</span>}
+            </div>
+            <span class="text-muted-foreground">
+              {t('article.downloadsCount', { count: downloads.length })}
+            </span>
+          </div>
+
+          <div class="flex flex-col gap-8 p-5 md:flex-row md:p-6">
+            {/* 左侧封面大图 */}
+            <div class="bg-muted relative aspect-[4/3] w-full shrink-0 overflow-hidden rounded-md md:w-[560px]">
+              {article.cover ? (
+                <img
+                  src={article.cover}
+                  alt={article.title}
+                  class="size-full object-cover"
+                  loading="eager"
+                />
+              ) : (
+                <div class="flex h-full items-center justify-center">
+                  <Icon name="user" size={56} class="text-muted-foreground/40" />
+                </div>
+              )}
+            </div>
+
+            {/* 右侧：验证 → 下载 */}
+            <div class="flex min-h-[260px] flex-1 flex-col items-center justify-center gap-4">
+              {downloads.length === 0 ? (
+                <p class="text-muted-foreground text-sm">{t('article.noDownloadResources')}</p>
+              ) : !verifierAvailable ? (
+                <p class="text-destructive text-sm">
+                  {t('article.downloadVerifyNotConfigured')}
+                </p>
+              ) : (
+                <>
+                  {/* 验证区 */}
+                  <div
+                    data-turnstile
+                    data-sitekey={siteKey}
+                    data-verify-url="/api/turnstile/verify"
+                    data-locale={locale}
+                    data-msg-failed={t('article.downloadVerifyFailed')}
+                    data-msg-required={t('article.downloadVerifyRequired')}
+                    data-msg-loading={t('article.downloadVerifyLoading')}
+                    data-msg-retry={t('article.downloadVerifyRetry')}
+                    data-msg-powered={t('article.downloadVerifyPoweredBy')}
+                    data-msg-verified={t('article.downloadVerifiedHint')}
+                    class="w-full"
+                  >
+                    <div data-turnstile-gate class="flex flex-col items-center gap-3">
+                      <p class="text-muted-foreground text-sm">
+                        {t('article.downloadVerifyRequired')}
+                      </p>
+                      <div class="flex min-h-[65px] w-full max-w-[380px] items-center justify-center">
+                        <div data-turnstile-widget class="flex justify-center"></div>
+                      </div>
+                      <p data-turnstile-status class="text-muted-foreground hidden text-xs"></p>
+                      <Button
+                        type="button"
+                        variant="link"
+                        size="xs"
+                        data-turnstile-retry
+                        hidden
+                        class="gap-1 text-xs"
+                      >
+                        <Icon name="refresh-cw" size={12} />
+                        {t('article.downloadVerifyRetry')}
+                      </Button>
+                      <p class="text-muted-foreground/70 text-[11px]">
+                        {t('article.downloadVerifyPoweredBy')}
+                      </p>
+                    </div>
+
+                    {/* 验证通过后展示 */}
+                    <div data-turnstile-result hidden class="flex flex-col items-center gap-4">
+                      <p class="text-muted-foreground text-sm">
+                        {t('article.downloadVerifiedHint')}
+                      </p>
+                      {downloads.map((item) => (
+                        <div class="flex flex-col items-center gap-1.5">
+                          <a
+                            href={item.url ?? '#'}
+                            target="_blank"
+                            rel="noopener noreferrer"
+                            class="min-w-[190px] rounded-md bg-black px-8 py-2.5 text-center text-sm font-medium text-white transition-opacity hover:opacity-80"
+                          >
+                            {typeLabel(item.type)}
+                          </a>
+                          {(item.password || item.extractionCode) && (
+                            <div class="text-muted-foreground flex flex-wrap items-center justify-center gap-3 text-xs">
+                              {item.password && (
+                                <span class="inline-flex items-center gap-1">
+                                  {t('article.password')}:
+                                  <code class="bg-muted rounded px-1 py-0.5 font-mono">
+                                    {item.password}
+                                  </code>
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    size="icon-xs"
+                                    data-copy={item.password}
+                                    data-copied={t('article.passwordCopied')}
+                                    aria-label={t('article.passwordCopied')}
+                                  >
+                                    <Icon name="copy" size={14} />
+                                  </Button>
+                                </span>
+                              )}
+                              {item.extractionCode && (
+                                <span class="inline-flex items-center gap-1">
+                                  {t('article.extractionCode')}:
+                                  <code class="bg-muted rounded px-1 py-0.5 font-mono">
+                                    {item.extractionCode}
+                                  </code>
+                                  <Button
+                                    type="button"
+                                    variant="link"
+                                    size="icon-xs"
+                                    data-copy={item.extractionCode}
+                                    data-copied={t('article.extractionCodeCopied')}
+                                    aria-label={t('article.extractionCodeCopied')}
+                                  >
+                                    <Icon name="copy" size={14} />
+                                  </Button>
+                                </span>
+                              )}
+                            </div>
+                          )}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      </div>
+    )
+  }
+</MainLayout>
+
+<script>
+  import { initTurnstileGate } from '@/scripts/turnstile';
+
+  initTurnstileGate();
+
+  document.addEventListener('click', async (event) => {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-copy]');
+    if (!button) return;
+    event.preventDefault();
+    const value = button.dataset.copy ?? '';
+    const message = button.dataset.copied ?? '';
+    try {
+      await navigator.clipboard.writeText(value);
+      window.toast?.(message, 'success');
+    } catch {
+      window.toast?.(value, 'info');
+    }
+  });
+</script>

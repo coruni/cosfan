@@ -1,0 +1,70 @@
+---
+import { cn } from '@/lib/utils';
+import Icon from './Icon.astro';
+
+interface Props {
+  id: string;
+  title?: string;
+  description?: string;
+  /** 面板最大宽度类，如 sm:max-w-md */
+  size?: string;
+  class?: string;
+  /** 内层面板附加类（限高、flex 布局等） */
+  panelClass?: string;
+  /** 是否显示右上角关闭按钮 */
+  closable?: boolean;
+  open?: boolean;
+}
+
+const {
+  id,
+  title,
+  description,
+  size = 'sm:max-w-lg',
+  class: className,
+  panelClass,
+  closable = true,
+} = Astro.props;
+---
+
+{/* max-w 必须用 calc(100vw - 2rem)：之前写成 calc(100%-2rem) 是无效 CSS，
+    浏览器直接丢弃该声明，移动端弹窗会顶满全屏。 */}
+<dialog
+  id={id}
+  data-dialog
+  class={cn('m-auto w-full max-w-[calc(100vw_-_2rem)] bg-transparent p-0', size, className)}
+  aria-labelledby={title ? `${id}-title` : undefined}
+>
+  <div
+    class={cn(
+      'bg-background relative grid w-full gap-4 rounded-lg border p-6 shadow-lg',
+      panelClass,
+    )}
+  >
+    {
+      closable && (
+        <button
+          type="button"
+          data-dialog-close
+          class="ring-offset-background focus:ring-ring absolute top-4 right-4 rounded-xs opacity-70 transition-opacity hover:opacity-100 focus:ring-2 focus:ring-offset-2 focus:outline-hidden disabled:pointer-events-none"
+          aria-label="关闭"
+        >
+          <Icon name="x" class="size-4" />
+        </button>
+      )
+    }
+    {
+      (title || description) && (
+        <div class="flex flex-col gap-2 pr-8 text-left">
+          {title && (
+            <h2 id={`${id}-title`} class="text-lg leading-none font-semibold">
+              {title}
+            </h2>
+          )}
+          {description && <p class="text-muted-foreground text-sm">{description}</p>}
+        </div>
+      )
+    }
+    <slot />
+  </div>
+</dialog>

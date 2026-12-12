@@ -1,0 +1,82 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import Card from '@/components/ui/Card.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardTitle from '@/components/ui/CardTitle.astro';
+import CardDescription from '@/components/ui/CardDescription.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import CardFooter from '@/components/ui/CardFooter.astro';
+import Button from '@/components/ui/Button.astro';
+import Input from '@/components/ui/Input.astro';
+import Label from '@/components/ui/Label.astro';
+import Icon from '@/components/ui/Icon.astro';
+import { pageContext } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const redirect = Astro.url.searchParams.get('redirect') ?? '';
+const seo = ctx.seo({ title: t('auth.login'), canonical: localizePath('/login', locale), noIndex: true });
+---
+
+<MainLayout {seo} {locale} path="/login" {t} {session} {config} {pathname}>
+  <div class="flex min-h-[80vh] items-center justify-center">
+    <Card class="w-full max-w-md">
+      <CardHeader class="space-y-1">
+        <CardTitle class="text-center text-2xl font-bold">{t('auth.login')}</CardTitle>
+        <CardDescription class="text-center">{t('auth.loginDesc')}</CardDescription>
+      </CardHeader>
+      <CardContent>
+        <form action="/api/auth/login" method="post" data-ajax-form data-reset="true" class="space-y-4">
+          <input type="hidden" name="redirect" value={redirect} />
+          <input type="hidden" name="locale" value={locale} />
+
+          <div class="space-y-2">
+            <Label for="account">{t('auth.usernameOrEmail')}</Label>
+            <Input
+              id="account"
+              name="account"
+              autocomplete="username"
+              placeholder={t('auth.enterUsernameOrEmail')}
+              required
+            />
+            <p data-error-for="account" class="text-destructive text-sm"></p>
+          </div>
+
+          <div class="space-y-2">
+            <Label for="password">{t('auth.password')}</Label>
+            <Input
+              id="password"
+              name="password"
+              type="password"
+              autocomplete="current-password"
+              placeholder={t('auth.enterPassword')}
+              required
+              minlength={6}
+            />
+            <p data-error-for="password" class="text-destructive text-sm"></p>
+          </div>
+
+          <Button type="submit" class="w-full" data-loading={t('auth.loggingIn')}>
+            {t('auth.login')}
+          </Button>
+        </form>
+      </CardContent>
+      <CardFooter class="flex-col gap-4">
+        <div class="text-muted-foreground text-center text-sm">
+          {t('auth.noAccount')}
+          <a href={localizePath('/register', locale)} class="text-primary hover:underline">
+            {t('auth.registerNow')}
+          </a>
+        </div>
+        <a
+          href={localizePath('/forgot-password', locale)}
+          class="text-muted-foreground hover:text-foreground text-center text-sm"
+        >
+          {t('auth.forgotPassword')}
+        </a>
+      </CardFooter>
+    </Card>
+  </div>
+</MainLayout>

@@ -1,0 +1,575 @@
+---
+/**
+ * 后台通用列表页：搜索 + 表格 + 分页 + 创建/编辑/删除/详情弹窗。
+ * 完全由 lib/admin/resources.ts 的资源定义驱动，9 个资源共用同一份实现。
+ */
+import AdminLayout from '@/layouts/AdminLayout.astro';
+import Card from '@/components/ui/Card.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import Button from '@/components/ui/Button.astro';
+import Badge from '@/components/ui/Badge.astro';
+import Avatar from '@/components/ui/Avatar.astro';
+import Input from '@/components/ui/Input.astro';
+import Textarea from '@/components/ui/Textarea.astro';
+import Label from '@/components/ui/Label.astro';
+import Select from '@/components/ui/Select.astro';
+import Icon from '@/components/ui/Icon.astro';
+import Dialog from '@/components/ui/Dialog.astro';
+import Table from '@/components/ui/Table.astro';
+import TableHeader from '@/components/ui/TableHeader.astro';
+import TableBody from '@/components/ui/TableBody.astro';
+import TableRow from '@/components/ui/TableRow.astro';
+import TableHead from '@/components/ui/TableHead.astro';
+import TableCell from '@/components/ui/TableCell.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import EmptyState from '@/components/common/EmptyState.astro';
+import { adminList } from '@/lib/api/endpoints';
+import { createResources, pick, type AdminColumn, type AdminField, type AdminResource } from '@/lib/admin/resources';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { formatDate } from '@/lib/format';
+
+interface Props {
+  /** 资源 key，对应 createResources 的键 */
+  resource: string;
+}
+
+const { resource: resourceKey } = Astro.props;
+
+const ctx = await pageContext(Astro);
+
+const { locale, t, session, config, pathname } = ctx;
+
+const resource: AdminResource | undefined = createResources(t)[resourceKey];
+if (!resource) {
+  // 资源 key 由页面硬编码传入，缺失说明是配置错误，直接暴露而不是静默渲染空表
+  throw new Error(`[admin] 未注册的资源：${resourceKey}`);
+}
+
+const PAGE_SIZE = 10;
+const page = intParam(Astro.url, 'page', 1);
+const keyword = Astro.url.searchParams.get('q') ?? '';
+const basePath = localizePath(`/dashboard/${resourceKey}`, locale);
+
+const query: Record<string, unknown> = { page, limit: PAGE_SIZE };
+if (resource.searchKey && keyword) query[resource.searchKey] = keyword;
+
+const list = await adminList<Record<string, unknown>>(resource.path, query, session.auth);
+const total = list.meta.total;
+const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+const seo = ctx.seo({
+  title: resource.title,
+  description: resource.description,
+  canonical: basePath,
+  noIndex: true,
+});
+
+const buildUrl = (target: number) =>
+  withQuery(basePath, { q: keyword || undefined, page: target > 1 ? target : undefined });
+
+/** 序列化行数据供弹窗回填（去掉大字段，避免 HTML 过大） */
+function rowJson(row: Record<string, unknown>): string {
+  const out: Record<string, unknown> = { id: row.id };
+  for (const [key, value] of Object.entries(row)) {
+    if (value === null || value === undefined) continue;
+    if (typeof value === 'object') {
+      if (Array.isArray(value)) continue;
+      const record = value as Record<string, unknown>;
+      out[key] = { id: record.id, name: record.name, title: record.title };
+      continue;
+    }
+    if (typeof value === 'string' && value.length > 500) continue;
+    out[key] = value;
+  }
+  return JSON.stringify(out);
+}
+
+function cellText(column: AdminColumn, row: Record<string, unknown>): string {
+  const value = pick(row, column.key);
+  if (value === null || value === undefined || value === '') return '-';
+  if (typeof value === 'object') return '-';
+  const text = String(value);
+  if (column.maxLength && text.length > column.maxLength) {
+    return `${text.slice(0, column.maxLength)}…`;
+  }
+  return text;
+}
+
+const hasActions = Boolean(resource.editFields || resource.detailColumns || resource.canDelete);
+---
+
+<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active={`/dashboard/${resourceKey}`}>
+  <div class="space-y-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-3xl font-bold">{resource.title}</h1>
+        <p class="text-muted-foreground">{resource.description}</p>
+      </div>
+      {
+        resource.canCreate && (resource.createFields || resource.createHref) && (
+          <Button
+            href={
+              resource.createHref
+                ? localizePath(resource.createHref, locale)
+                : undefined
+            }
+            data-dialog-open={resource.createHref ? undefined : `${resourceKey}-create`}
+          >
+            <Icon name="plus" size={16} class="mr-2" />
+            {t(`admin.${resourceKey}.add`) !== `admin.${resourceKey}.add`
+              ? t(`admin.${resourceKey}.add`)
+              : t('admin.create')}
+          </Button>
+        )
+      }
+    </div>
+
+    <Card>
+      <CardHeader>
+        {
+          resource.searchKey && (
+            <form action={basePath} method="get" class="flex flex-1 items-center gap-2">
+              <Input
+                name="q"
+                value={keyword}
+                placeholder={resource.searchPlaceholder ?? t('admin.searchPlaceholder')}
+                class="max-w-sm"
+              />
+              <Button type="submit" variant="outline">
+                <Icon name="search" size={16} />
+              </Button>
+            </form>
+          )
+        }
+      </CardHeader>
+      <CardContent>
+        {
+          list.data.length === 0 ? (
+            <EmptyState title={t('admin.empty')} />
+          ) : (
+            <Table>
+              <TableHeader>
+                <TableRow>
+                  {resource.columns.map((column) => (
+                    <TableHead class={column.class}>{column.label}</TableHead>
+                  ))}
+                  {hasActions && <TableHead class="text-right">{t('admin.actions')}</TableHead>}
+                </TableRow>
+              </TableHeader>
+              <TableBody>
+                {list.data.map((row) => (
+                  <TableRow>
+                    {resource.columns.map((column) => {
+                      const value = pick(row, column.key);
+                      const text = cellText(column, row);
+                      return (
+                        <TableCell class={column.class}>
+                          {column.type === 'id' && (
+                            <span class="text-muted-foreground text-sm">{text}</span>
+                          )}
+
+                          {column.type === 'user' && (
+                            <div class="flex items-center gap-3">
+                              <Avatar
+                                src={(value as { avatar?: string } | null)?.avatar}
+                                alt={(value as { nickname?: string } | null)?.nickname ?? 'U'}
+                                fallback={
+                                  (value as { nickname?: string } | null)?.nickname ??
+                                  (value as { username?: string } | null)?.username ??
+                                  'U'
+                                }
+                                size="sm"
+                                class="size-8"
+                              />
+                              <div>
+                                <p class="font-medium">
+                                  {(value as { nickname?: string } | null)?.nickname ??
+                                    (value as { username?: string } | null)?.username ??
+                                    '-'}
+                                </p>
+                                {(value as { username?: string } | null)?.username && (
+                                  <p class="text-muted-foreground text-xs">
+                                    @{(value as { username?: string }).username}
+                                  </p>
+                                )}
+                              </div>
+                            </div>
+                          )}
+
+                          {column.type === 'thumb' && (
+                            <div class="flex items-center gap-3">
+                              {(pick(row, column.imageKey ?? 'cover') as string) ? (
+                                <img
+                                  src={pick(row, column.imageKey ?? 'cover') as string}
+                                  alt={text}
+                                  class="bg-muted size-10 shrink-0 rounded object-cover"
+                                  loading="lazy"
+                                />
+                              ) : (
+                                <div class="bg-muted flex size-10 shrink-0 items-center justify-center rounded">
+                                  <Icon name="image" size={14} class="text-muted-foreground" />
+                                </div>
+                              )}
+                              <span class="max-w-[220px] truncate font-medium">{text}</span>
+                            </div>
+                          )}
+
+                          {column.type === 'image' &&
+                            (value ? (
+                              <img
+                                src={String(value)}
+                                alt=""
+                                class="bg-muted size-10 rounded object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div class="bg-muted flex size-10 items-center justify-center rounded">
+                                <Icon name="image" size={14} class="text-muted-foreground" />
+                              </div>
+                            ))}
+
+                          {column.type === 'badge' && (
+                            <Badge
+                              variant={column.map?.[String(value)]?.variant ?? 'outline'}
+                            >
+                              {column.map?.[String(value)]?.label ?? (text === '-' ? '-' : String(value))}
+                            </Badge>
+                          )}
+
+                          {column.type === 'roles' &&
+                            (Array.isArray(value) && value.length > 0 ? (
+                              <div class="flex flex-wrap gap-1">
+                                {value.map((item) => (
+                                  <Badge variant="outline" class="text-xs">
+                                    {(item as { displayName?: string }).displayName ??
+                                      (item as { name?: string }).name ??
+                                      '-'}
+                                  </Badge>
+                                ))}
+                              </div>
+                            ) : (
+                              <span class="text-muted-foreground">-</span>
+                            ))}
+
+                          {column.type === 'list' &&
+                            (Array.isArray(value) ? (
+                              <Badge variant="outline">{value.length}</Badge>
+                            ) : (
+                              <span class="text-muted-foreground">-</span>
+                            ))}
+
+                          {column.type === 'money' && (
+                            <span>¥{Number(value ?? 0).toFixed(2)}</span>
+                          )}
+
+                          {column.type === 'date' && (
+                            <span class="text-muted-foreground text-sm">
+                              {formatDate(typeof value === 'string' ? value : '', locale)}
+                            </span>
+                          )}
+
+                          {column.type === 'muted' && (
+                            <span class="text-muted-foreground max-w-[240px] truncate">
+                              {text}
+                            </span>
+                          )}
+
+                          {(!column.type || column.type === 'text') && <span>{text}</span>}
+                        </TableCell>
+                      );
+                    })}
+
+                    {hasActions && (
+                      <TableCell class="text-right">
+                        <div class="inline-flex items-center gap-1">
+                          {resource.detailColumns && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              data-admin-detail={`${resourceKey}-detail`}
+                              data-row={rowJson(row)}
+                              aria-label={t('admin.detail')}
+                            >
+                              <Icon name="eye" size={16} />
+                            </Button>
+                          )}
+                          {(resource.editFields || resource.editHref) &&
+                            (resource.editHref ? (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                href={localizePath(resource.editHref(row), locale)}
+                                aria-label={t('admin.edit')}
+                              >
+                                <Icon name="pencil" size={16} />
+                              </Button>
+                            ) : (
+                              <Button
+                                variant="ghost"
+                                size="icon"
+                                data-admin-edit={`${resourceKey}-edit`}
+                                data-row={rowJson(row)}
+                                aria-label={t('admin.edit')}
+                              >
+                                <Icon name="pencil" size={16} />
+                              </Button>
+                            ))}
+                          {resource.canDelete && (
+                            <Button
+                              variant="ghost"
+                              size="icon"
+                              data-admin-delete={`${resourceKey}-delete`}
+                              data-row={rowJson(row)}
+                              aria-label={t('admin.delete')}
+                            >
+                              <Icon name="trash-2" size={16} class="text-destructive" />
+                            </Button>
+                          )}
+                        </div>
+                      </TableCell>
+                    )}
+                  </TableRow>
+                ))}
+              </TableBody>
+            </Table>
+          )
+        }
+
+        <Pagination
+          class="mt-4"
+          page={page}
+          totalPages={totalPages}
+          buildUrl={buildUrl}
+          {t}
+          caption={t('pagination.info', { total, page, totalPages })}
+        />
+      </CardContent>
+    </Card>
+  </div>
+</AdminLayout>
+
+{
+  resource.canCreate && resource.createFields && (
+    <Dialog
+      id={`${resourceKey}-create`}
+      title={resource.title}
+      description={resource.description}
+      size="sm:max-w-lg"
+    >
+      <form action={`/api/admin/${resourceKey}`} method="post" data-ajax-form data-success-close="dialog">
+        <input type="hidden" name="locale" value={locale} />
+        <input type="hidden" name="_action" value="create" />
+        <div class="space-y-4 py-4">
+          {resource.createFields.map((field: AdminField) => (
+            <div class="space-y-2">
+              <Label for={`create-${field.name}`}>
+                {field.label}
+                {field.required && ' *'}
+              </Label>
+              {field.type === 'textarea' ? (
+                <Textarea
+                  id={`create-${field.name}`}
+                  name={field.name}
+                  data-field={field.name}
+                  rows={3}
+                  required={field.required}
+                />
+              ) : field.type === 'select' ? (
+                <Select
+                  id={`create-${field.name}`}
+                  name={field.name}
+                  data-field={field.name}
+                  options={field.options ?? []}
+                  placeholder={field.placeholder}
+                />
+              ) : field.type === 'image' ? (
+                <div class="space-y-2">
+                  <div class="flex items-center gap-2">
+                    <Input
+                      id={`create-${field.name}`}
+                      name={field.name}
+                      data-field={field.name}
+                      placeholder="https://"
+                    />
+                    <Button type="button" variant="outline" size="sm" data-upload-for={`create-${field.name}`}>
+                      {t('common.upload')}
+                    </Button>
+                  </div>
+                  <img
+                    data-preview={field.name}
+                    alt=""
+                    class="bg-muted size-16 rounded object-cover"
+                    hidden
+                  />
+                </div>
+              ) : (
+                <Input
+                  id={`create-${field.name}`}
+                  name={field.name}
+                  data-field={field.name}
+                  type={field.type === 'number' ? 'number' : field.type === 'datetime' ? 'datetime-local' : field.type === 'password' ? 'password' : field.type === 'email' ? 'email' : 'text'}
+                  required={field.required}
+                  placeholder={field.placeholder}
+                />
+              )}
+              <p class="text-destructive text-sm" data-error-for={field.name}></p>
+            </div>
+          ))}
+        </div>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" data-dialog-close>
+            {t('admin.cancel')}
+          </Button>
+          <Button type="submit">{t('admin.create')}</Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+{
+  resource.editFields && (
+    <Dialog
+      id={`${resourceKey}-edit`}
+      title={`${t('admin.edit')} · ${resource.title}`}
+      description={resource.description}
+      size="sm:max-w-lg"
+    >
+      <form action={`/api/admin/${resourceKey}`} method="post" data-ajax-form data-success-close="dialog">
+        <input type="hidden" name="locale" value={locale} />
+        <input type="hidden" name="_action" value="update" />
+        <input type="hidden" name="id" value="" />
+        <div class="space-y-4 py-4">
+          {resource.editFields.map((field: AdminField) => (
+            <div class="space-y-2">
+              <Label for={`edit-${field.name}`}>
+                {field.label}
+                {field.required && ' *'}
+              </Label>
+              {field.type === 'textarea' ? (
+                <Textarea
+                  id={`edit-${field.name}`}
+                  name={field.name}
+                  data-field={field.name}
+                  rows={3}
+                  required={field.required}
+                />
+              ) : field.type === 'select' ? (
+                <Select
+                  id={`edit-${field.name}`}
+                  name={field.name}
+                  data-field={field.name}
+                  options={field.options ?? []}
+                  placeholder={field.placeholder}
+                />
+              ) : field.type === 'image' ? (
+                <div class="space-y-2">
+                  <div class="flex items-center gap-2">
+                    <Input
+                      id={`edit-${field.name}`}
+                      name={field.name}
+                      data-field={field.name}
+                      placeholder="https://"
+                    />
+                    <Button type="button" variant="outline" size="sm" data-upload-for={`edit-${field.name}`}>
+                      {t('common.upload')}
+                    </Button>
+                  </div>
+                  <img
+                    data-preview={field.name}
+                    alt=""
+                    class="bg-muted size-16 rounded object-cover"
+                    hidden
+                  />
+                </div>
+              ) : (
+                <Input
+                  id={`edit-${field.name}`}
+                  name={field.name}
+                  data-field={field.name}
+                  type={field.type === 'number' ? 'number' : field.type === 'datetime' ? 'datetime-local' : field.type === 'email' ? 'email' : 'text'}
+                  required={field.required}
+                  placeholder={field.placeholder}
+                />
+              )}
+              <p class="text-destructive text-sm" data-error-for={field.name}></p>
+            </div>
+          ))}
+        </div>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" data-dialog-close>
+            {t('admin.cancel')}
+          </Button>
+          <Button type="submit">{t('admin.save')}</Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+{
+  resource.canDelete && (
+    <Dialog
+      id={`${resourceKey}-delete`}
+      title={t('admin.delete')}
+      description=""
+      size="sm:max-w-md"
+    >
+      <form
+        action={`/api/admin/${resourceKey}`}
+        method="post"
+        data-ajax-form
+        data-success-close="dialog"
+        data-delete-template={t('admin.confirmDelete', { name: '__NAME__' })}
+      >
+        <input type="hidden" name="locale" value={locale} />
+        <input type="hidden" name="_action" value="delete" />
+        <input type="hidden" name="id" value="" />
+        <p class="text-muted-foreground text-sm" data-delete-text>
+          {t('admin.confirmDelete', { name: '-' })}
+        </p>
+        <div class="mt-4 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" data-dialog-close>
+            {t('admin.cancel')}
+          </Button>
+          <Button type="submit" variant="destructive">
+            {t('admin.delete')}
+          </Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+{
+  resource.detailColumns && (
+    <Dialog
+      id={`${resourceKey}-detail`}
+      title={`${t('admin.detail')} · ${resource.title}`}
+      description=""
+      size="sm:max-w-lg"
+    >
+      <dl class="space-y-2 py-2 text-sm">
+        {resource.detailColumns.map((column) => (
+          <div class="flex items-start justify-between gap-4">
+            <dt class="text-muted-foreground shrink-0">{column.label}</dt>
+            <dd class="text-right break-all">
+              <span data-detail-value={column.key}>-</span>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      <div class="flex justify-end">
+        <Button variant="outline" data-dialog-close>
+          {t('common.close')}
+        </Button>
+      </div>
+    </Dialog>
+  )
+}
+
+<script>
+  import '@/scripts/admin-form';
+</script>

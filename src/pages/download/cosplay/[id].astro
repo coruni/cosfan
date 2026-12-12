@@ -1,0 +1,17 @@
+---
+import DownloadView from '@/views/DownloadView.astro';
+import NotFoundView from '@/views/NotFoundView.astro';
+import { getArticle } from '@/lib/api/endpoints';
+import { pageContext } from '@/lib/page';
+
+const { id } = Astro.params;
+if (!id) return Astro.redirect('/');
+
+const { session } = await pageContext(Astro);
+const article = await getArticle(id, session.auth);
+
+// 图集不存在（或 NSFW 未登录）→ 同 URL 返回 404
+if (!article) Astro.response.status = 404;
+---
+
+{article ? <DownloadView {id} {article} /> : <NotFoundView />}

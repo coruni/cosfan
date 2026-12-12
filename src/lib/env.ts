@@ -1,0 +1,87 @@
+/**
+ * 运行时环境变量集中读取。
+ * 数据层已全部本地化（Prisma + PostgreSQL），不再依赖上游业务 API。
+ *
+ * 取值顺序：
+ *   1. process.env（生产环境 / 平台注入）
+ *   2. 进程内解析的项目根目录 .env（dev 与 standalone 都适用）
+ * 不依赖 dotenv，避免仅为读取几个变量引入运行时依赖。
+ */
+import { existsSync, readFileSync } from 'node:fs';
+import path from 'node:path';
+
+let fileEnv: Record<string, string> | null = null;
+
+function parseEnvFile(filePath: string): Record<string, string> {
+  const out: Record<string, string> = {};
+  let raw: string;
+  try {
+    raw = readFileSync(filePath, 'utf8');
+  } catch {
+    return out;
+  }
+  for (const line of raw.split(/\r?\n/)) {
+    const trimmed = line.trim();
+    if (!trimmed || trimmed.startsWith('#')) continue;
+    const eq = trimmed.indexOf('=');
+    if (eq <= 0) continue;
+    const key = trimmed.slice(0, eq).trim();
+    let value = trimmed.slice(eq + 1).trim();
+    // 去掉成对引号
+    if (
+      (value.startsWith('"') && value.endsWith('"')) ||
+      (value.startsWith("'") && value.endsWith("'"))
+    ) {
+      value = value.slice(1, -1);
+    }
+    out[key] = value;
+  }
+  return out;
+}
+
+function fromFile(): Record<string, string> {
+  if (fileEnv) return fileEnv;
+  fileEnv = {};
+  for (const name of ['.env.local', '.env']) {
+    const candidate = path.resolve(process.cwd(), name);
+    if (!existsSync(candidate)) continue;
+    fileEnv = { ...fileEnv, ...parseEnvFile(candidate) };
+  }
+  return fileEnv;
+}
+
+function read(...keys: string[]): string | undefined {
+  const fileValues = fromFile();
+  for (const key of keys) {
+    const value = process.env[key] ?? fileValues[key];
+    if (value !== undefined && value !== '') return value;
+  }
+  return undefined;
+}
+
+export const env = {
+  /** 站点对外域名，用于 SEO canonical / og:url */
+  siteUrl: read('PUBLIC_SITE_URL', 'NEXT_PUBLIC_SITE_URL') ?? 'http://localhost:4321',
+
+  /** PostgreSQL 连接串（Prisma 使用） */
+  databaseUrl: read('DATABASE_URL'),
+
+  /** Redis 连接串；缺失或连接失败时自动回退到进程内内存缓存 */
+  redisUrl: read('REDIS_URL'),
+
+  /** Redis key 前缀，便于多环境共用一个实例 */
+  redisPrefix: read('REDIS_PREFIX') ?? 'cosfan:',
+
+  /** 缓存默认 TTL（秒） */
+  cacheTtl: Number(read('CACHE_TTL') ?? 60),
+
+  /** 会话 cookie 名称 */
+  cookie: {
+    access: 'access_token',
+    refresh: 'refresh_token',
+    device: 'device_id',
+    expired: 'auth_expired',
+  },
+
+  isProd: process.env.NODE_ENV === 'production',
+} as const;

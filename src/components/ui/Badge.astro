@@ -1,0 +1,25 @@
+---
+import { badgeClass, type BadgeVariant } from './variants';
+
+interface Props {
+  variant?: BadgeVariant;
+  class?: string;
+  href?: string;
+  [key: string]: unknown;
+}
+
+const { variant = 'default', class: className, href, ...rest } = Astro.props;
+const classes = badgeClass(variant, className);
+---
+
+{
+  href ? (
+    <a href={href} data-slot="badge" data-variant={variant} class={classes} {...rest}>
+      <slot />
+    </a>
+  ) : (
+    <span data-slot="badge" data-variant={variant} class={classes} {...rest}>
+      <slot />
+    </span>
+  )
+}

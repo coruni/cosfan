@@ -1,0 +1,379 @@
+---
+/** 文章新建 / 编辑共用视图 */
+import AdminLayout from '@/layouts/AdminLayout.astro';
+import Card from '@/components/ui/Card.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardTitle from '@/components/ui/CardTitle.astro';
+import CardDescription from '@/components/ui/CardDescription.astro';
+import Button from '@/components/ui/Button.astro';
+import Input from '@/components/ui/Input.astro';
+import Textarea from '@/components/ui/Textarea.astro';
+import Label from '@/components/ui/Label.astro';
+import Select from '@/components/ui/Select.astro';
+import Switch from '@/components/ui/Switch.astro';
+import Dialog from '@/components/ui/Dialog.astro';
+import Icon from '@/components/ui/Icon.astro';
+import { getCosers, getWorks } from '@/lib/api/endpoints';
+import { pageContext } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+import type { Article } from '@/lib/validation/models';
+
+interface Props {
+  mode: 'create' | 'edit';
+  article?: Article | null;
+}
+
+const { mode, article } = Astro.props;
+
+const ctx = await pageContext(Astro);
+
+const { locale, t, session, config, pathname } = ctx;
+
+const [cosers, works] = await Promise.all([
+  getCosers({ page: 1, limit: 100 }),
+  getWorks({ page: 1, limit: 100 }),
+]);
+
+const workOptions = (works.data as Array<{ id?: number; name?: string }>)
+  .filter((item) => item?.id !== undefined)
+  .map((item) => ({ value: String(item.id), label: item.name ?? `#${item.id}` }));
+
+const title = mode === 'edit' ? t('articles.editArticle') : t('admin.articles.add');
+const description =
+  mode === 'edit' ? t('articles.editArticleDesc') : t('admin.articles.title');
+
+const seo = ctx.seo({
+  title,
+  description,
+  canonical: localizePath('/dashboard/articles', locale),
+  noIndex: true,
+});
+
+const imagesJson = JSON.stringify(article?.images ?? []);
+const downloadsJson = JSON.stringify(article?.downloads ?? []);
+
+const TYPE_OPTIONS =
+  locale === 'zh'
+    ? [
+        { value: 'mixed', label: '图文' },
+        { value: 'image', label: '图集' },
+      ]
+    : [
+        { value: 'mixed', label: 'Mixed' },
+        { value: 'image', label: 'Gallery' },
+      ];
+
+const STATUS_OPTIONS = [
+  { value: 'DRAFT', label: t('status.draft') },
+  { value: 'PUBLISHED', label: t('status.published') },
+];
+---
+
+<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active="/dashboard/articles">
+  <div class="space-y-6">
+    <div class="flex items-center justify-between">
+      <div>
+        <h1 class="text-3xl font-bold">{title}</h1>
+        <p class="text-muted-foreground">{description}</p>
+      </div>
+      <Button variant="outline" href={localizePath('/dashboard/articles', locale)}>
+        <Icon name="arrow-left" size={16} class="mr-2" />
+        {t('admin.articles.title')}
+      </Button>
+    </div>
+
+    <form
+      data-article-form
+      data-mode={mode}
+      data-id={article?.id ?? ''}
+      data-locale={locale}
+      data-images={imagesJson}
+      data-downloads={downloadsJson}
+      data-msg-title={t('validation.required')}
+      data-msg-category={t('validation.categoryNameRequired')}
+      data-msg-failed={t('admin.operationFailed')}
+      data-msg-upload={t('toast.uploadFailed')}
+      data-success-url={localizePath('/dashboard/articles', locale)}
+      class="grid gap-6 lg:grid-cols-3"
+    >
+      {/* -------------------------------------------------- 主列 */}
+      <div class="space-y-6 lg:col-span-2">
+        <Card>
+          <CardContent class="space-y-4 pt-6">
+            <div class="space-y-2">
+              <Label for="title">{t('articles.form.title')} *</Label>
+              <Input id="title" name="title" value={article?.title ?? ''} required />
+            </div>
+
+            <div class="space-y-2">
+              <Label for="categoryId">Coser *</Label>
+              <div class="flex items-start gap-2">
+                <Select
+                  id="categoryId"
+                  name="categoryId"
+                  value={article?.category?.id ? String(article.category.id) : undefined}
+                  placeholder={t('admin.searchPlaceholder')}
+                  options={cosers.data.map((coser) => ({
+                    value: String(coser.id),
+                    label: coser.name,
+                  }))}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  data-quick-create="coser"
+                  class="shrink-0"
+                  aria-label={t('admin.quickCreate.title', { target: t('admin.quickCreate.coser') })}
+                  title={t('admin.quickCreate.title', { target: t('admin.quickCreate.coser') })}
+                >
+                  <Icon name="plus" size={16} />
+                </Button>
+              </div>
+            </div>
+
+            <div class="space-y-2">
+              <Label for="summary">{t('articles.form.summary')}</Label>
+              <Textarea id="summary" name="summary" rows={2}>{article?.summary ?? ''}</Textarea>
+            </div>
+
+            <div class="space-y-2">
+              <Label for="content">{t('admin.comments.table.content')}</Label>
+              <Textarea id="content" name="content" rows={6}>{article?.content ?? ''}</Textarea>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader class="flex flex-row items-center justify-between">
+            <CardTitle class="text-base">
+              {locale === 'zh' ? '图片' : 'Images'} (<span data-images-count>0</span>)
+            </CardTitle>
+          </CardHeader>
+          <CardContent class="space-y-3">
+            <div class="flex flex-wrap items-center gap-2">
+              <Input data-image-url placeholder="https://" class="max-w-xs" />
+              <Button type="button" variant="outline" size="sm" data-add-image-url>
+                <Icon name="plus" size={14} class="mr-1" />
+                URL
+              </Button>
+              <label class="border-input hover:bg-accent inline-flex h-8 cursor-pointer items-center rounded-md border px-3 text-xs font-medium">
+                <Icon name="upload" size={14} class="mr-1" />
+                {t('common.upload')}
+                <input data-image-file type="file" accept="image/*" multiple class="hidden" />
+              </label>
+            </div>
+            <div
+              data-images
+              class="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5"
+            >
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader class="flex flex-row items-center justify-between">
+            <CardTitle class="text-base">
+              {t('article.downloadResources')} (<span data-downloads-count>0</span>)
+            </CardTitle>
+            <Button type="button" variant="outline" size="sm" data-add-download>
+              <Icon name="plus" size={14} class="mr-1" />
+              {t('admin.create')}
+            </Button>
+          </CardHeader>
+          <CardContent class="space-y-2">
+            <div data-downloads class="space-y-2"></div>
+          </CardContent>
+        </Card>
+      </div>
+
+      {/* -------------------------------------------------- 侧列 */}
+      <div class="space-y-6">
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-base">{t('admin.edit')}</CardTitle>
+            <CardDescription>{t('articles.form.accessPermission')}</CardDescription>
+          </CardHeader>
+          <CardContent class="space-y-4">
+            <div class="space-y-2">
+              <Label for="status">{t('users.table.status')}</Label>
+              <Select
+                id="status"
+                name="status"
+                value={article?.status ?? 'DRAFT'}
+                options={STATUS_OPTIONS}
+              />
+            </div>
+
+            <div class="space-y-2">
+              <Label for="type">{locale === 'zh' ? '类型' : 'Type'}</Label>
+              <Select
+                id="type"
+                name="type"
+                value={article?.type ?? 'mixed'}
+                options={TYPE_OPTIONS}
+              />
+            </div>
+
+            <div class="flex items-center justify-between">
+              <Label>{locale === 'zh' ? '发布到 NSFW' : 'Publish as NSFW'}</Label>
+              <Switch name="isNsfw" checked={article?.isNsfw ?? false} />
+            </div>
+
+            <div class="space-y-2">
+              <Label for="cover">{locale === 'zh' ? '封面' : 'Cover'}</Label>
+              <Input id="cover" name="cover" value={article?.cover ?? ''} placeholder="https://" />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-base">{t('articles.form.accessPermission')}</CardTitle>
+          </CardHeader>
+          <CardContent class="space-y-4">
+            <div class="flex items-center justify-between">
+              <Label>{t('articles.form.requireLogin')}</Label>
+              <Switch name="requireLogin" checked={article?.requireLogin ?? false} />
+            </div>
+            <div class="flex items-center justify-between">
+              <Label>{locale === 'zh' ? '列表需登录' : 'List requires login'}</Label>
+              <Switch name="listRequireLogin" checked={article?.listRequireLogin ?? false} />
+            </div>
+            <div class="flex items-center justify-between">
+              <Label>{t('articles.form.requirePayment')}</Label>
+              <Switch name="requirePayment" checked={article?.requirePayment ?? false} />
+            </div>
+            <div class="flex items-center justify-between">
+              <Label>{t('articles.form.requireMembership')}</Label>
+              <Switch name="requireMembership" checked={article?.requireMembership ?? false} />
+            </div>
+            <div class="flex items-center justify-between">
+              <Label>{locale === 'zh' ? '需关注' : 'Requires follow'}</Label>
+              <Switch name="requireFollow" checked={article?.requireFollow ?? false} />
+            </div>
+
+            <div class="space-y-2">
+              <Label for="viewPrice">{t('articles.form.viewPrice')}</Label>
+              <Input
+                id="viewPrice"
+                name="viewPrice"
+                type="number"
+                step="0.01"
+                value={String(article?.viewPrice ?? 0)}
+              />
+            </div>
+          </CardContent>
+        </Card>
+
+        <Card>
+          <CardHeader>
+            <CardTitle class="text-base">{t('parodyPage.title')}</CardTitle>
+          </CardHeader>
+          <CardContent class="space-y-4">
+            <div class="space-y-2">
+              <Label for="workId">{locale === 'zh' ? '作品' : 'Work'}</Label>
+              <div class="flex items-start gap-2">
+                <Select
+                  id="workId"
+                  name="workId"
+                  value={article?.work?.id ? String(article.work.id) : undefined}
+                  placeholder={locale === 'zh' ? '选择作品' : 'Select work'}
+                  options={workOptions}
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  data-quick-create="work"
+                  class="shrink-0"
+                  aria-label={t('admin.quickCreate.title', { target: t('admin.quickCreate.work') })}
+                  title={t('admin.quickCreate.title', { target: t('admin.quickCreate.work') })}
+                >
+                  <Icon name="plus" size={16} />
+                </Button>
+              </div>
+            </div>
+            <div class="space-y-2">
+              <Label for="characterId">{locale === 'zh' ? '角色' : 'Character'}</Label>
+              <div class="flex items-start gap-2">
+                <Select
+                  id="characterId"
+                  name="characterId"
+                  value={article?.character?.id ? String(article.character.id) : undefined}
+                  placeholder={locale === 'zh' ? '选择角色' : 'Select character'}
+                  options={
+                    article?.character
+                      ? [{ value: String(article.character.id), label: article.character.name }]
+                      : []
+                  }
+                />
+                <Button
+                  type="button"
+                  variant="outline"
+                  size="icon"
+                  data-quick-create="character"
+                  class="shrink-0"
+                  aria-label={t('admin.quickCreate.title', { target: t('admin.quickCreate.character') })}
+                  title={t('admin.quickCreate.title', { target: t('admin.quickCreate.character') })}
+                >
+                  <Icon name="plus" size={16} />
+                </Button>
+              </div>
+            </div>
+          </CardContent>
+        </Card>
+
+        <Button type="submit" class="w-full">
+          <Icon name="save" size={16} class="mr-2" />
+          {t('admin.save')}
+        </Button>
+      </div>
+    </form>
+
+    {/* ---------------------------------------- 内联新建 Coser / 作品 / 角色 */}
+    <Dialog
+      id="quick-create-dialog"
+      title={t('admin.create')}
+      size="sm:max-w-md"
+    >
+      <form
+        data-quick-create-form
+        data-endpoint="/api/admin-quick-create"
+        data-locale={locale}
+        data-title-template={t('admin.quickCreate.title', { target: '__TARGET__' })}
+        data-label-coser={t('admin.quickCreate.coser')}
+        data-label-work={t('admin.quickCreate.work')}
+        data-label-character={t('admin.quickCreate.character')}
+        data-msg-need-work={t('admin.quickCreate.needWork')}
+        data-msg-failed={t('admin.operationFailed')}
+        class="space-y-4"
+      >
+        <input type="hidden" name="target" value="" />
+        <input type="hidden" name="workId" value="" />
+
+        <div class="space-y-2">
+          <Label for="qc-name">{t('admin.quickCreate.name')}</Label>
+          <Input id="qc-name" name="name" required autocomplete="off" />
+        </div>
+
+        <div class="space-y-2">
+          <Label for="qc-description">{t('admin.quickCreate.description')}</Label>
+          <Textarea id="qc-description" name="description" rows={2} />
+        </div>
+
+        <div class="flex justify-end gap-2">
+          <Button type="button" variant="outline" data-dialog-close>
+            {t('admin.cancel')}
+          </Button>
+          <Button type="submit">{t('admin.quickCreate.submit')}</Button>
+        </div>
+      </form>
+    </Dialog>
+  </div>
+</AdminLayout>
+
+<script>
+  import '@/scripts/article-form';
+</script>

@@ -1,0 +1,8 @@
+---
+import ArticleFormView from '@/views/admin/ArticleFormView.astro';
+import { adminGuard } from '@/lib/admin/guard';
+
+const denied = await adminGuard(Astro);
+if (denied) return denied;
+---
+<ArticleFormView mode="create" />

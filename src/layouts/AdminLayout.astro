@@ -1,0 +1,195 @@
+---
+/**
+ * 后台布局：可折叠侧边栏（桌面）+ 抽屉菜单（移动端）。
+ * 折叠状态保存在 localStorage，刷新后保持。
+ */
+import BaseLayout from './BaseLayout.astro';
+import Sheet from '@/components/ui/Sheet.astro';
+import Icon from '@/components/ui/Icon.astro';
+import type { Session } from '@/lib/auth/session';
+import type { SiteConfig } from '@/lib/validation/models';
+import type { SeoResult } from '@/lib/seo';
+import type { Translator, Locale } from '@/lib/i18n';
+import { localizePath } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import { PAGE_WIDTHS } from '@/lib/layout';
+import type { IconName } from '@/components/ui/icon-data';
+import type { IconExtraName } from '@/components/ui/icon-extra';
+
+interface Props {
+  seo: SeoResult;
+  locale: Locale;
+  t: Translator;
+  session: Session;
+  config: SiteConfig | null;
+  pathname: string;
+  /** 高亮的导航项，例如 /dashboard/users */
+  active?: string;
+}
+
+const { seo, locale, t, session, config, pathname, active = '/dashboard' } = Astro.props;
+
+interface AdminNavItem {
+  href: string;
+  label: string;
+  icon: IconName | IconExtraName;
+}
+
+const NAV: AdminNavItem[] = [
+  { href: '/dashboard', label: t('nav.dashboard.overview'), icon: 'layout-dashboard' },
+  { href: '/dashboard/users', label: t('nav.dashboard.users'), icon: 'users' },
+  { href: '/dashboard/cosers', label: t('nav.dashboard.cosers'), icon: 'grid-3x3' },
+  { href: '/dashboard/articles', label: t('nav.dashboard.articles'), icon: 'file-text' },
+  { href: '/dashboard/parodies', label: t('nav.dashboard.parodies'), icon: 'package' },
+  { href: '/dashboard/orders', label: t('nav.dashboard.orders'), icon: 'shopping-cart' },
+  { href: '/dashboard/payments', label: t('nav.dashboard.payments'), icon: 'credit-card' },
+  { href: '/dashboard/permissions', label: t('nav.dashboard.permissions'), icon: 'shield' },
+  { href: '/dashboard/roles', label: t('nav.dashboard.roles'), icon: 'shield-check' },
+  { href: '/dashboard/comments', label: t('nav.dashboard.comments'), icon: 'message-square' },
+  { href: '/dashboard/settings', label: t('nav.dashboard.settings'), icon: 'settings' },
+];
+
+const name = config?.site_name || 'Admin';
+const linkTo = (href: string) => localizePath(href, locale);
+const isActive = (href: string) =>
+  href === '/dashboard' ? active === '/dashboard' : active.startsWith(href);
+
+const navClass = (current: boolean) =>
+  cn(
+    'flex items-center gap-3 rounded-lg px-3 py-2.5 text-sm font-medium transition-colors',
+    current
+      ? 'bg-primary text-primary-foreground'
+      : 'text-muted-foreground hover:text-foreground hover:bg-muted',
+  );
+---
+
+<BaseLayout {seo} {locale} path="/dashboard" bodyClass="bg-muted/30">
+  <div data-admin-root class="flex h-screen">
+    {/* 桌面侧边栏 */}
+    <aside
+      data-admin-sidebar
+      data-collapsed="false"
+      class="bg-background hidden h-full w-64 flex-col border-r transition-all duration-300 data-[collapsed=true]:w-16 md:flex"
+    >
+      <div class="flex h-16 flex-shrink-0 items-center justify-between border-b p-4">
+        <a
+          href={linkTo('/dashboard')}
+          data-admin-label
+          class="text-primary truncate text-xl font-bold"
+        >
+          {name}
+        </a>
+        <button
+          type="button"
+          data-admin-toggle
+          class="hover:bg-accent inline-flex size-9 items-center justify-center rounded-md"
+          aria-label="toggle sidebar"
+        >
+          <span data-admin-chevron class="inline-flex transition-transform duration-300">
+            <Icon name="chevron-left" size={20} />
+          </span>
+        </button>
+      </div>
+
+      <nav data-admin-nav class="flex-1 space-y-1 overflow-y-auto p-3">
+        {
+          NAV.map((item) => (
+            <a href={linkTo(item.href)} class={navClass(isActive(item.href))} title={item.label}>
+              <Icon name={item.icon} size={20} class="shrink-0" />
+              <span data-admin-label class="truncate">
+                {item.label}
+              </span>
+            </a>
+          ))
+        }
+      </nav>
+
+      <div class="flex-shrink-0 border-t p-3">
+        <a
+          href={linkTo('/')}
+          class={navClass(false)}
+          title={t('nav.dashboard.backToFront')}
+        >
+          <Icon name="x" size={20} class="shrink-0" />
+          <span data-admin-label>{t('nav.dashboard.backToFront')}</span>
+        </a>
+      </div>
+    </aside>
+
+    {/* 移动端顶栏 */}
+    <div class="bg-background fixed top-0 right-0 left-0 z-50 flex h-14 items-center justify-between border-b px-4 md:hidden">
+      <button
+        type="button"
+        data-sheet-open="admin-mobile-menu"
+        class="hover:bg-accent inline-flex size-9 items-center justify-center rounded-md"
+        aria-label={t('nav.menu')}
+      >
+        <Icon name="menu" size={20} />
+      </button>
+      <span class="text-primary text-lg font-bold">{name}</span>
+      <div class="w-9"></div>
+    </div>
+
+    <Sheet id="admin-mobile-menu" side="left" title={name}>
+      <nav class="space-y-1 p-3">
+        {
+          NAV.map((item) => (
+            <a href={linkTo(item.href)} class={navClass(isActive(item.href))} data-sheet-close>
+              <Icon name={item.icon} size={20} class="shrink-0" />
+              <span>{item.label}</span>
+            </a>
+          ))
+        }
+      </nav>
+      <div class="border-t p-3">
+        <a href={linkTo('/')} class={navClass(false)} data-sheet-close>
+          <Icon name="x" size={20} class="shrink-0" />
+          <span>{t('nav.dashboard.backToFront')}</span>
+        </a>
+      </div>
+    </Sheet>
+
+    {/* 主内容：宽度与前台共用 PAGE_WIDTHS.default（1728px），保证左右边界一致 */}
+    <main class="flex-1 overflow-hidden">
+      <div class="h-full overflow-y-auto pt-14 md:pt-0">
+        <div class={cn('mx-auto h-full w-full p-4 md:p-6 lg:p-8', PAGE_WIDTHS.default)}>
+          <slot />
+        </div>
+      </div>
+    </main>
+  </div>
+</BaseLayout>
+
+<script>
+  const STORAGE_KEY = 'admin-sidebar-collapsed';
+  const root = document.querySelector<HTMLElement>('[data-admin-root]');
+  const sidebar = root?.querySelector<HTMLElement>('[data-admin-sidebar]');
+  const toggle = root?.querySelector<HTMLElement>('[data-admin-toggle]');
+
+  function applyCollapsed(collapsed: boolean): void {
+    if (!sidebar) return;
+    sidebar.dataset.collapsed = String(collapsed);
+    sidebar.querySelectorAll<HTMLElement>('[data-admin-label]').forEach((label) => {
+      label.classList.toggle('hidden', collapsed);
+    });
+    root?.querySelector('[data-admin-chevron]')?.classList.toggle('rotate-180', collapsed);
+  }
+
+  let collapsed = false;
+  try {
+    collapsed = localStorage.getItem(STORAGE_KEY) === '1';
+  } catch {
+    /* 隐私模式忽略 */
+  }
+  applyCollapsed(collapsed);
+
+  toggle?.addEventListener('click', () => {
+    collapsed = !collapsed;
+    applyCollapsed(collapsed);
+    try {
+      localStorage.setItem(STORAGE_KEY, collapsed ? '1' : '0');
+    } catch {
+      /* ignore */
+    }
+  });
+</script>

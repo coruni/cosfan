@@ -1,0 +1,21 @@
+---
+import { cn } from '@/lib/utils';
+import Icon from '@/components/ui/Icon.astro';
+import type { IconName } from '@/components/ui/icon-data';
+
+interface Props {
+  title: string;
+  description?: string;
+  icon?: IconName;
+  class?: string;
+}
+
+const { title, description, icon, class: className } = Astro.props;
+---
+
+<div class={cn('flex flex-col items-center justify-center gap-3 py-20 text-muted-foreground', className)}>
+  {icon && <Icon name={icon} size={56} class="opacity-40" />}
+  <p class="text-lg">{title}</p>
+  {description && <p class="text-sm">{description}</p>}
+  <slot />
+</div>

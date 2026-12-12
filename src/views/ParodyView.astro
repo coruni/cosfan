@@ -1,0 +1,167 @@
+---
+/**
+ * 作品页：作品信息 + Coser 归属 + 角色分类筛选 + 图集列表（服务端分页 / 筛选）。
+ */
+import MainLayout from '@/layouts/MainLayout.astro';
+import Breadcrumbs from '@/components/common/Breadcrumbs.astro';
+import ArticleGrid from '@/components/article/ArticleGrid.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import Icon from '@/components/ui/Icon.astro';
+import { getArticles } from '@/lib/api/endpoints';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+import { pageContainer } from '@/lib/layout';
+import type { WorkDetail } from '@/lib/validation/models';
+import { PAGE_SIZE } from '@/lib/constants';
+
+interface Props {
+  /** 由页面预先取好（查不到时页面渲染 404 视图，不会进入本组件） */
+  detail: WorkDetail;
+}
+
+const { detail } = Astro.props;
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const id = Astro.params.id ?? '';
+const page = intParam(Astro.url, 'page', 1);
+const characterParam = Astro.url.searchParams.get('character');
+const characterId = characterParam ? Number.parseInt(characterParam, 10) : undefined;
+
+const basePath = localizePath(`/parody/${id}`, locale);
+
+const articles = await getArticles(
+  {
+    page,
+    limit: PAGE_SIZE,
+    workId: Number(id) || undefined,
+    characterId: Number.isFinite(characterId) ? characterId : undefined,
+  },
+  session.auth,
+);
+
+const work = detail.work;
+const characters = detail?.characters ?? [];
+const cosers = detail?.cosers ?? [];
+
+const total = articles.meta.total;
+const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+
+const seo = ctx.seo({
+  title: `${work?.name ?? `#${id}`} Cosplay`,
+  description: work?.description ?? t('parodyPage.articlesCount', { count: total }),
+  canonical: basePath,
+  image: work?.cover ?? undefined,
+});
+
+const buildUrl = (target: number, character?: number | null) =>
+  withQuery(basePath, {
+    character: character ?? undefined,
+    page: target > 1 ? target : undefined,
+  });
+
+const crumbs = [
+  { name: t('nav.home'), href: localizePath('/', locale) },
+  { name: t('parodyPage.title') },
+  { name: work?.name ?? `#${id}` },
+];
+---
+
+<MainLayout {seo} {locale} path="/parody" {t} {session} {config} {pathname}>
+  <div class={pageContainer('wide', 'space-y-6')}>
+    <Breadcrumbs items={crumbs} class="mb-0" />
+
+    <div class="flex items-center gap-3">
+      <div class="bg-muted flex size-12 items-center justify-center overflow-hidden rounded-lg">
+        {
+          work?.avatar || work?.cover ? (
+            <img
+              src={work?.avatar || work?.cover || ''}
+              alt={work?.name ?? ''}
+              class="size-12 object-cover"
+              loading="eager"
+            />
+          ) : (
+            <Icon name="library" size={24} class="text-muted-foreground" />
+          )
+        }
+      </div>
+      <div>
+        <h1 class="text-2xl font-bold md:text-3xl">{work?.name ?? `#${id}`} Cosplay</h1>
+        {work?.description && <p class="text-muted-foreground text-sm">{work.description}</p>}
+      </div>
+    </div>
+
+    {
+      cosers.length > 0 && (
+        <p class="text-muted-foreground flex flex-wrap items-center gap-x-2 gap-y-1 text-sm">
+          <span class="text-foreground font-medium">{t('parodyPage.coserLabel')}:</span>
+          {cosers.map((coser) => (
+            <a
+              href={localizePath(`/cosers/${coser.id}`, locale)}
+              class="hover:text-primary transition-colors"
+            >
+              {coser.name} ({coser.articleCount})
+            </a>
+          ))}
+        </p>
+      )
+    }
+
+    {
+      characters.length > 0 && (
+        <section class="space-y-3">
+          <h2 class="text-base font-semibold">{t('parodyPage.charactersTitle')}</h2>
+          <div class="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            <a
+              href={buildUrl(1, null)}
+              class={cn(
+                'hover:text-primary text-left text-sm transition-colors',
+                !characterId && 'text-primary font-semibold',
+              )}
+            >
+              {t('parodyPage.allCharacters')}
+            </a>
+            {characters.map((character) => (
+              <a
+                href={buildUrl(1, character.id)}
+                class={cn(
+                  'hover:text-primary text-left text-sm transition-colors',
+                  characterId === character.id && 'text-primary font-semibold',
+                )}
+              >
+                {character.name}
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    <section class="space-y-4">
+      <div class="flex items-center justify-between">
+        <h2 class="text-base font-semibold">
+          {t('parodyPage.articlesCount', { count: total })}
+        </h2>
+      </div>
+
+      <ArticleGrid
+        articles={articles.data}
+        {locale}
+        {t}
+        priority
+        emptyText={t('parodyPage.empty')}
+      />
+
+      <Pagination
+        page={page}
+        totalPages={totalPages}
+        buildUrl={(target) => buildUrl(target, characterId)}
+        {t}
+        caption={t('pagination.pageInfo', { page, total: totalPages })}
+      />
+    </section>
+  </div>
+</MainLayout>

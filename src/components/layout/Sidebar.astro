@@ -1,0 +1,161 @@
+---
+import Button from '@/components/ui/Button.astro';
+import Sheet from '@/components/ui/Sheet.astro';
+import Icon from '@/components/ui/Icon.astro';
+import UserMenu from './UserMenu.astro';
+import type { User, SiteConfig } from '@/lib/validation/models';
+import type { Translator, Locale } from '@/lib/i18n';
+import { localizePath } from '@/lib/i18n';
+import type { IconName } from '@/components/ui/icon-data';
+import type { IconExtraName } from '@/components/ui/icon-extra';
+import { cn } from '@/lib/utils';
+
+interface Props {
+  locale: Locale;
+  t: Translator;
+  user: User | null;
+  isAuthenticated: boolean;
+  config: SiteConfig | null;
+  pathname: string;
+}
+
+const { locale, t, user, isAuthenticated, config, pathname } = Astro.props;
+
+const siteName = config?.site_name || '';
+
+interface NavItem {
+  href: string;
+  labelKey: string;
+  icon: IconName | IconExtraName;
+}
+
+const NAV_LINKS: NavItem[] = [
+  { href: '/', labelKey: 'nav.home', icon: 'home' },
+  { href: '/discover', labelKey: 'nav.list', icon: 'list' },
+  { href: '/cosers', labelKey: 'nav.coser', icon: 'grid-3x3' },
+];
+
+const isActive = (href: string) =>
+  href === '/' ? pathname === '/' : pathname === href || pathname.startsWith(`${href}/`);
+
+const linkTo = (href: string) => localizePath(href, locale);
+const navClass = (active: boolean) =>
+  cn(
+    'flex items-center gap-3 rounded-lg px-4 py-3 text-sm font-medium transition-colors',
+    active
+      ? 'bg-primary text-primary-foreground'
+      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
+  );
+---
+
+<!-- 桌面侧边栏 -->
+<aside
+  class="bg-background fixed top-0 left-0 z-40 hidden h-screen w-64 flex-col border-r md:flex"
+>
+  <div class="border-b p-4">
+    <a href={linkTo('/')} class="flex items-center gap-2">
+      <span class="text-primary text-xl font-bold">{siteName}</span>
+    </a>
+  </div>
+
+  <nav class="flex-1 space-y-1 p-4">
+    {
+      NAV_LINKS.map((item) => (
+        <a
+          href={linkTo(item.href)}
+          aria-current={isActive(item.href) ? 'page' : undefined}
+          class={navClass(isActive(item.href))}
+        >
+          <Icon name={item.icon} size={20} />
+          {t(item.labelKey)}
+        </a>
+      ))
+    }
+    {
+      isAuthenticated && (
+        <a
+          href={linkTo('/nsfw')}
+          aria-current={isActive('/nsfw') ? 'page' : undefined}
+          class={navClass(isActive('/nsfw'))}
+        >
+          <Icon name="eye-off" size={20} />
+          {t('nav.nsfw')}
+        </a>
+      )
+    }
+  </nav>
+
+  <div class="border-t p-4">
+    <UserMenu
+      user={user}
+      isAuthenticated={isAuthenticated}
+      locale={locale}
+      t={t}
+      variant="sidebar"
+    />
+  </div>
+</aside>
+
+<!-- 移动端顶栏 -->
+<div
+  class="bg-background fixed top-0 right-0 left-0 z-50 flex h-14 items-center justify-between border-b px-4 md:hidden"
+>
+  <Button
+    variant="ghost"
+    size="icon"
+    data-sheet-open="mobile-nav"
+    aria-label={t('nav.openMenu')}
+  >
+    <Icon name="menu" size={20} />
+  </Button>
+  <a href={linkTo('/')}>
+    <span class="text-primary text-lg font-bold">{siteName}</span>
+  </a>
+  <div class="w-10"></div>
+</div>
+
+<Sheet id="mobile-nav" side="left" ariaLabel={t('nav.menu')}>
+  <div class="flex h-full flex-col">
+    {/* 站点名自带内边距，关闭按钮由 Sheet 绝对定位在右上角 */}
+    <div class="border-b p-4 pr-14">
+      <a href={linkTo('/')} class="flex items-center gap-2">
+        <span class="text-primary text-xl font-bold">{siteName}</span>
+      </a>
+    </div>
+    <nav class="flex-1 space-y-1 p-4">
+      {
+        NAV_LINKS.map((item) => (
+          <a
+            href={linkTo(item.href)}
+            aria-current={isActive(item.href) ? 'page' : undefined}
+            class={navClass(isActive(item.href))}
+          >
+            <Icon name={item.icon} size={20} />
+            {t(item.labelKey)}
+          </a>
+        ))
+      }
+      {
+        isAuthenticated && (
+          <a
+            href={linkTo('/nsfw')}
+            aria-current={isActive('/nsfw') ? 'page' : undefined}
+            class={navClass(isActive('/nsfw'))}
+          >
+            <Icon name="eye-off" size={20} />
+            {t('nav.nsfw')}
+          </a>
+        )
+      }
+    </nav>
+    <div class="border-t p-4">
+      <UserMenu
+        user={user}
+        isAuthenticated={isAuthenticated}
+        locale={locale}
+        t={t}
+        variant="sidebar"
+      />
+    </div>
+  </div>
+</Sheet>

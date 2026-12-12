@@ -1,0 +1,16 @@
+---
+import ParodyView from '@/views/ParodyView.astro';
+import NotFoundView from '@/views/NotFoundView.astro';
+import { getWorkDetail } from '@/lib/api/endpoints';
+
+const { id } = Astro.params;
+if (!id) return Astro.redirect('/');
+
+const detail = await getWorkDetail(id);
+
+// 作品不存在 / 上游未返回 → 同 URL 返回 404
+const found = Boolean(detail?.work);
+if (!found) Astro.response.status = 404;
+---
+
+{found ? <ParodyView detail={detail!} /> : <NotFoundView />}

@@ -1,0 +1,8 @@
+---
+import AdminSettingsView from '@/views/admin/AdminSettingsView.astro';
+import { adminGuard } from '@/lib/admin/guard';
+
+const denied = await adminGuard(Astro);
+if (denied) return denied;
+---
+<AdminSettingsView />

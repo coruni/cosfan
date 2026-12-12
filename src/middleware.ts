@@ -1,0 +1,95 @@
+import { defineMiddleware } from 'astro:middleware';
+import {
+  AUTH_PATHS,
+  PROTECTED_PATHS,
+  SECURITY_HEADERS,
+  DEFAULT_LOCALE,
+  LOCALES,
+  type Locale,
+} from '@/lib/constants';
+
+/** 绝对不允许被搜索引擎收录的路径（成人分区 + 私密/后台页面） */
+const NO_INDEX_PREFIXES = [
+  '/nsfw',
+  '/download',
+  '/profile',
+  '/settings',
+  '/dashboard',
+  '/login',
+  '/register',
+];
+
+const NO_INDEX_VALUE = 'noindex, nofollow, noarchive, noimageindex';
+import { stripLocale } from '@/lib/i18n';
+import { resolveDeviceId } from '@/lib/auth/session';
+
+function detectLocale(pathname: string): { locale: Locale; bare: string } {
+  const segments = pathname.split('/').filter(Boolean);
+  const first = segments[0];
+  if (first && (LOCALES as readonly string[]).includes(first)) {
+    return {
+      locale: first as Locale,
+      bare: `/${segments.slice(1).join('/')}`.replace(/\/$/, '') || '/',
+    };
+  }
+  return { locale: DEFAULT_LOCALE, bare: pathname || '/' };
+}
+
+/**
+ * 全局中间件：
+ * 1. 语言识别：/en/* 剥离前缀后「重写」渲染同一份页面（无双份路由文件）
+ * 2. device_id cookie 初始化
+ * 3. 认证路由守卫（仅基于 cookie 存在性，零 API 调用）
+ * 4. 安全响应头
+ */
+export const onRequest = defineMiddleware(async (context, next) => {
+  const url = new URL(context.request.url);
+  const { locale, bare } = detectLocale(url.pathname);
+
+  context.locals.locale = locale;
+  context.locals.pathname = stripLocale(bare);
+
+  /** 成人分区与私密页面：在响应头层面再打一道 noindex（重定向也生效） */
+  const guardRobots = (response: Response): Response => {
+    if (NO_INDEX_PREFIXES.some((p) => bare === p || bare.startsWith(`${p}/`))) {
+      response.headers.set('X-Robots-Tag', NO_INDEX_VALUE);
+    }
+    return response;
+  };
+
+  // 预置 device_id（与旧版中间件行为一致）
+  resolveDeviceId(context.cookies);
+
+  const hasToken = Boolean(context.cookies.get('access_token')?.value);
+  const authExpired = context.cookies.get('auth_expired')?.value === '1';
+  const isAuthenticated = hasToken && !authExpired;
+  const prefix = locale === DEFAULT_LOCALE ? '' : `/${locale}`;
+
+  const isAuthPath = AUTH_PATHS.some((p) => bare === p || bare.startsWith(`${p}/`));
+  const isProtected = PROTECTED_PATHS.some((p) => bare === p || bare.startsWith(`${p}/`));
+
+  if (isAuthenticated && isAuthPath) {
+    return guardRobots(context.redirect(`${prefix}/`, 302));
+  }
+
+  if (!isAuthenticated && isProtected) {
+    return guardRobots(
+      context.redirect(
+        `${prefix}/login?redirect=${encodeURIComponent(url.pathname + url.search)}`,
+        302,
+      ),
+    );
+  }
+
+  // 非默认语言：重写内部路径，复用同一份页面组件（浏览器地址不变）
+  const response =
+    locale === DEFAULT_LOCALE
+      ? await next()
+      : await context.rewrite(`${bare === '/' ? '/' : bare}${url.search}`);
+
+  for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
+    response.headers.set(key, value);
+  }
+
+  return guardRobots(response);
+});

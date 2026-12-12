@@ -1,0 +1,8 @@
+---
+import DashboardHomeView from '@/views/admin/DashboardHomeView.astro';
+import { adminGuard } from '@/lib/admin/guard';
+
+const denied = await adminGuard(Astro);
+if (denied) return denied;
+---
+<DashboardHomeView />

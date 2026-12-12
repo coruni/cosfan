@@ -1,0 +1,88 @@
+---
+import Avatar from '@/components/ui/Avatar.astro';
+import Icon from '@/components/ui/Icon.astro';
+import type { Article } from '@/lib/validation/models';
+import type { Translator } from '@/lib/i18n';
+import { localizePath, type Locale } from '@/lib/i18n';
+
+interface Props {
+  article: Article;
+  locale: Locale;
+  t: Translator;
+  priority?: boolean;
+}
+
+const { article, locale, t, priority = false } = Astro.props;
+
+const coverImage = article.cover || article.images?.[0] || '';
+const coser = article.category;
+const imageCount = article.imageCount ?? 0;
+const href = localizePath(`/article/${article.id}`, locale);
+const eager = priority;
+---
+
+<a href={href} class="block h-full">
+  <article
+    class="group h-full overflow-hidden rounded-lg border border-border transition-all duration-300 hover:shadow-lg"
+  >
+    <div class="bg-card text-card-foreground flex h-full flex-col rounded-lg border-0 py-0">
+      <figure class="relative aspect-3/4 overflow-hidden bg-muted">
+        {
+          coverImage ? (
+            <img
+              src={coverImage}
+              alt={t('component.article.cover', {
+                title: article.title || t('component.article.noImage'),
+                coser: coser?.name || 'Cosplay',
+              })}
+              class="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 16vw"
+              loading={eager ? 'eager' : 'lazy'}
+              fetchpriority={eager ? 'high' : 'auto'}
+              decoding="async"
+            />
+          ) : (
+            <div class="text-muted-foreground flex h-full items-center justify-center">
+              {t('component.article.noImage')}
+            </div>
+          )
+        }
+        <figcaption
+          class="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] leading-none text-white"
+        >
+          {t('component.article.imageCount', { count: imageCount })}
+        </figcaption>
+      </figure>
+
+      <div class="px-2.5 pt-2">
+        <h3
+          class="line-clamp-2 text-[13px] leading-snug font-medium transition-colors group-hover:text-primary"
+        >
+          {article.title}
+        </h3>
+      </div>
+
+      <div class="flex items-center justify-between px-2.5 pt-1.5 pb-2">
+        <div class="flex min-w-0 items-center gap-1.5">
+          {
+            coser && (
+              <>
+                <Avatar
+                  src={coser.avatar}
+                  alt={t('component.article.avatar', { name: coser.name })}
+                  fallback={coser.name}
+                  size="sm"
+                  class="h-5 w-5"
+                />
+                <span class="text-muted-foreground truncate text-[11px]">{coser.name || 'Unknown'}</span>
+              </>
+            )
+          }
+        </div>
+        <span class="text-muted-foreground shrink-0 transition-colors group-hover:text-primary">
+          <Icon name="download" size={14} label={t('component.article.download')} />
+        </span>
+      </div>
+    </div>
+  </article>
+</a>

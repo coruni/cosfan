@@ -1,0 +1,55 @@
+---
+import BaseLayout from './BaseLayout.astro';
+import Sidebar from '@/components/layout/Sidebar.astro';
+import AdSlot from '@/components/common/AdSlot.astro';
+import type { Session } from '@/lib/auth/session';
+import type { SiteConfig } from '@/lib/validation/models';
+import type { SeoResult, JsonLd as JsonLdData } from '@/lib/seo';
+import type { Translator, Locale } from '@/lib/i18n';
+
+interface Props {
+  seo: SeoResult;
+  locale: Locale;
+  path?: string;
+  t: Translator;
+  session: Session;
+  config: SiteConfig | null;
+  pathname: string;
+  jsonLd?: JsonLdData | JsonLdData[];
+  bodyClass?: string;
+  extraHead?: string;
+  /** 是否显示全局广告 */
+  globalAd?: boolean;
+}
+
+const {
+  seo,
+  locale,
+  path = '/',
+  t,
+  session,
+  config,
+  pathname,
+  jsonLd,
+  bodyClass,
+  extraHead,
+  globalAd = true,
+} = Astro.props;
+---
+
+<BaseLayout {seo} {locale} {path} {jsonLd} {bodyClass} {extraHead}>
+  <div class="flex min-h-screen">
+    <Sidebar
+      {locale}
+      {t}
+      user={session.user}
+      isAuthenticated={session.isAuthenticated}
+      {config}
+      {pathname}
+    />
+    <main class="min-w-0 flex-1 p-4 pt-14 md:ml-64 md:p-8">
+      {globalAd && <AdSlot type="global" {config} />}
+      <slot />
+    </main>
+  </div>
+</BaseLayout>

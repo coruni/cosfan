@@ -1,0 +1,149 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import Breadcrumbs from '@/components/common/Breadcrumbs.astro';
+import EmptyState from '@/components/common/EmptyState.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import Icon from '@/components/ui/Icon.astro';
+import Button from '@/components/ui/Button.astro';
+import { getCosers } from '@/lib/api/endpoints';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { pageContainer } from '@/lib/layout';
+import { PAGE_SIZE } from '@/lib/constants';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const url = Astro.url;
+const page = intParam(url, 'page', 1);
+const keyword = url.searchParams.get('q') ?? '';
+
+const cosers = await getCosers({
+  page,
+  limit: PAGE_SIZE,
+  name: keyword || undefined,
+  sortBy: 'createdAt',
+  sortOrder: 'DESC',
+});
+
+const total = cosers.meta.total;
+const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+const basePath = localizePath('/cosers', locale);
+
+const seo = ctx.seo({
+  title: t('cosersPage.title'),
+  description: t('cosersPage.description'),
+  keywords: t('cosersPage.keywords').split(','),
+  canonical: basePath,
+});
+---
+
+<MainLayout
+  {seo}
+  {locale}
+  path="/cosers"
+  {t}
+  {session}
+  {config}
+  {pathname}
+>
+  <div class={pageContainer('default', 'space-y-8 pb-10')}>
+    <Breadcrumbs
+      items={[
+        { name: t('nav.home'), href: localizePath('/', locale) },
+        { name: 'Cosers' },
+      ]}
+    />
+
+    <div class="space-y-1">
+      <h1 class="text-2xl font-bold tracking-tight">{t('coser.allCosers')}</h1>
+      {
+        total > 0 && (
+          <p class="text-muted-foreground text-sm">
+            {t('coser.totalCount', { count: total })}
+          </p>
+        )
+      }
+    </div>
+
+    <form action={basePath} method="get" class="mx-auto w-full max-w-[680px]">
+      <div class="relative">
+        <input
+          type="search"
+          name="q"
+          value={keyword}
+          placeholder={t('coser.searchPlaceholder')}
+          aria-label={t('coser.searchPlaceholder')}
+          class="border-input h-11 w-full rounded-lg border bg-transparent py-2 pr-12 pl-4 text-[15px] shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+        />
+        <Button
+          type="submit"
+          variant="ghost"
+          size="icon"
+          class="text-muted-foreground hover:text-foreground absolute top-1/2 right-1 -translate-y-1/2"
+          aria-label={t('coser.searchPlaceholder')}
+        >
+          <Icon name="search" size={20} />
+        </Button>
+      </div>
+    </form>
+
+    {
+      cosers.data.length === 0 ? (
+        <EmptyState title={t('coser.empty')} icon="user" />
+      ) : (
+        <>
+          <div class="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+            {cosers.data.map((coser, index) => {
+              const avatar = coser.avatar || coser.cover;
+              return (
+                <a
+                  href={localizePath(`/cosers/${coser.id}`, locale)}
+                  class="hover:bg-muted/60 group flex items-center gap-3 rounded-xl px-3 py-2 transition-colors"
+                >
+                  <div class="bg-muted relative h-9 w-9 shrink-0 overflow-hidden rounded-full">
+                    {avatar ? (
+                      <img
+                        src={avatar}
+                        alt={coser.name || ''}
+                        class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                        sizes="36px"
+                        loading={index < 8 ? 'eager' : 'lazy'}
+                      />
+                    ) : (
+                      <div class="flex h-full w-full items-center justify-center">
+                        <Icon name="user" size={24} class="text-muted-foreground/50" />
+                      </div>
+                    )}
+                  </div>
+                  <div class="flex min-w-0 items-baseline gap-1.5">
+                    <span class="group-hover:text-primary truncate text-[15px] font-medium transition-colors">
+                      {coser.name}
+                    </span>
+                    <span class="text-muted-foreground shrink-0 text-sm">
+                      · {t('coser.worksCount', { count: coser.articleCount ?? 0 })}
+                    </span>
+                  </div>
+                </a>
+              );
+            })}
+          </div>
+
+          <p class="text-muted-foreground text-sm">
+            {t('coser.browseAll', { siteName: config?.site_name ?? '', total })}
+          </p>
+
+          <Pagination
+            variant="compact"
+            page={page}
+            totalPages={totalPages}
+            buildUrl={(target) =>
+              withQuery(basePath, { q: keyword || undefined, page: target > 1 ? target : undefined })
+            }
+            {t}
+          />
+        </>
+      )
+    }
+  </div>
+</MainLayout>

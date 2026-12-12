@@ -1,0 +1,25 @@
+---
+import { cn } from '@/lib/utils';
+
+interface Props {
+  title: string;
+  /** 右侧统计文案 */
+  meta?: string;
+  headingId?: string;
+  level?: 'h1' | 'h2';
+  class?: string;
+}
+
+const { title, meta, headingId, level = 'h2', class: className } = Astro.props;
+const Heading = level;
+---
+
+<div class={cn('mb-4 flex items-center justify-between', className)}>
+  <Heading id={headingId} class={level === 'h1' ? 'text-2xl font-bold' : 'text-xl font-bold'}>
+    {title}
+  </Heading>
+  <div class="flex items-center gap-2">
+    {meta && <span class="text-muted-foreground text-sm">{meta}</span>}
+    <slot name="action" />
+  </div>
+</div>

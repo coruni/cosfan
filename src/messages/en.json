@@ -1,0 +1,1219 @@
+{
+  "common": {
+    "loading": "Loading...",
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirm": "Confirm",
+    "delete": "Delete",
+    "edit": "Edit",
+    "add": "Add",
+    "create": "Create",
+    "change": "Change",
+    "upload": "Upload",
+    "close": "Close",
+    "all": "All",
+    "actions": "Actions",
+    "notSet": "Not Set",
+    "on": "On",
+    "off": "Off",
+    "user": "User",
+    "settings": "Settings",
+    "bind": "Bind",
+    "days": "days",
+    "articlesCount": "articles",
+    "confirmDelete": "Confirm Delete",
+    "confirmCancel": "Confirm Cancel",
+    "sortBy": "Sort by",
+    "createdAt": "Created at",
+    "newest": "Newest",
+    "oldest": "Oldest"
+  },
+  "validation": {
+    "usernamePasswordRequired": "Username and password are required",
+    "categoryNameRequired": "Coser name is required",
+    "tagNameRequired": "Tag name is required",
+    "configKeyValueRequired": "Config key and value are required",
+    "enterUsernameOrEmail": "Please enter username or email",
+    "passwordMinLength": "Password must be at least 6 characters",
+    "passwordMaxLength": "Password must be at most 50 characters",
+    "passwordMismatch": "Passwords do not match",
+    "usernameMinLength": "Username must be at least 3 characters",
+    "usernameMaxLength": "Username must be at most 20 characters",
+    "validEmail": "Please enter a valid email address",
+    "codeLength": "Verification code must be 6 digits",
+    "fillComplete": "Please fill in all fields",
+    "newPasswordMinLength": "New password must be at least 6 characters",
+    "invalid": "This value is not valid",
+    "required": "This field is required"
+  },
+  "toast": {
+    "updateFailed": "Update failed",
+    "createFailed": "Create failed",
+    "deleteFailed": "Delete failed",
+    "uploadFailed": "Upload failed",
+    "sendFailed": "Send failed",
+    "cancelFailed": "Cancel failed",
+    "loginSuccess": "Login successful",
+    "loginFailed": "Login failed",
+    "loginFailedCheck": "Login failed, please check your credentials",
+    "registerSuccess": "Registration successful",
+    "registerFailed": "Registration failed",
+    "registerFailedRetry": "Registration failed, please try again later",
+    "codeSent": "Verification code sent",
+    "sendCodeFailed": "Failed to send verification code",
+    "settingsSaved": "Settings saved",
+    "passwordChanged": "Password changed successfully",
+    "passwordChangeFailed": "Failed to change password",
+    "profileUpdateSuccess": "Profile updated successfully",
+    "avatarUploadFailed": "Avatar upload failed",
+    "orderCreateFailed": "Failed to create order, please try again",
+    "createOrderFailed": "Failed to create order",
+    "paymentCreated": "Payment created successfully",
+    "createPaymentFailed": "Failed to create payment",
+    "user": {
+      "updateSuccess": "User updated successfully",
+      "createSuccess": "User created successfully",
+      "deleteSuccess": "User deleted successfully"
+    },
+    "article": {
+      "updateSuccess": "Article updated successfully",
+      "deleteSuccess": "Article deleted successfully"
+    },
+    "category": {
+      "createSuccess": "Coser created successfully",
+      "updateSuccess": "Coser updated successfully",
+      "deleteSuccess": "Coser deleted successfully"
+    },
+    "tag": {
+      "updateSuccess": "Tag updated successfully",
+      "createSuccess": "Tag created successfully",
+      "deleteSuccess": "Tag deleted successfully"
+    },
+    "order": {
+      "cancelled": "Order cancelled"
+    },
+    "config": {
+      "updateSuccess": "Config updated successfully",
+      "createSuccess": "Config created successfully",
+      "deleteSuccess": "Config deleted successfully"
+    }
+  },
+  "status": {
+    "active": "Active",
+    "inactive": "Inactive",
+    "banned": "Banned",
+    "unknown": "Unknown",
+    "published": "Published",
+    "draft": "Draft"
+  },
+  "order": {
+    "status": {
+      "pending": "Pending",
+      "paid": "Paid",
+      "cancelled": "Cancelled",
+      "refunded": "Refunded",
+      "expired": "Expired"
+    },
+    "type": {
+      "article": "Article",
+      "membership": "Membership",
+      "product": "Product",
+      "service": "Service"
+    }
+  },
+  "payment": {
+    "method": {
+      "alipay": "Alipay",
+      "wechat": "WeChat Pay",
+      "balance": "Balance",
+      "epay": "Epay"
+    }
+  },
+  "pagination": {
+    "info": "Total {total} records, page {page} / {totalPages}",
+    "pageInfo": "Page {page} / {total}",
+    "previous": "Previous",
+    "next": "Next"
+  },
+  "auth": {
+    "login": "Login",
+    "logout": "Logout",
+    "register": "Register",
+    "pleaseLogin": "Please login first",
+    "loginToViewProfile": "Login to view profile",
+    "loginToViewSettings": "Login to view settings",
+    "goLogin": "Go to Login",
+    "loginDesc": "Enter your credentials to login",
+    "usernameOrEmail": "Username/Email",
+    "enterUsernameOrEmail": "Please enter username or email",
+    "password": "Password",
+    "enterPassword": "Please enter password",
+    "loggingIn": "Logging in...",
+    "noAccount": "Don't have an account?",
+    "registerNow": "Register now",
+    "forgotPassword": "Forgot password?",
+    "registerDesc": "Create your account",
+    "username": "Username",
+    "enterUsername": "Please enter username",
+    "email": "Email",
+    "enterEmail": "Please enter email",
+    "verificationCode": "Verification Code",
+    "enterCode": "Please enter verification code",
+    "sending": "Sending...",
+    "sendCode": "Send Code",
+    "confirmPassword": "Confirm Password",
+    "enterPasswordAgain": "Please enter password again",
+    "registering": "Registering...",
+    "hasAccount": "Already have an account?",
+    "loginNow": "Login now",
+    "inviteCode": "Invite Code",
+    "enterInviteCode": "Please enter invite code",
+    "registrationClosed": "Registration is currently closed. Please try again later.",
+    "emailCodeRequired": "Please enter the 6-digit email verification code"
+  },
+  "nav": {
+    "home": "Home",
+    "coser": "Coser",
+    "search": "Search",
+    "vip": "VIP",
+    "wallet": "Wallet",
+    "profile": "Profile",
+    "settings": "Settings",
+    "discover": "Discover",
+    "list": "List",
+    "nsfw": "NSFW",
+    "openMenu": "Open Menu",
+    "menu": "Navigation Menu",
+    "language": "Language",
+    "dashboard": {
+      "overview": "Overview",
+      "users": "User Management",
+      "cosers": "Coser Management",
+      "articles": "Article Management",
+      "parodies": "Works",
+      "orders": "Order Management",
+      "payments": "Payment Management",
+      "permissions": "Permission Management",
+      "roles": "Role Management",
+      "comments": "Comment Management",
+      "settings": "System Settings",
+      "backToFront": "Back to Frontend"
+    }
+  },
+  "home": {
+    "latestArticles": "Latest Galleries",
+    "totalArticles": "Total {total} galleries",
+    "empty": "No content",
+    "siteDescription": "Professional Cosplay gallery platform with high-quality cosplay works"
+  },
+  "search": {
+    "placeholder": "Search galleries...",
+    "search": "Search",
+    "resultInfo": "Found {total} results for \"{keyword}\"",
+    "enterKeyword": "Enter keywords to search",
+    "sort": {
+      "latest": "Latest",
+      "popular": "Most Viewed",
+      "likes": "Most Liked"
+    },
+    "title": "Search",
+    "description": "Search galleries by title, coser, work, or character"
+  },
+  "profile": {
+    "editProfile": "Edit Profile",
+    "editProfileDesc": "Modify your personal information",
+    "changeAvatar": "Change Avatar",
+    "historyDesc": "Recently viewed galleries",
+    "likesDesc": "Liked galleries",
+    "favoritesDesc": "Favorite galleries",
+    "pagination": "Page {page} / {totalPages}",
+    "notLoggedIn": {
+      "title": "Please login first",
+      "description": "Login to view profile",
+      "goLogin": "Go to Login"
+    },
+    "stats": {
+      "posts": "Posts",
+      "followers": "Followers",
+      "following": "Following",
+      "wallet": "Wallet",
+      "balance": "Balance",
+      "points": "Points"
+    },
+    "actions": {
+      "goSettings": "Settings",
+      "editProfile": "Edit Profile",
+      "renewVip": "Renew Membership",
+      "openVip": "Open Now"
+    },
+    "vip": {
+      "title": "VIP Member",
+      "standardMember": "Standard Member",
+      "openVipTitle": "Open VIP Membership",
+      "openVipDesc": "Unlock HD downloads, ad-free experience and more exclusive benefits",
+      "expired": "Expired",
+      "expireTomorrow": "Expires tomorrow",
+      "expireInDays": "Expires in {days} days",
+      "expire": "Expire",
+      "validUntil": "Valid until"
+    },
+    "tabs": {
+      "history": "History",
+      "likes": "Likes",
+      "favorites": "Favorites"
+    },
+    "form": {
+      "nickname": "Nickname",
+      "nicknamePlaceholder": "Enter nickname",
+      "bio": "Bio",
+      "bioPlaceholder": "Tell us about yourself..."
+    }
+  },
+  "settings": {
+    "title": "Settings",
+    "accountSecurity": "Account Security",
+    "changePassword": "Change Password",
+    "changePasswordDesc": "Change password regularly to protect your account",
+    "bindPhone": "Bind Phone",
+    "phoneBound": "Bound {phone}",
+    "notBound": "Not Bound",
+    "bindEmail": "Bind Email",
+    "membership": "Membership",
+    "vipCenter": "VIP Center",
+    "vipCenterDesc": "View VIP benefits and renewal",
+    "preferences": "Preferences",
+    "theme": "Theme",
+    "themeLight": "Light Mode",
+    "themeDark": "Dark Mode",
+    "themeSystem": "System",
+    "light": "Light",
+    "dark": "Dark",
+    "system": "System",
+    "systemNotification": "System Notifications",
+    "systemNotificationDesc": "Receive system messages and announcements",
+    "commentNotification": "Comment Notifications",
+    "commentNotificationDesc": "Notify me when someone comments",
+    "likeNotification": "Like Notifications",
+    "likeNotificationDesc": "Notify me when someone likes",
+    "about": "About",
+    "version": "Version",
+    "userAgreement": "User Agreement",
+    "privacyPolicy": "Privacy Policy",
+    "contactSupport": "Contact Support",
+    "oldPassword": "Old Password",
+    "enterOldPassword": "Enter old password",
+    "newPassword": "New Password",
+    "enterNewPassword": "Enter new password (at least 6 characters)",
+    "confirmNewPassword": "Confirm New Password",
+    "enterNewPasswordAgain": "Enter new password again",
+    "confirmChange": "Confirm Change",
+    "edit": "Edit",
+    "bind": "Bind",
+    "change": "Change",
+    "nav": {
+      "language": "Language"
+    },
+    "description": "Manage system configuration",
+    "addConfig": "Add Config",
+    "empty": "No configuration data",
+    "emptyHint": "Click \"Add Config\" to create new configuration",
+    "public": "Public",
+    "editConfig": "Edit Config",
+    "editConfigDesc": "Modify system configuration",
+    "addConfigDesc": "Create new system configuration",
+    "uploadImage": "Upload Image",
+    "table": {
+      "configKey": "Config Key",
+      "configValue": "Config Value",
+      "description": "Description",
+      "updatedAt": "Updated At"
+    },
+    "form": {
+      "image": "Image",
+      "preview": "Preview",
+      "configKey": "Config Key",
+      "configKeyPlaceholder": "e.g.: site_name",
+      "configValue": "Config Value",
+      "configDescPlaceholder": "Configuration description"
+    },
+    "group": {
+      "site": "Site Settings",
+      "siteDesc": "Basic site information configuration",
+      "app": "App Settings",
+      "appDesc": "Mobile app related configuration",
+      "user": "User Settings",
+      "userDesc": "User registration and verification configuration",
+      "membership": "Membership Settings",
+      "membershipDesc": "Membership pricing and benefits configuration",
+      "payment": "Payment Settings",
+      "paymentDesc": "Payment gateway and channel configuration",
+      "content": "Content Settings",
+      "contentDesc": "Article and comment review configuration",
+      "advertisement": "Advertisement Settings",
+      "advertisementDesc": "Site-wide ad placement configuration",
+      "seo": "SEO Settings",
+      "seoDesc": "Search engine optimization configuration",
+      "invite": "Invite Settings",
+      "inviteDesc": "Invite code and reward configuration",
+      "commission": "Commission Settings",
+      "commissionDesc": "Commission rate configuration",
+      "favorite": "Favorite Settings",
+      "favoriteDesc": "Favorite folder creation fee configuration",
+      "system": "System Settings",
+      "systemDesc": "System maintenance mode configuration"
+    },
+    "key": {
+      "ad_article_bottom_content": "Article Bottom Ad Content",
+      "ad_article_bottom_enabled": "Article Bottom Ad Enabled",
+      "ad_article_top_content": "Article Top Ad Content",
+      "ad_article_top_enabled": "Article Top Ad Enabled",
+      "ad_global_content": "Global Ad Content",
+      "ad_global_enabled": "Global Ad Enabled",
+      "ad_global_position": "Global Ad Position",
+      "ad_global_style": "Global Ad Style",
+      "ad_homepage_content": "Homepage Ad Content",
+      "ad_homepage_enabled": "Homepage Ad Enabled",
+      "ad_homepage_position": "Homepage Ad Position",
+      "app_android_download_url": "Android Download URL",
+      "app_android_force_update_version": "Android Force Update Version",
+      "app_android_version": "Android Current Version",
+      "app_force_update": "Force Update",
+      "app_ios_download_url": "iOS Download URL",
+      "app_ios_force_update_version": "iOS Force Update Version",
+      "app_ios_version": "iOS Current Version",
+      "app_maintenance": "App Maintenance Mode",
+      "app_maintenance_message": "App Maintenance Message",
+      "app_name": "App Name",
+      "app_update_message": "App Update Message",
+      "app_version": "App Current Version",
+      "commission_author_rate": "Author Commission Rate",
+      "commission_inviter_rate": "Inviter Commission Rate",
+      "commission_platform_rate": "Platform Commission Rate",
+      "article_approval_required": "Article Approval Required",
+      "article_free_images_count": "Free Images Count",
+      "comment_approval_required": "Comment Approval Required",
+      "favorite_create_cost": "Favorite Create Cost",
+      "favorite_max_free_count": "Max Free Favorites Count",
+      "invite_code_enabled": "Invite Code Enabled",
+      "invite_code_expire_days": "Invite Code Expire Days",
+      "invite_code_required": "Invite Code Required for Registration",
+      "invite_default_commission_rate": "Default Invite Commission Rate",
+      "membership_enabled": "Membership Enabled",
+      "membership_name": "Membership Name",
+      "membership_price": "Membership Price",
+      "membership_price_12m": "12-Month Membership Price",
+      "membership_price_1m": "1-Month Membership Price",
+      "membership_price_3m": "3-Month Membership Price",
+      "membership_price_6m": "6-Month Membership Price",
+      "membership_price_lifetime": "Lifetime Membership Price",
+      "payment_alipay_app_id": "Alipay App ID",
+      "payment_alipay_enabled": "Alipay Enabled",
+      "payment_alipay_gateway": "Alipay Gateway",
+      "payment_alipay_private_key": "Alipay Private Key",
+      "payment_alipay_public_key": "Alipay Public Key",
+      "payment_epay_alipay_enabled": "Epay Alipay Enabled",
+      "payment_epay_app_id": "Epay App ID",
+      "payment_epay_app_key": "Epay App Key",
+      "payment_epay_enabled": "Epay Enabled",
+      "payment_epay_gateway": "Epay Gateway",
+      "payment_epay_notify_url": "Epay Notify URL",
+      "payment_epay_usdt_enabled": "Epay USDT Enabled",
+      "payment_epay_wxpay_enabled": "Epay WeChat Enabled",
+      "payment_notify_url": "Payment Notify URL",
+      "payment_return_url": "Payment Return URL",
+      "payment_wechat_api_key": "WeChat Pay API Key",
+      "payment_wechat_app_id": "WeChat App ID",
+      "payment_wechat_enabled": "WeChat Pay Enabled",
+      "payment_wechat_mch_id": "WeChat Merchant ID",
+      "payment_wechat_private_key": "WeChat Pay Private Key",
+      "payment_wechat_public_key": "WeChat Pay Public Key",
+      "payment_wechat_serial_no": "WeChat Certificate Serial No",
+      "seo_article_page_keywords": "Article Page Keywords",
+      "seo_author_page_keywords": "Author Page Keywords",
+      "seo_home_keywords": "Home Page Keywords",
+      "seo_long_tail_keywords": "Long Tail Keywords",
+      "site_description": "Site Description",
+      "site_favicon": "Site Favicon",
+      "site_keywords": "Site Keywords",
+      "site_layout": "Site Layout",
+      "site_logo": "Site Logo",
+      "site_mail": "Contact Email",
+      "site_name": "Site Name",
+      "site_subtitle": "Site Subtitle",
+      "maintenance_message": "Maintenance Message",
+      "maintenance_mode": "Maintenance Mode",
+      "user_email_verification": "Email Verification",
+      "user_registration_enabled": "Registration Enabled"
+    }
+  },
+  "vip": {
+    "title": "VIP Membership",
+    "seo": {
+      "title": "VIP Membership - {siteName}",
+      "description": "Become a VIP member and enjoy exclusive benefits and HD gallery downloads - {siteName}",
+      "keywords": "VIP,membership,HD,download"
+    },
+    "expired": "Expired",
+    "expireTomorrow": "Expires tomorrow",
+    "expireInDays": "Expires in {days} days",
+    "expire": "Expire",
+    "standardMember": "Standard Member",
+    "validUntil": "Valid until",
+    "renew": "Renew Membership",
+    "open": "Open VIP Membership",
+    "benefitsDesc": "Unlock HD downloads, ad-free experience and more exclusive benefits",
+    "openNow": "Open Now",
+    "loginToOpen": "Login to Open",
+    "benefits": "VIP Benefits",
+    "selectPayment": "Select Payment Method",
+    "willOpenPlan": "You will open {plan}, need to pay ¥{price}",
+    "paymentChannel": "Payment Channel",
+    "selectPaymentMethod": "Select payment method",
+    "paymentType": "Payment Type",
+    "selectPaymentType": "Select payment type",
+    "confirmPayment": "Confirm Payment",
+    "paymentSuccess": "Payment Successful",
+    "paymentSuccessDesc": "Congratulations! You are now a VIP member and can enjoy all VIP benefits!",
+    "backToHome": "Back to Home",
+    "viewStatus": "View Status",
+    "unlockMore": "Unlock More Content",
+    "becomeVipDesc": "Become a VIP member, enjoy exclusive benefits and access to massive HD galleries",
+    "popular": "Most Popular",
+    "paymentMethod": {
+      "alipay": "Alipay",
+      "wechat": "WeChat Pay",
+      "epay": "Epay"
+    },
+    "epayType": {
+      "alipay": "Alipay",
+      "wxpay": "WeChat Pay",
+      "usdt": "USDT"
+    },
+    "features": {
+      "unlimitedBrowse": "Unlimited access to all content",
+      "hdDownload": "HD original image download",
+      "vipBadge": "Exclusive VIP badge",
+      "prioritySupport": "Priority customer support",
+      "exclusiveContent": "Exclusive content preview",
+      "adFree": "Ad-free experience"
+    },
+    "plans": {
+      "monthly": "Monthly",
+      "quarterly": "Quarterly",
+      "halfYear": "Half Year",
+      "yearly": "Yearly",
+      "lifetime": "Lifetime"
+    },
+    "period": {
+      "month": "Month",
+      "quarter": "Quarter",
+      "halfYear": "Half Year",
+      "year": "Year",
+      "lifetime": "Lifetime"
+    },
+    "discount": {
+      "save10": "Save 10%",
+      "save15": "Save 15%",
+      "save20": "Save 20%",
+      "lifetime": "One-time payment, lifetime access"
+    },
+    "toast": {
+      "orderCreating": "Order created, redirecting to payment...",
+      "orderCreateFailed": "Order creation failed, please try again",
+      "createOrderFailed": "Failed to create order",
+      "paymentCreated": "Payment created successfully",
+      "createPaymentFailed": "Failed to create payment",
+      "pleaseLogin": "Please login first",
+      "linkCopied": "Payment link copied, please open in browser to complete payment",
+      "copyFailed": "Copy failed, please click 'Open in New Tab'"
+    },
+    "redirectDialog": {
+      "title": "Redirect to Payment Page",
+      "description": "You are using {browser} browser, some browsers may block automatic redirection. Please choose one of the following to complete payment:",
+      "copyLink": "Copy Link",
+      "openNewTab": "Open in New Tab",
+      "linkLabel": "Payment Link"
+    },
+    "cancel": "Cancel"
+  },
+  "dashboard": {
+    "overview": {
+      "title": "Dashboard Overview",
+      "welcome": "Welcome to Admin Panel"
+    },
+    "stats": {
+      "totalUsers": "Total Users",
+      "totalUsersDesc": "Registered users",
+      "totalArticles": "Total Articles",
+      "totalArticlesDesc": "Published articles",
+      "totalWorks": "Total Works",
+      "totalWorksDesc": "Available works",
+      "totalOrders": "Total Orders",
+      "totalOrdersDesc": "Transaction orders"
+    },
+    "quickActions": {
+      "title": "Quick Actions",
+      "description": "Common management shortcuts",
+      "userManagement": "User Management",
+      "userManagementDesc": "Manage platform users",
+      "articleManagement": "Article Management",
+      "articleManagementDesc": "Review and manage articles",
+      "orderManagement": "Order Management",
+      "orderManagementDesc": "View and process orders"
+    },
+    "categoryStats": {
+      "title": "Coser Statistics",
+      "description": "Article Coser distribution",
+      "empty": "No Coser data"
+    }
+  },
+  "users": {
+    "title": "User Management",
+    "description": "Manage all platform users",
+    "addUser": "Add User",
+    "searchPlaceholder": "Search username, nickname, email...",
+    "editUser": "Edit User",
+    "editUserDesc": "Modify user information",
+    "addUserDesc": "Create new user account",
+    "deleteConfirm": "Are you sure you want to delete user \"{name}\"? This action cannot be undone.",
+    "uploadAvatar": "Upload Avatar",
+    "empty": "No user data",
+    "table": {
+      "user": "User",
+      "email": "Email",
+      "phone": "Phone",
+      "role": "Role",
+      "walletBalance": "Wallet Balance",
+      "status": "Status",
+      "registerTime": "Register Time"
+    },
+    "form": {
+      "avatar": "Avatar",
+      "nickname": "Nickname",
+      "membershipStatus": "Membership Status",
+      "member": "Member",
+      "nonMember": "Non-Member",
+      "membershipExpiredAt": "Membership Expiry",
+      "walletBalance": "Wallet Balance",
+      "username": "Username",
+      "password": "Password"
+    }
+  },
+  "articles": {
+    "title": "Article Management",
+    "description": "Manage all platform articles",
+    "searchPlaceholder": "Search article title...",
+    "filterStatus": "Filter Status",
+    "editArticle": "Edit Article",
+    "editArticleDesc": "Modify article information",
+    "deleteConfirm": "Are you sure you want to delete article \"{title}\"? This action cannot be undone.",
+    "empty": "No article data",
+    "permission": {
+      "requireLogin": "Login Required",
+      "paid": "Paid",
+      "member": "Member Only",
+      "public": "Public"
+    },
+    "table": {
+      "article": "Article",
+      "author": "Author",
+      "category": "Coser",
+      "tags": "Tags",
+      "viewsLikesComments": "Views/Likes/Comments",
+      "permissions": "Permissions",
+      "createdAt": "Created At"
+    },
+    "form": {
+      "title": "Title",
+      "summary": "Summary",
+      "accessPermission": "Access Permission",
+      "requireLogin": "Require Login",
+      "requirePayment": "Require Payment",
+      "requireMembership": "Require Membership",
+      "viewPrice": "View Price"
+    }
+  },
+  "categories": {
+    "title": "Coser Management",
+    "description": "Manage platform Cosers",
+    "addCategory": "Add Coser",
+    "searchPlaceholder": "Search Coser name...",
+    "editCategory": "Edit Coser",
+    "editCategoryDesc": "Modify Coser information",
+    "addCategoryDesc": "Create new Coser",
+    "deleteConfirm": "Are you sure you want to delete Coser \"{name}\"? This action cannot be undone.",
+    "uploadAvatar": "Upload Avatar",
+    "uploadBackground": "Upload Background",
+    "uploadCover": "Upload Cover",
+    "empty": "No Coser data",
+    "table": {
+      "name": "Name",
+      "description": "Description",
+      "avatar": "Avatar",
+      "articleCount": "Articles",
+      "sort": "Sort"
+    },
+    "form": {
+      "name": "Name",
+      "avatarUrl": "Avatar URL",
+      "backgroundUrl": "Background URL",
+      "coverUrl": "Cover URL",
+      "background": "Background",
+      "cover": "Cover"
+    }
+  },
+  "tags": {
+    "title": "Tag Management",
+    "description": "Manage all platform tags",
+    "addTag": "Add Tag",
+    "searchPlaceholder": "Search tag name...",
+    "editTag": "Edit Tag",
+    "editTagDesc": "Modify tag information",
+    "addTagDesc": "Create new tag",
+    "deleteConfirm": "Are you sure you want to delete tag \"{name}\"? This action cannot be undone.",
+    "empty": "No tag data",
+    "table": {
+      "tag": "Tag",
+      "articleCount": "Articles",
+      "followCount": "Followers",
+      "createdAt": "Created At"
+    }
+  },
+  "orders": {
+    "title": "Order Management",
+    "description": "Manage all platform orders",
+    "searchPlaceholder": "Search user ID...",
+    "empty": "No order data",
+    "confirmCancel": "Confirm Cancel Order",
+    "cancelConfirm": "Are you sure you want to cancel order \"{orderNo}\"?",
+    "filter": {
+      "status": "Status",
+      "allStatus": "All Status",
+      "type": "Type",
+      "allTypes": "All Types"
+    },
+    "table": {
+      "orderNo": "Order No",
+      "title": "Title",
+      "type": "Type",
+      "amount": "Amount",
+      "paymentMethod": "Payment Method"
+    },
+    "detail": {
+      "title": "Order Details",
+      "description": "View order details",
+      "orderType": "Order Type",
+      "orderAmount": "Order Amount",
+      "orderStatus": "Order Status",
+      "userId": "User ID",
+      "createdAt": "Created At",
+      "paidAt": "Paid At",
+      "details": "Details",
+      "membershipType": "Membership Type",
+      "plan": "Plan",
+      "duration": "Duration",
+      "totalAmount": "Total Amount",
+      "remark": "Remark"
+    }
+  },
+  "imageCrop": {
+    "title": "Crop Image",
+    "description": "Drag to adjust position, scroll or pinch to zoom",
+    "selectImage": "Please select an image file",
+    "selectImageFirst": "Please select an image first",
+    "processFailed": "Image processing failed",
+    "uploadHint": "Click or drag image here to upload",
+    "supportedFormats": "Supports JPG, PNG, GIF formats",
+    "rotateLeft": "Rotate Left",
+    "rotateRight": "Rotate Right",
+    "zoomHint": "Scroll or pinch to zoom · Drag to adjust position",
+    "reselectImage": "Reselect Image"
+  },
+  "coser": {
+    "list": "Coser List",
+    "listDesc": "Browse all Cosers and discover amazing Cosplay collections",
+    "allCosers": "All Cosers",
+    "browseAll": "Browse all {total} Cosers and their Cosplay galleries on {siteName}.",
+    "articlesCount": "{count} galleries",
+    "worksCount": "{count} sets",
+    "viewWorks": "View {name}'s Cosplay collection",
+    "totalCount": "{count} Cosers",
+    "empty": "No Cosers found",
+    "searchPlaceholder": "Search Coser...",
+    "searchWorks": "Search works...",
+    "worksLabel": "Works",
+    "allWorks": "All works",
+    "sortLabel": "Sort",
+    "sortLatest": "Latest",
+    "sortPopular": "Popular",
+    "sortViews": "Most viewed",
+    "topWorks": "Frequent works",
+    "alsoWorkedWith": "Cosers who also worked on {tag}",
+    "otherCosers": "Other Cosers",
+    "noWorks": "No works",
+    "worksTotal": "{count} sets in total",
+    "autoDesc": "All {count} Cosplay gallery sets by {name}.",
+    "autoDescWithTags": "All {count} Cosplay gallery sets by {name}, including {tags} and more.",
+    "browseHint": "Browse high-definition originals on {siteName}.",
+    "backToCosers": "All Cosers"
+  },
+  "nsfwPage": {
+    "title": "NSFW",
+    "description": "NSFW content, visible to logged-in users only",
+    "loginRequired": "This section is only available to logged-in users",
+    "loginButton": "Log in",
+    "totalCount": "{count} articles",
+    "empty": "No NSFW content yet"
+  },
+  "discover": {
+    "title": "Discover",
+    "popularCosers": "Popular Cosers",
+    "popularArticles": "Popular Recommendations",
+    "articlesCount": "{count} sets",
+    "totalArticles": "Total {total} galleries",
+    "empty": "No articles",
+    "coserWorks": "{name} - Cosplay Collection"
+  },
+  "parodyPage": {
+    "title": "Works",
+    "coserLabel": "Coser",
+    "allCharacters": "All Characters",
+    "articlesCount": "{count} galleries",
+    "empty": "No galleries",
+    "charactersTitle": "Characters"
+  },
+  "cosersPage": {
+    "title": "Coser List",
+    "description": "Browse all Cosers and discover amazing Cosplay collections",
+    "keywords": "coser,cosplay,anime,role-play,gallery"
+  },
+  "article": {
+    "notFound": "Article not found or has been deleted",
+    "backToHome": "Back to Home",
+    "uncategorized": "No Coser assigned",
+    "uncategorizedAvatar": "{name}'s avatar",
+    "liked": "Liked",
+    "unliked": "Unliked",
+    "favorited": "Favorited",
+    "unfavorited": "Unfavorited",
+    "operationFailed": "Operation failed",
+    "linkCopied": "Link copied to clipboard",
+    "favoriteAction": "Favorite",
+    "share": "Share",
+    "downloadResources": "Download Resources",
+    "download": "Download",
+    "noDownloadResources": "No download resources yet. Please contact the site admin.",
+    "coserLabel": "Coser",
+    "tagsLabel": "Works",
+    "contentLabel": "Content",
+    "photoCount": "{count} photos",
+    "downloadCount": "Download ({count})",
+    "resourcesCount": "{count} download resources",
+    "password": "Password",
+    "extractionCode": "Extraction Code",
+    "passwordCopied": "Password copied",
+    "extractionCodeCopied": "Extraction code copied",
+    "remainingImages": "{count} more images locked",
+    "payToView": "Pay ¥{price} to view full content",
+    "vipCanViewAll": "VIP members can view all",
+    "loginToViewMore": "Login to view more content",
+    "loginToView": "Login to View More",
+    "openVip": "Open VIP",
+    "payToUnlock": "Pay ¥{price} to Unlock",
+    "noImages": "No images available",
+    "loginToViewButton": "Login to View More",
+    "openVipButton": "Open VIP",
+    "payToUnlockButton": "Pay ¥{price} to Unlock",
+    "aria": {
+      "viewCount": "{count} views",
+      "like": "Like",
+      "unlike": "Cancel like",
+      "favorite": "Favorite",
+      "unfavorite": "Unfavorite",
+      "share": "Share article",
+      "commentCount": "{count} comments"
+    },
+    "downloadType": {
+      "115": "115网盘",
+      "baidu": "Baidu Netdisk",
+      "quark": "Quark",
+      "aliyun": "Aliyun Drive",
+      "onedrive": "OneDrive",
+      "google": "Google Drive",
+      "dropbox": "Dropbox",
+      "lanzou": "Lanzou",
+      "mega": "Mega",
+      "xunlei": "迅雷",
+      "pikpak": "PikPak",
+      "telegram": "Telegram",
+      "direct": "Direct Download",
+      "other": "Other",
+      "unknown": "Unknown"
+    },
+    "recommendations": "Popular",
+    "noRecommendations": "No recommendations yet",
+    "sameCharacter": "Same Character",
+    "sameWork": "Same Work · {work}",
+    "loadMore": "Load More",
+    "publishedAt": "Published",
+    "downloadPageTitle": "Download",
+    "downloadVerifyRequired": "Please complete the human verification to get download links.",
+    "downloadVerifyNotConfigured": "Human verification is not configured; download links are unavailable. Please contact the site admin.",
+    "downloadVerifyCheckbox": "Verify you are human",
+    "downloadVerifiedHint": "Verified. Please choose a download method",
+    "downloadVerifyLoading": "Verifying...",
+    "downloadVerifyRetry": "Retry",
+    "downloadVerifyFailed": "Verification failed, please retry",
+    "downloadVerifyPoweredBy": "Protected by Cloudflare",
+    "downloadsCount": "{count} download(s)",
+    "backToArticle": "Back to Gallery",
+    "openDownload": "Open Download Link",
+    "downloadInstructions": "Click a link below to download from the cloud drive / direct link. Copy the extraction code first if required."
+  },
+  "component": {
+    "article": {
+      "noImage": "No Image",
+      "cover": "{title} - {coser} Gallery Cover",
+      "avatar": "{name}'s avatar",
+      "download": "Download",
+      "imageCount": "{count}P"
+    },
+    "articleGrid": {
+      "empty": "No content"
+    },
+    "imageGallery": {
+      "preview": "Image Preview",
+      "reset": "Reset",
+      "requireMembership": "Member Only",
+      "loadMore": "Load More",
+      "openImage": "Open image {index}",
+      "zoomIn": "Zoom in",
+      "zoomOut": "Zoom out",
+      "imageAlt": "Gallery image {index}"
+    },
+    "userDropdown": {
+      "login": "Login",
+      "register": "Register",
+      "user": "User",
+      "vip": "VIP",
+      "enterDashboard": "Enter Dashboard",
+      "profile": "Profile",
+      "settings": "Settings",
+      "logout": "Logout"
+    },
+    "footer": {
+      "aboutUs": "About Us",
+      "contactUs": "Contact Us",
+      "joinUs": "Join Us",
+      "helpCenter": "Help Center",
+      "privacyPolicy": "Privacy Policy",
+      "termsOfService": "Terms of Service",
+      "weibo": "Weibo",
+      "wechat": "WeChat",
+      "qqGroup": "QQ Group",
+      "description": "Professional Cosplay gallery display platform,汇聚海量优质Cosplay作品，为用户提供最佳的浏览体验。",
+      "followUs": "Follow Us"
+    },
+    "imageCropDialog": {
+      "uploadFailed": "Upload failed",
+      "cancel": "Cancel",
+      "confirm": "Confirm"
+    },
+    "articleComments": {
+      "title": "All Comments",
+      "empty": "No comments yet, be the first!",
+      "reply": "Reply",
+      "viewMore": "View {count} more replies",
+      "repliedTo": "replied to",
+      "user": "User",
+      "placeholder": "Write your comment...",
+      "submit": "Send",
+      "loginToComment": "Login to comment",
+      "commentSuccess": "Comment posted successfully",
+      "commentFailed": "Failed to post comment, please try again",
+      "commentEmpty": "Comment cannot be empty"
+    }
+  },
+  "legal": {
+    "userAgreement": {
+      "title": "User Agreement",
+      "description": "User Service Agreement",
+      "lastUpdated": "Last Updated: January 1, 2024",
+      "section1": {
+        "title": "1. Acceptance of Agreement",
+        "content": "Welcome to our platform. Before using our services, please read and fully understand all contents of this agreement. By using our services, you indicate that you have read, understood, and agreed to accept all contents of this agreement. If you do not agree with any part of this agreement, please stop using our services immediately."
+      },
+      "section2": {
+        "title": "2. Service Description",
+        "content": "Our platform is a professional Cosplay gallery platform that provides users with services such as browsing, uploading, and sharing galleries. We are committed to providing users with quality content and excellent user experience."
+      },
+      "section3": {
+        "title": "3. User Registration",
+        "content": "You need to register as a user to access certain services. During registration, you should provide true, accurate, and complete personal information and update it promptly. You are responsible for your account and password, and all activities under your account."
+      },
+      "section4": {
+        "title": "4. User Conduct",
+        "content": "When using our services, you must comply with relevant laws and regulations of the People's Republic of China and must not use our platform for illegal activities. You must not upload or publish content containing illegal, violent, pornographic, or infringing materials. We reserve the right to remove violating content and penalize violating users."
+      },
+      "section5": {
+        "title": "5. Intellectual Property",
+        "content": "All content on this platform, including but not limited to text, images, videos, audio, software, programs, and layout designs, is protected by copyright law, trademark law, and other laws and regulations. Without authorization, no one may copy, distribute, display, mirror, upload, or download content from this platform."
+      },
+      "section6": {
+        "title": "6. Privacy Protection",
+        "content": "We value user privacy protection and will collect, use, store, and protect your personal information in accordance with our Privacy Policy. Please read our Privacy Policy carefully."
+      },
+      "section7": {
+        "title": "7. Disclaimer",
+        "content": "This platform does not undertake the obligation to review user-uploaded content. User-uploaded content represents only the user's personal views and is not related to this platform. Users are solely responsible for any disputes arising from uploaded content. This platform is not liable for service interruptions or other defects caused by force majeure or other reasons beyond our control."
+      },
+      "section8": {
+        "title": "8. Agreement Modification and Termination",
+        "content": "We reserve the right to modify this agreement as needed. The modified agreement will be published on this platform. If you do not agree with the modified agreement, you may stop using our services. Your continued use of our services will be deemed as acceptance of the modified agreement."
+      }
+    },
+    "privacyPolicy": {
+      "title": "Privacy Policy",
+      "description": "Privacy Protection Policy",
+      "lastUpdated": "Last Updated: January 1, 2024",
+      "section1": {
+        "title": "1. Introduction",
+        "content": "We (hereinafter referred to as 'we') attach great importance to user privacy protection. This Privacy Policy explains how we collect, use, store, and protect your personal information. Please read this policy carefully to understand how we handle your personal information."
+      },
+      "section2": {
+        "title": "2. Information We Collect",
+        "content": "To provide you with services, we may collect the following information:",
+        "item1": "Account Information: username, email, phone number, password, etc.",
+        "item2": "Profile Information: nickname, avatar, bio, etc.",
+        "item3": "Usage Information: browsing history, search history, likes and favorites, etc.",
+        "item4": "Device Information: device model, operating system, IP address, etc."
+      },
+      "section3": {
+        "title": "3. Use of Information",
+        "content": "The information we collect will be used for the following purposes:",
+        "item1": "Provide, maintain, and improve our services",
+        "item2": "Process your requests and transactions",
+        "item3": "Send you service notifications and updates",
+        "item4": "Analyze user behavior and optimize user experience"
+      },
+      "section4": {
+        "title": "4. Information Sharing",
+        "content": "We will not sell, rent, or otherwise disclose your personal information to third parties, unless: (1) we have obtained your explicit consent; (2) required by laws and regulations; (3) necessary to protect our or others' legitimate rights and interests."
+      },
+      "section5": {
+        "title": "5. Information Security",
+        "content": "We take reasonable security measures to protect your personal information, including encrypted storage and access control. However, please note that no security measure is absolutely secure, and we cannot guarantee absolute security of information."
+      },
+      "section6": {
+        "title": "6. Your Rights",
+        "content": "You have the right to access, correct, and delete your personal information. You can manage your information through the account settings page or contact our customer service team."
+      },
+      "section7": {
+        "title": "7. Cookies and Similar Technologies",
+        "content": "We use cookies and similar technologies to improve user experience and analyze website traffic. You can manage cookies through your browser settings, but this may affect the use of certain features."
+      },
+      "section8": {
+        "title": "8. Policy Updates",
+        "content": "We may update this Privacy Policy from time to time. The updated policy will be published on this platform and will take effect immediately upon publication. We recommend that you review this policy regularly to stay informed of the latest information."
+      }
+    }
+  },
+  "notFound": {
+    "title": "Page not found",
+    "description": "The page you are looking for may have been removed or the address is incorrect",
+    "backHome": "Back to home"
+  },
+  "admin": {
+    "actions": "Actions",
+    "search": "Search",
+    "empty": "No data",
+    "create": "Create",
+    "edit": "Edit",
+    "delete": "Delete",
+    "save": "Save",
+    "cancel": "Cancel",
+    "confirmDelete": "Delete \"{name}\"? This action cannot be undone.",
+    "createSuccess": "Created successfully",
+    "updateSuccess": "Updated successfully",
+    "deleteSuccess": "Deleted successfully",
+    "operationFailed": "Operation failed, please try again later",
+    "backToFront": "Back to site",
+    "unauthorized": "Administrator privileges are required",
+    "quickCreate": {
+      "title": "New {target}",
+      "coser": "Coser",
+      "work": "Work",
+      "character": "Character",
+      "name": "Name",
+      "namePlaceholder": "Enter a name",
+      "description": "Description (optional)",
+      "image": "Image URL (optional)",
+      "submit": "Create and select",
+      "needWork": "Select a work before creating a character",
+      "success": "Created and selected",
+      "creating": "Creating..."
+    },
+    "searchPlaceholder": "Search...",
+    "view": "View",
+    "detail": "Details",
+    "all": "All",
+    "comments": {
+      "title": "Comments",
+      "description": "Manage all comments",
+      "searchPlaceholder": "Search comments...",
+      "table": {
+        "content": "Content",
+        "author": "Author",
+        "article": "Article",
+        "likes": "Likes",
+        "replies": "Replies",
+        "status": "Status",
+        "createdAt": "Created"
+      },
+      "form": {
+        "content": "Content",
+        "status": "Status"
+      }
+    },
+    "roles": {
+      "title": "Roles",
+      "description": "Manage roles and permissions",
+      "add": "Add role",
+      "searchPlaceholder": "Search roles...",
+      "table": {
+        "name": "Name",
+        "displayName": "Display name",
+        "description": "Description",
+        "permissions": "Permissions",
+        "status": "Status"
+      },
+      "form": {
+        "name": "Name",
+        "displayName": "Display name",
+        "description": "Description"
+      }
+    },
+    "permissions": {
+      "title": "Permissions",
+      "description": "Manage permission entries",
+      "add": "Add permission",
+      "searchPlaceholder": "Search permissions...",
+      "table": {
+        "name": "Name",
+        "description": "Description"
+      },
+      "form": {
+        "name": "Name",
+        "description": "Description"
+      }
+    },
+    "parodies": {
+      "title": "Works",
+      "description": "Manage works and characters",
+      "add": "Add work",
+      "searchPlaceholder": "Search works...",
+      "table": {
+        "work": "Work",
+        "characters": "Characters",
+        "articles": "Articles",
+        "status": "Status",
+        "sort": "Sort"
+      },
+      "form": {
+        "name": "Name",
+        "description": "Description",
+        "sort": "Sort",
+        "status": "Status",
+        "cover": "Cover",
+        "avatar": "Avatar",
+        "characterName": "Character name"
+      }
+    },
+    "payments": {
+      "title": "Payments",
+      "description": "Manage payment records",
+      "searchPlaceholder": "Search order number...",
+      "table": {
+        "orderNo": "Order no.",
+        "user": "User",
+        "amount": "Amount",
+        "method": "Method",
+        "status": "Status",
+        "createdAt": "Created"
+      }
+    },
+    "settings": {
+      "title": "Settings",
+      "description": "Manage site configuration",
+      "add": "Add config",
+      "table": {
+        "key": "Key",
+        "value": "Value",
+        "description": "Description",
+        "group": "Group"
+      },
+      "form": {
+        "key": "Key",
+        "value": "Value",
+        "description": "Description",
+        "group": "Group"
+      },
+      "saveAll": "Save this group"
+    },
+    "groups": {
+      "site": "Site",
+      "user": "Users",
+      "membership": "Membership",
+      "content": "Content",
+      "audit": "Audit",
+      "payment": "Payment",
+      "advertisement": "Advertisement",
+      "seo": "SEO",
+      "invite": "Invite",
+      "commission": "Commission",
+      "favorite": "Favorites",
+      "app": "App",
+      "security": "Security",
+      "system": "System"
+    },
+    "articles": {
+      "title": "Articles",
+      "add": "New article"
+    },
+    "categories": {
+      "add": "New coser"
+    },
+    "users": {
+      "add": "New user"
+    }
+  },
+  "period": {
+    "month": "/ mo",
+    "quarter": "/ qtr",
+    "halfYear": "/ 6 mo",
+    "year": "/ yr",
+    "lifetime": "one-time"
+  },
+  "plans": {
+    "monthly": "Monthly",
+    "quarterly": "Quarterly",
+    "halfYear": "Half-year",
+    "yearly": "Yearly",
+    "lifetime": "Lifetime"
+  },
+  "discount": {
+    "lifetime": "Limited offer"
+  },
+  "features": {
+    "unlimitedBrowse": "Unlimited access to all galleries",
+    "hdDownload": "HD original downloads",
+    "vipBadge": "Exclusive member badge",
+    "prioritySupport": "Priority support",
+    "exclusiveContent": "Members-only content",
+    "adFree": "Ad-free browsing"
+  },
+  "imageCropDialog": {
+    "cancel": "Cancel",
+    "confirm": "Apply crop"
+  }
+}

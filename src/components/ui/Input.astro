@@ -1,0 +1,30 @@
+---
+import { INPUT_CLASS } from './variants';
+import { cn } from '@/lib/utils';
+
+interface Props {
+  class?: string;
+  type?: 'text' | 'email' | 'password' | 'search' | 'tel' | 'url' | 'number' | 'hidden'
+    | 'date' | 'datetime-local' | 'time' | 'range' | 'color' | 'file' | 'checkbox' | 'radio';
+  name?: string;
+  id?: string;
+  value?: string | number;
+  placeholder?: string;
+  required?: boolean;
+  disabled?: boolean;
+  readonly?: boolean;
+  autocomplete?: string;
+  min?: string | number;
+  max?: string | number;
+  step?: string | number;
+  pattern?: string;
+  inputmode?: 'text' | 'none' | 'tel' | 'url' | 'email' | 'numeric' | 'decimal' | 'search';
+  maxlength?: number;
+  minlength?: number;
+  [key: string]: unknown;
+}
+
+const { class: className, type = 'text', ...rest } = Astro.props;
+---
+
+<input type={type} data-slot="input" class={cn(INPUT_CLASS, className)} {...rest} />

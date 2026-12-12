@@ -1,0 +1,28 @@
+---
+import { cn } from '@/lib/utils';
+
+interface Props {
+  class?: string;
+  href?: string;
+  as?: 'a' | 'button';
+  type?: 'button' | 'submit' | 'reset';
+  [key: string]: unknown;
+}
+
+const { class: className, href, as, type = 'button', ...rest } = Astro.props;
+const base =
+  'focus:bg-accent focus:text-accent-foreground relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-hidden select-none [&_svg]:size-4 [&_svg]:shrink-0';
+const classes = cn(base, className);
+---
+
+{
+  href || as === 'a' ? (
+    <a href={href} role="menuitem" class={classes} {...rest}>
+      <slot />
+    </a>
+  ) : (
+    <button type={type} role="menuitem" class={cn(classes, 'w-full text-left')} {...rest}>
+      <slot />
+    </button>
+  )
+}

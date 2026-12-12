@@ -1,0 +1,8 @@
+---
+import { cn } from '@/lib/utils';
+const { class: className, ...rest } = Astro.props;
+---
+
+<div data-slot="card-description" class={cn('text-muted-foreground text-sm', className)} {...rest}>
+  <slot />
+</div>

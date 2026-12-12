@@ -1,0 +1,386 @@
+---
+/**
+ * 设置页：账号安全 / 会员 / 偏好（主题、语言、通知开关）/ 关于。
+ * 通知开关与修改密码走 /api/*，主题与语言由轻量脚本即时生效。
+ */
+import MainLayout from '@/layouts/MainLayout.astro';
+import Card from '@/components/ui/Card.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardTitle from '@/components/ui/CardTitle.astro';
+import CardDescription from '@/components/ui/CardDescription.astro';
+import Button from '@/components/ui/Button.astro';
+import Separator from '@/components/ui/Separator.astro';
+import Label from '@/components/ui/Label.astro';
+import Input from '@/components/ui/Input.astro';
+import Switch from '@/components/ui/Switch.astro';
+import Select from '@/components/ui/Select.astro';
+import Icon from '@/components/ui/Icon.astro';
+import Dialog from '@/components/ui/Dialog.astro';
+import { getUserConfig } from '@/lib/api/endpoints';
+import { pageContext } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+import { pageContainer } from '@/lib/layout';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+const user = session.user;
+
+const seo = ctx.seo({
+  title: t('settings.title'),
+  description: t('settings.changePasswordDesc'),
+  canonical: localizePath('/settings', locale),
+  noIndex: true,
+});
+
+const rawConfig = session.isAuthenticated ? await getUserConfig(session.auth) : {};
+const notifications = {
+  system: rawConfig.enableSystemNotification !== false,
+  comment: rawConfig.enableCommentNotification !== false,
+  like: rawConfig.enableLikeNotification !== false,
+};
+
+const THEME_OPTIONS = [
+  { value: 'light', label: t('settings.light') },
+  { value: 'dark', label: t('settings.dark') },
+  { value: 'system', label: t('settings.system') },
+];
+
+const LOCALE_OPTIONS = [
+  { value: 'zh', label: '简体中文' },
+  { value: 'en', label: 'English' },
+];
+
+/** 切换语言时用于跳转的两套地址（pathname 已去掉语言前缀） */
+const barePath = pathname === '/' ? '' : pathname;
+const localeUrls = {
+  zh: `${barePath}${Astro.url.search}` || `/${Astro.url.search}`,
+  en: `/en${barePath}${Astro.url.search}`,
+};
+---
+
+<MainLayout {seo} {locale} path="/settings" {t} {session} {config} {pathname}>
+  <div class={pageContainer('narrow', 'py-6')}>
+    {
+      !session.isAuthenticated ? (
+        <Card>
+          <CardHeader class="text-center">
+            <CardTitle>{t('auth.pleaseLogin')}</CardTitle>
+            <CardDescription>{t('auth.loginToViewSettings')}</CardDescription>
+          </CardHeader>
+          <CardContent class="text-center">
+            <Button href={localizePath('/login', locale)}>{t('auth.goLogin')}</Button>
+          </CardContent>
+        </Card>
+      ) : (
+        <>
+          <h1 class="mb-6 text-2xl font-bold">{t('settings.title')}</h1>
+
+          <div class="space-y-6">
+            {/* ------------------------------------------- 账号安全 */}
+            <Card>
+              <CardHeader>
+                <CardTitle class="flex items-center gap-2 text-lg">
+                  <Icon name="shield" size={20} />
+                  {t('settings.accountSecurity')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent class="space-y-4">
+                <div class="flex items-center justify-between">
+                  <div>
+                    <p class="font-medium">{t('settings.changePassword')}</p>
+                    <p class="text-muted-foreground text-sm">{t('settings.changePasswordDesc')}</p>
+                  </div>
+                  <Button variant="outline" size="sm" data-dialog-open="password-dialog">
+                    {t('settings.edit')}
+                  </Button>
+                </div>
+                <Separator />
+                <div class="flex items-center justify-between">
+                  <div>
+                    <p class="font-medium">{t('settings.bindPhone')}</p>
+                    <p class="text-muted-foreground text-sm">
+                      {user?.phone
+                        ? t('settings.phoneBound', { phone: user.phone })
+                        : t('settings.notBound')}
+                    </p>
+                  </div>
+                  <Button variant="outline" size="sm" disabled>
+                    {user?.phone ? t('settings.change') : t('settings.bind')}
+                  </Button>
+                </div>
+                <Separator />
+                <div class="flex items-center justify-between">
+                  <div>
+                    <p class="font-medium">{t('settings.bindEmail')}</p>
+                    <p class="text-muted-foreground text-sm">
+                      {user?.email
+                        ? t('settings.phoneBound', { phone: user.email })
+                        : t('settings.notBound')}
+                    </p>
+                  </div>
+                  <Button variant="outline" size="sm" disabled>
+                    {user?.email ? t('settings.change') : t('settings.bind')}
+                  </Button>
+                </div>
+              </CardContent>
+            </Card>
+
+            {/* ------------------------------------------- 会员 */}
+            <Card>
+              <CardHeader>
+                <CardTitle class="flex items-center gap-2 text-lg">
+                  <Icon name="crown" size={20} />
+                  {t('settings.membership')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent>
+                <a
+                  href={localizePath('/vip', locale)}
+                  class="hover:bg-muted -mx-2 flex cursor-pointer items-center justify-between rounded-lg p-2"
+                >
+                  <div>
+                    <p class="font-medium">{t('settings.vipCenter')}</p>
+                    <p class="text-muted-foreground text-sm">{t('settings.vipCenterDesc')}</p>
+                  </div>
+                  <Icon name="chevron-right" size={16} class="text-muted-foreground" />
+                </a>
+              </CardContent>
+            </Card>
+
+            {/* ------------------------------------------- 偏好 */}
+            <Card>
+              <CardHeader>
+                <CardTitle class="flex items-center gap-2 text-lg">
+                  <Icon name="bell" size={20} />
+                  {t('settings.preferences')}
+                </CardTitle>
+              </CardHeader>
+              <CardContent class="space-y-4">
+                <div class="flex items-center justify-between">
+                  <div class="flex items-center gap-3">
+                    <span data-theme-icon class="inline-flex">
+                      <Icon name="monitor" size={20} />
+                    </span>
+                    <div>
+                      <p class="font-medium">{t('settings.theme')}</p>
+                      <p data-theme-label class="text-muted-foreground text-sm">
+                        {t('settings.themeSystem')}
+                      </p>
+                    </div>
+                  </div>
+                  <Select
+                    class="w-[120px]"
+                    value="system"
+                    options={THEME_OPTIONS}
+                    aria-label={t('settings.theme')}
+                    data-theme-select
+                    data-icon-light={t('settings.themeLight')}
+                    data-icon-dark={t('settings.themeDark')}
+                    data-icon-system={t('settings.themeSystem')}
+                  />
+                </div>
+
+                <Separator />
+
+                <div class="flex items-center justify-between">
+                  <div>
+                    <p class="font-medium">{t('settings.nav.language')}</p>
+                    <p class="text-muted-foreground text-sm">
+                      {locale === 'zh' ? '简体中文' : 'English'}
+                    </p>
+                  </div>
+                  <Select
+                    class="w-[140px]"
+                    value={locale}
+                    options={LOCALE_OPTIONS}
+                    aria-label={t('settings.nav.language')}
+                    data-locale-select
+                    data-url-zh={localeUrls.zh}
+                    data-url-en={localeUrls.en}
+                  />
+                </div>
+
+                <Separator />
+
+                <form action="/api/settings/notifications" method="post" data-ajax-form data-autosubmit>
+                  <input type="hidden" name="locale" value={locale} />
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <p class="font-medium">{t('settings.systemNotification')}</p>
+                      <p class="text-muted-foreground text-sm">
+                        {t('settings.systemNotificationDesc')}
+                      </p>
+                    </div>
+                    <Switch name="enableSystemNotification" checked={notifications.system} />
+                  </div>
+                  <Separator class="my-4" />
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <p class="font-medium">{t('settings.commentNotification')}</p>
+                      <p class="text-muted-foreground text-sm">
+                        {t('settings.commentNotificationDesc')}
+                      </p>
+                    </div>
+                    <Switch name="enableCommentNotification" checked={notifications.comment} />
+                  </div>
+                  <Separator class="my-4" />
+                  <div class="flex items-center justify-between">
+                    <div>
+                      <p class="font-medium">{t('settings.likeNotification')}</p>
+                      <p class="text-muted-foreground text-sm">
+                        {t('settings.likeNotificationDesc')}
+                      </p>
+                    </div>
+                    <Switch name="enableLikeNotification" checked={notifications.like} />
+                  </div>
+                </form>
+              </CardContent>
+            </Card>
+
+            {/* ------------------------------------------- 关于 */}
+            <Card>
+              <CardHeader>
+                <CardTitle class="text-lg">{t('settings.about')}</CardTitle>
+              </CardHeader>
+              <CardContent class="space-y-4">
+                <div class="flex items-center justify-between">
+                  <p class="font-medium">{t('settings.version')}</p>
+                  <p class="text-muted-foreground text-sm">1.0.0</p>
+                </div>
+                <Separator />
+                <a
+                  href={localizePath('/user-agreement', locale)}
+                  class="hover:bg-muted -mx-2 flex cursor-pointer items-center justify-between rounded-lg p-2"
+                >
+                  <p class="font-medium">{t('settings.userAgreement')}</p>
+                  <Icon name="chevron-right" size={16} class="text-muted-foreground" />
+                </a>
+                <Separator />
+                <a
+                  href={localizePath('/privacy-policy', locale)}
+                  class="hover:bg-muted -mx-2 flex cursor-pointer items-center justify-between rounded-lg p-2"
+                >
+                  <p class="font-medium">{t('settings.privacyPolicy')}</p>
+                  <Icon name="chevron-right" size={16} class="text-muted-foreground" />
+                </a>
+                <Separator />
+                <div class="flex cursor-pointer items-center justify-between">
+                  <p class="font-medium">{t('settings.contactSupport')}</p>
+                  <Icon name="chevron-right" size={16} class="text-muted-foreground" />
+                </div>
+              </CardContent>
+            </Card>
+
+            <form action="/api/auth/logout" method="post">
+              <Button type="submit" variant="destructive" class="w-full">
+                <Icon name="log-out" size={16} class="mr-2" />
+                {t('auth.logout')}
+              </Button>
+            </form>
+          </div>
+        </>
+      )
+    }
+  </div>
+</MainLayout>
+
+{
+  session.isAuthenticated && (
+    <Dialog
+      id="password-dialog"
+      title={t('settings.changePassword')}
+      description={t('settings.changePasswordDesc')}
+      size="sm:max-w-md"
+    >
+      <form action="/api/auth/change-password" method="post" data-ajax-form data-success-close="dialog" data-success-reset="true">
+        <input type="hidden" name="locale" value={locale} />
+        <div class="space-y-4 py-4">
+          <div class="space-y-2">
+            <Label for="oldPassword">{t('settings.oldPassword')}</Label>
+            <Input
+              id="oldPassword"
+              name="oldPassword"
+              type="password"
+              autocomplete="current-password"
+              placeholder={t('settings.enterOldPassword')}
+              required
+            />
+            <p class="text-destructive text-sm" data-error-for="oldPassword"></p>
+          </div>
+          <div class="space-y-2">
+            <Label for="newPassword">{t('settings.newPassword')}</Label>
+            <Input
+              id="newPassword"
+              name="newPassword"
+              type="password"
+              autocomplete="new-password"
+              placeholder={t('settings.enterNewPassword')}
+              required
+              minlength={6}
+            />
+            <p class="text-destructive text-sm" data-error-for="newPassword"></p>
+          </div>
+          <div class="space-y-2">
+            <Label for="confirmPassword">{t('settings.confirmNewPassword')}</Label>
+            <Input
+              id="confirmPassword"
+              name="confirmPassword"
+              type="password"
+              autocomplete="new-password"
+              placeholder={t('settings.enterNewPasswordAgain')}
+              required
+              minlength={6}
+            />
+            <p class="text-destructive text-sm" data-error-for="confirmPassword"></p>
+          </div>
+        </div>
+        <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <Button variant="outline" data-dialog-close>{t('common.cancel')}</Button>
+          <Button type="submit">{t('settings.confirmChange')}</Button>
+        </div>
+      </form>
+    </Dialog>
+  )
+}
+
+<script>
+  import { applyTheme, currentTheme, type ThemeMode } from '@/scripts/interactions';
+
+  const THEME_ICON: Record<ThemeMode, string> = {
+    light:
+      '<path d="M12 2v2"/><path d="M12 20v2"/><path d="m4.93 4.93 1.41 1.41"/><path d="m17.66 17.66 1.41 1.41"/><path d="M2 12h2"/><path d="M20 12h2"/><path d="m6.34 17.66-1.41 1.41"/><path d="m19.07 4.93-1.41 1.41"/><circle cx="12" cy="12" r="4"/>',
+    dark: '<path d="M12 3a6 6 0 0 0 9 9 9 9 0 1 1-9-9Z"/>',
+    system:
+      '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
+  };
+
+  const themeSelect = document.querySelector<HTMLSelectElement>('[data-theme-select]');
+  const themeLabel = document.querySelector<HTMLElement>('[data-theme-label]');
+  const themeIcon = document.querySelector<HTMLElement>('[data-theme-icon] svg');
+
+  function syncThemeUi(mode: ThemeMode): void {
+    if (themeSelect) themeSelect.value = mode;
+    if (themeLabel) {
+      const key = mode === 'light' ? 'iconLight' : mode === 'dark' ? 'iconDark' : 'iconSystem';
+      themeLabel.textContent = themeSelect?.dataset[key] ?? '';
+    }
+    if (themeIcon) themeIcon.innerHTML = THEME_ICON[mode];
+  }
+
+  if (themeSelect) {
+    syncThemeUi(currentTheme());
+    themeSelect.addEventListener('change', () => {
+      const mode = themeSelect.value as ThemeMode;
+      applyTheme(mode);
+      syncThemeUi(mode);
+    });
+  }
+
+  const localeSelect = document.querySelector<HTMLSelectElement>('[data-locale-select]');
+  localeSelect?.addEventListener('change', () => {
+    const value = localeSelect.value;
+    const url = value === 'en' ? localeSelect.dataset.urlEn : localeSelect.dataset.urlZh;
+    if (url) window.location.href = url;
+  });
+</script>

@@ -1,0 +1,55 @@
+---
+import { cn } from '@/lib/utils';
+
+interface Props {
+  src?: string | null;
+  alt?: string | null;
+  fallback?: string;
+  class?: string;
+  size?: 'default' | 'sm' | 'lg';
+  loading?: 'lazy' | 'eager';
+}
+
+const {
+  src,
+  alt,
+  fallback,
+  class: className,
+  size = 'default',
+  loading = 'lazy',
+} = Astro.props;
+
+const initial = (fallback || alt || 'U').trim().charAt(0).toUpperCase() || 'U';
+const sizeClass =
+  size === 'lg' ? 'size-10' : size === 'sm' ? 'size-6' : 'size-8';
+---
+
+<span
+  data-slot="avatar"
+  data-size={size}
+  class={cn(
+    'group/avatar relative flex shrink-0 overflow-hidden rounded-full select-none',
+    sizeClass,
+    className,
+  )}
+>
+  {
+    src ? (
+      <img
+        src={src}
+        alt={alt ?? ''}
+        data-slot="avatar-image"
+        class="aspect-square size-full object-cover"
+        loading={loading}
+        decoding="async"
+      />
+    ) : (
+      <span
+        data-slot="avatar-fallback"
+        class="bg-muted flex size-full items-center justify-center rounded-full text-xs text-muted-foreground"
+      >
+        {initial}
+      </span>
+    )
+  }
+</span>
