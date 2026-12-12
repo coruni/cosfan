@@ -1,6 +1,11 @@
 ---
 import { cn } from '@/lib/utils';
-import Icon from './Icon.astro';
+import {
+  SELECT_CARET_HTML,
+  SELECT_OPTION_CLASS,
+  SELECT_PANEL_CLASS,
+  SELECT_TRIGGER_CLASS,
+} from '@/lib/select-styles';
 
 export interface SelectOption {
   value: string;
@@ -41,9 +46,11 @@ const label = current?.label ?? '';
 
 {/*
   自定义下拉：不使用原生 <select>（样式/高亮色/暗色都不可控）。
-  结构需与 src/scripts/select.ts 保持一致：
+  结构与 src/scripts/select.ts 的 createSelect() 完全一致：
     [data-select] > input[hidden] + button[trigger] + div[panel][role=listbox] > div[option]
   值由隐藏 input 承载，FormData / [name=x].value 用法不变。
+  面板与根节点同处一个 DOM 子树（position: fixed 不会被祖先 overflow 裁掉），
+  因此弹窗内的下拉天然位于 dialog 顶层之上，无需搬移节点。
 */}
 <div
   data-select
@@ -71,7 +78,7 @@ const label = current?.label ?? '';
     aria-expanded="false"
     aria-label={ariaLabel}
     aria-required={required ? 'true' : undefined}
-    class="border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-transparent px-3 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50"
+    class={SELECT_TRIGGER_CLASS}
   >
     <span
       data-select-label
@@ -80,7 +87,7 @@ const label = current?.label ?? '';
     >
       {label || placeholder}
     </span>
-    <Icon name="chevron-down" size={16} class="text-muted-foreground size-4 shrink-0 opacity-50" />
+    <Fragment set:html={SELECT_CARET_HTML} />
   </button>
 
   <div
@@ -89,7 +96,7 @@ const label = current?.label ?? '';
     data-positioned="false"
     role="listbox"
     aria-label={ariaLabel ?? name}
-    class="bg-popover text-popover-foreground z-[1300] hidden max-h-60 min-w-full overflow-y-auto rounded-md border p-1 opacity-0 shadow-md data-[open=true]:block data-[positioned=true]:opacity-100"
+    class={SELECT_PANEL_CLASS}
     style="position: fixed"
   >
     {
@@ -101,7 +108,7 @@ const label = current?.label ?? '';
           data-disabled={option.disabled ? 'true' : undefined}
           data-active="false"
           aria-selected={option.value === value ? 'true' : 'false'}
-          class="relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[active=true]:bg-accent data-[active=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50"
+          class={SELECT_OPTION_CLASS}
         >
           {option.label}
         </div>

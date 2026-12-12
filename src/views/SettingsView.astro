@@ -346,6 +346,7 @@ const localeUrls = {
 
 <script>
   import { applyTheme, currentTheme, type ThemeMode } from '@/scripts/interactions';
+  import { getValue, setValue } from '@/scripts/select';
 
   const THEME_ICON: Record<ThemeMode, string> = {
     light:
@@ -355,15 +356,19 @@ const localeUrls = {
       '<rect width="20" height="14" x="2" y="3" rx="2"/><line x1="8" x2="16" y1="21" y2="21"/><line x1="12" x2="12" y1="17" y2="21"/>',
   };
 
-  const themeSelect = document.querySelector<HTMLSelectElement>('[data-theme-select]');
+  // 下拉是自定义组件：根节点 [data-select]，值在隐藏 input 上
+  const themeSelect = document
+    .querySelector<HTMLElement>('[data-theme-select]')
+    ?.closest<HTMLElement>('[data-select]');
+  const themeMeta = themeSelect?.querySelector<HTMLElement>('[data-select-input]');
   const themeLabel = document.querySelector<HTMLElement>('[data-theme-label]');
   const themeIcon = document.querySelector<HTMLElement>('[data-theme-icon] svg');
 
   function syncThemeUi(mode: ThemeMode): void {
-    if (themeSelect) themeSelect.value = mode;
+    if (themeSelect) setValue(themeSelect, mode);
     if (themeLabel) {
       const key = mode === 'light' ? 'iconLight' : mode === 'dark' ? 'iconDark' : 'iconSystem';
-      themeLabel.textContent = themeSelect?.dataset[key] ?? '';
+      themeLabel.textContent = themeMeta?.dataset[key] ?? '';
     }
     if (themeIcon) themeIcon.innerHTML = THEME_ICON[mode];
   }
@@ -371,16 +376,20 @@ const localeUrls = {
   if (themeSelect) {
     syncThemeUi(currentTheme());
     themeSelect.addEventListener('change', () => {
-      const mode = themeSelect.value as ThemeMode;
+      const mode = getValue(themeSelect) as ThemeMode;
       applyTheme(mode);
       syncThemeUi(mode);
     });
   }
 
-  const localeSelect = document.querySelector<HTMLSelectElement>('[data-locale-select]');
+  const localeSelect = document
+    .querySelector<HTMLElement>('[data-locale-select]')
+    ?.closest<HTMLElement>('[data-select]');
+  const localeMeta = localeSelect?.querySelector<HTMLElement>('[data-select-input]');
+
   localeSelect?.addEventListener('change', () => {
-    const value = localeSelect.value;
-    const url = value === 'en' ? localeSelect.dataset.urlEn : localeSelect.dataset.urlZh;
+    const value = getValue(localeSelect);
+    const url = value === 'en' ? localeMeta?.dataset.urlEn : localeMeta?.dataset.urlZh;
     if (url) window.location.href = url;
   });
 </script>

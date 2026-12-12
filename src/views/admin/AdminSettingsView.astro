@@ -12,6 +12,7 @@ import CardDescription from '@/components/ui/CardDescription.astro';
 import Button from '@/components/ui/Button.astro';
 import Input from '@/components/ui/Input.astro';
 import Textarea from '@/components/ui/Textarea.astro';
+import Select from '@/components/ui/Select.astro';
 import Label from '@/components/ui/Label.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Dialog from '@/components/ui/Dialog.astro';
@@ -145,18 +146,15 @@ const itemsJson = JSON.stringify(
                     </div>
 
                     {controlOf(item) === 'switch' ? (
-                      <select
+                      <Select
                         id={`cfg-${item.key}`}
                         data-config-value={item.key}
-                        class="border-input dark:bg-input/30 h-9 w-full rounded-md border bg-transparent px-2 text-sm"
-                      >
-                        <option value="true" selected={item.value === 'true'}>
-                          {t('common.on')}
-                        </option>
-                        <option value="false" selected={item.value !== 'true'}>
-                          {t('common.off')}
-                        </option>
-                      </select>
+                        value={item.value === 'true' ? 'true' : 'false'}
+                        options={[
+                          { value: 'true', label: t('common.on') },
+                          { value: 'false', label: t('common.off') },
+                        ]}
+                      />
                     ) : controlOf(item) === 'textarea' ? (
                       <Textarea
                         id={`cfg-${item.key}`}
@@ -253,9 +251,7 @@ const itemsJson = JSON.stringify(
         const row = input.closest('[data-config-row]');
         const id = row?.querySelector<HTMLElement>('[data-remove-config]')?.dataset.removeConfig ?? '0';
         const value =
-          input instanceof HTMLInputElement ||
-          input instanceof HTMLTextAreaElement ||
-          input instanceof HTMLSelectElement
+          input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement
             ? input.value
             : '';
         return { id: Number(id) || undefined, key, value };

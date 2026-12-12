@@ -2,6 +2,14 @@
  * 文章表单（后台新建 / 编辑共用）。
  * 图片与下载资源是动态列表，由脚本维护状态，提交时整体以 JSON 发给 /api/admin/articles。
  */
+import {
+  createSelect,
+  focusSelect,
+  getValue,
+  initSelects,
+  setOptions,
+  upsertOption,
+} from './select';
 
 interface ArticleImageState {
   images: string[];
@@ -46,8 +54,15 @@ function initArticleForm(): void {
   const imagesCount = form.querySelector<HTMLElement>('[data-images-count]');
   const downloadsHost = form.querySelector<HTMLElement>('[data-downloads]');
   const downloadsCount = form.querySelector<HTMLElement>('[data-downloads-count]');
-  const workSelect = form.querySelector<HTMLSelectElement>('[name="workId"]');
-  const characterSelect = form.querySelector<HTMLSelectElement>('[name="characterId"]');
+
+  /** 按 name 找到自定义下拉的根节点（隐藏 input 被包在 [data-select] 里） */
+  const selectOf = (name: string): HTMLElement | null =>
+    form
+      .querySelector<HTMLElement>(`[name="${name}"]`)
+      ?.closest<HTMLElement>('[data-select]') ?? null;
+
+  const workSelect = selectOf('workId');
+  const characterSelect = selectOf('characterId');
 
   // ---------------------------------------------------------------- 图片
   function renderImages(): void {
@@ -137,19 +152,24 @@ function initArticleForm(): void {
     const wrapper = document.createElement('div');
     wrapper.className = 'grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-12';
 
-    const options = DOWNLOAD_TYPES.map(
-      (type) => `<option value="${type}"${type === row.type ? ' selected' : ''}>${type}</option>`,
-    ).join('');
-
     wrapper.innerHTML = `
-      <select data-f="type" class="border-input dark:bg-input/30 h-9 rounded-md border bg-transparent px-2 text-sm sm:col-span-2">${options}</select>
       <input data-f="url" value="${row.url ?? ''}" placeholder="https://" class="border-input dark:bg-input/30 h-9 rounded-md border bg-transparent px-2 text-sm sm:col-span-5" />
       <input data-f="password" value="${row.password ?? ''}" placeholder="password" class="border-input dark:bg-input/30 h-9 rounded-md border bg-transparent px-2 text-sm sm:col-span-2" />
       <input data-f="extractionCode" value="${row.extractionCode ?? ''}" placeholder="code" class="border-input dark:bg-input/30 h-9 rounded-md border bg-transparent px-2 text-sm sm:col-span-2" />
       <button type="button" data-remove class="text-destructive text-sm hover:underline sm:col-span-1">✕</button>
     `;
 
-    wrapper.querySelectorAll<HTMLInputElement | HTMLSelectElement>('[data-f]').forEach((input) => {
+    // 类型下拉：与 Select.astro 同构，用 createSelect 构造后插到首位
+    const typeSelect = createSelect({
+      class: 'sm:col-span-2',
+      value: row.type,
+      options: DOWNLOAD_TYPES.map((type) => ({ value: type, label: type })),
+      inputAttrs: { 'data-f': 'type' },
+    });
+    wrapper.prepend(typeSelect);
+    initSelects(wrapper);
+
+    wrapper.querySelectorAll<HTMLInputElement>('[data-f]').forEach((input) => {
       input.addEventListener('input', () => {
         const field = input.dataset.f as keyof DownloadRow;
         if (field === 'type') state.downloads[index].type = input.value;
@@ -184,7 +204,9 @@ function initArticleForm(): void {
   // ---------------------------------------------------------------- 作品 → 角色级联
   async function loadCharacters(workId: string): Promise<void> {
     if (!characterSelect) return;
-    characterSelect.innerHTML = '<option value="">-</option>';
+
+    const empty = [{ value: '', label: '-' }];
+    setOptions(characterSelect, empty, '');
     if (!workId) return;
 
     try {
@@ -193,19 +215,18 @@ function initArticleForm(): void {
         | { ok?: boolean; data?: Array<{ id: number; name: string }> }
         | null;
       if (!payload?.ok || !payload.data) return;
-      for (const item of payload.data) {
-        const option = document.createElement('option');
-        option.value = String(item.id);
-        option.textContent = item.name;
-        characterSelect.appendChild(option);
-      }
+
+      setOptions(characterSelect, [
+        ...empty,
+        ...payload.data.map((item) => ({ value: String(item.id), label: item.name })),
+      ]);
     } catch {
       /* 忽略：级联失败不影响主流程 */
     }
   }
 
   workSelect?.addEventListener('change', () => {
-    void loadCharacters(workSelect.value);
+    void loadCharacters(getValue(workSelect));
   });
 
   // ---------------------------------------------------------------- 内联新建 Coser / 作品 / 角色
@@ -216,8 +237,8 @@ function initArticleForm(): void {
     '#quick-create-dialog-description',
   );
 
-  const targetSelects: Record<string, HTMLSelectElement | null> = {
-    coser: form.querySelector<HTMLSelectElement>('[name="categoryId"]'),
+  const targetSelects: Record<string, HTMLElement | null> = {
+    coser: selectOf('categoryId'),
     work: workSelect,
     character: characterSelect,
   };
@@ -231,20 +252,9 @@ function initArticleForm(): void {
     return labels[target] ?? target;
   }
 
-  function addOption(select: HTMLSelectElement | null, id: number, name: string): void {
+  function addOption(select: HTMLElement | null, id: number, name: string): void {
     if (!select) return;
-    const value = String(id);
-    const existing = Array.from(select.options).find((option) => option.value === value);
-    if (existing) {
-      existing.textContent = name;
-      select.value = value;
-      return;
-    }
-    const option = document.createElement('option');
-    option.value = value;
-    option.textContent = name;
-    select.appendChild(option);
-    select.value = value;
+    upsertOption(select, { value: String(id), label: name });
   }
 
   document.addEventListener('click', (event) => {
@@ -257,9 +267,9 @@ function initArticleForm(): void {
     if (!targetSelects[target]) return;
 
     // 角色必须挂在作品下，先选作品再新建
-    if (target === 'character' && !workSelect?.value) {
+    if (target === 'character' && !(workSelect && getValue(workSelect))) {
       window.toast?.(quickForm.dataset.msgNeedWork ?? '', 'error');
-      workSelect?.focus();
+      if (workSelect) focusSelect(workSelect);
       return;
     }
 
@@ -267,7 +277,10 @@ function initArticleForm(): void {
     const targetInput = quickForm.querySelector<HTMLInputElement>('[name="target"]');
     const workInput = quickForm.querySelector<HTMLInputElement>('[name="workId"]');
     if (targetInput) targetInput.value = target;
-    if (workInput) workInput.value = target === 'character' ? (workSelect?.value ?? '') : '';
+    if (workInput) {
+      workInput.value =
+        target === 'character' && workSelect ? getValue(workSelect) : '';
+    }
 
     const label = labelOf(target);
     if (quickTitle) {
@@ -349,9 +362,7 @@ function initArticleForm(): void {
     event.preventDefault();
 
     const readValue = (name: string): string =>
-      form.querySelector<HTMLInputElement | HTMLTextAreaElement | HTMLSelectElement>(
-        `[name="${name}"]`,
-      )?.value ?? '';
+      form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`)?.value ?? '';
 
     const readChecked = (name: string): boolean =>
       Boolean(form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.checked);

@@ -3,6 +3,7 @@
  * 1. 行内「编辑 / 详情 / 删除」按钮把 data-row JSON 回填到对应弹窗
  * 2. 图片字段支持本地选择上传（复用 /api/upload）
  */
+import { setValue } from './select';
 
 const UPLOAD_URL = '/api/upload';
 
@@ -21,14 +22,17 @@ function parseRow(element: HTMLElement): AdminRow {
 
 function setFieldValue(element: HTMLElement, value: unknown): void {
   const name = element.dataset.field ?? '';
+  const text = value === undefined || value === null ? '' : String(value);
 
-  if (element instanceof HTMLSelectElement) {
-    element.value = value === undefined || value === null ? '' : String(value);
+  // 自定义下拉：值写在隐藏 input 上，必须一并刷新触发器文案
+  const select = element.closest<HTMLElement>('[data-select]');
+  if (select) {
+    setValue(select, text);
     return;
   }
 
   if (element instanceof HTMLTextAreaElement) {
-    element.value = value === undefined || value === null ? '' : String(value);
+    element.value = text;
     return;
   }
 
@@ -38,7 +42,7 @@ function setFieldValue(element: HTMLElement, value: unknown): void {
       element.value = raw ? new Date(raw).toISOString().slice(0, 16) : '';
       return;
     }
-    element.value = value === undefined || value === null ? '' : String(value);
+    element.value = text;
   }
 
   // 同步图片预览

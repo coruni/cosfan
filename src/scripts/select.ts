@@ -1,7 +1,7 @@
 /**
  * 自定义下拉选择器（替代原生 <select>）。
  *
- * 结构约定（Select.astro 与本文件必须一致）：
+ * 结构约定（Select.astro / createSelect() 与本文件必须一致）：
  *   [data-select]
  *     input[type=hidden][data-select-input]   ← 承载 name/value，提交与脚本都读它
  *     button[data-select-trigger]             ← 触发器，键盘焦点在这里
@@ -11,6 +11,13 @@
  * 为什么不用原生 <select>：原生下拉的样式完全由系统绘制（圆角、内边距、
  * 高亮色、暗色模式都不可控），且无法显示图标 / 多行描述。
  */
+import { cn } from '@/lib/utils';
+import {
+  SELECT_CARET_HTML,
+  SELECT_OPTION_CLASS,
+  SELECT_PANEL_CLASS,
+  SELECT_TRIGGER_CLASS,
+} from '@/lib/select-styles';
 import { positionPanel, resetPanel, trackPanel } from './popover';
 
 export interface SelectOption {
@@ -21,7 +28,7 @@ export interface SelectOption {
 
 /* ------------------------------------------------------------------ 工具 */
 
-function qs<T extends Element>(root: ParentElement, sel: string): T | null {
+function qs<T extends Element>(root: HTMLElement, sel: string): T | null {
   return root.querySelector<T>(sel);
 }
 
@@ -34,18 +41,16 @@ function parts(el: HTMLElement) {
   };
 }
 
-/** 弹窗（top layer）里的面板必须挂进 dialog，否则会被 `<dialog>` 盖住 */
-function mountPanel(el: HTMLElement, panel: HTMLElement): void {
-  const host = el.closest('dialog') ?? document.body;
-  if (panel.parentElement !== host) host.appendChild(panel);
-}
-
 function optionNodes(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>('[data-select-option]'));
 }
 
+function enabledOptions(panel: HTMLElement): HTMLElement[] {
+  return optionNodes(panel).filter((node) => node.dataset.disabled !== 'true');
+}
+
 function setActive(panel: HTMLElement, index: number): void {
-  const options = optionNodes(panel).filter((node) => node.dataset.disabled !== 'true');
+  const options = enabledOptions(panel);
   options.forEach((node, i) => {
     node.dataset.active = i === index ? 'true' : 'false';
   });
@@ -57,7 +62,7 @@ function setActive(panel: HTMLElement, index: number): void {
 }
 
 function activeIndex(panel: HTMLElement): number {
-  const options = optionNodes(panel).filter((node) => node.dataset.disabled !== 'true');
+  const options = enabledOptions(panel);
   const current = panel.dataset.activeValue;
   const found = options.findIndex((node) => node.dataset.value === current);
   return found >= 0 ? found : 0;
@@ -66,7 +71,7 @@ function activeIndex(panel: HTMLElement): number {
 /* ------------------------------------------------------------------ 状态同步 */
 
 function syncLabel(el: HTMLElement, value: string): void {
-  const { label, panel, trigger } = parts(el);
+  const { label, panel } = parts(el);
   if (!label || !panel) return;
 
   const match = optionNodes(panel).find((node) => node.dataset.value === value);
@@ -80,17 +85,17 @@ function syncLabel(el: HTMLElement, value: string): void {
   });
 
   el.dataset.value = value;
-  trigger?.setAttribute('aria-expanded', String(panel.dataset.open === 'true'));
 }
 
 /** 写入值并（可选）派发事件，让表单 / 其它脚本感知 */
 export function setValue(el: HTMLElement, value: string, silent = true): void {
-  const { input } = parts(el);
+  const { input, trigger, panel } = parts(el);
   if (!input) return;
 
   const changed = input.value !== value;
   input.value = value;
   syncLabel(el, value);
+  trigger?.setAttribute('aria-expanded', String(panel?.dataset.open === 'true'));
 
   if (!silent && changed) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -100,6 +105,24 @@ export function setValue(el: HTMLElement, value: string, silent = true): void {
 
 export function getValue(el: HTMLElement): string {
   return parts(el).input?.value ?? '';
+}
+
+/** 把焦点给到触发器（替代原生 select.focus()） */
+export function focusSelect(el: HTMLElement): void {
+  parts(el).trigger?.focus();
+}
+
+function makeOptionNode(option: SelectOption): HTMLElement {
+  const node = document.createElement('div');
+  node.setAttribute('role', 'option');
+  node.dataset.selectOption = '';
+  node.dataset.value = option.value;
+  node.dataset.active = 'false';
+  node.setAttribute('aria-selected', 'false');
+  if (option.disabled) node.dataset.disabled = 'true';
+  node.className = SELECT_OPTION_CLASS;
+  node.textContent = option.label;
+  return node;
 }
 
 /** 重建选项（作品 → 角色级联、内联新建后追加等场景） */
@@ -114,19 +137,91 @@ export function setOptions(
 
   if (placeholder !== undefined) el.dataset.placeholder = placeholder;
 
-  panel.innerHTML = '';
-  for (const option of options) {
-    const node = document.createElement('div');
-    node.setAttribute('role', 'option');
-    node.dataset.selectOption = '';
-    node.dataset.value = option.value;
-    if (option.disabled) node.dataset.disabled = 'true';
-    node.className = OPTION_CLASS;
-    node.textContent = option.label;
-    panel.appendChild(node);
+  panel.replaceChildren(...options.map(makeOptionNode));
+  setValue(el, value ?? '', true);
+}
+
+/** 追加 / 更新一个选项并（默认）选中它 */
+export function upsertOption(el: HTMLElement, option: SelectOption, select = true): void {
+  const { panel } = parts(el);
+  if (!panel) return;
+
+  const existing = optionNodes(panel).find((node) => node.dataset.value === option.value);
+  if (existing) {
+    existing.textContent = option.label;
+  } else {
+    panel.appendChild(makeOptionNode(option));
   }
 
-  setValue(el, value ?? '', true);
+  if (select) setValue(el, option.value, true);
+}
+
+/* ------------------------------------------------------------------ 动态创建 */
+
+export interface CreateSelectConfig {
+  options?: SelectOption[];
+  value?: string;
+  placeholder?: string;
+  name?: string;
+  id?: string;
+  /** 追加到根节点的 class（默认已含 relative w-full） */
+  class?: string;
+  /** 写到隐藏 input 上的额外属性，如 data-f="type" */
+  inputAttrs?: Record<string, string>;
+}
+
+/**
+ * 运行期构造一个与 `Select.astro` 结构一致的下拉。
+ * 返回的节点尚未初始化，调用方插入 DOM 后需 `initSelect(node)`（或 `initSelects(宿主)`）。
+ */
+export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
+  const {
+    options = [],
+    value = '',
+    placeholder = '',
+    name,
+    id,
+    class: className,
+    inputAttrs = {},
+  } = config;
+
+  const root = document.createElement('div');
+  root.dataset.select = '';
+  if (name) root.dataset.selectName = name;
+  root.dataset.placeholder = placeholder;
+  root.dataset.value = value;
+  root.dataset.open = 'false';
+  root.className = cn('relative w-full', className);
+
+  const input = document.createElement('input');
+  input.type = 'hidden';
+  if (name) input.name = name;
+  input.value = value;
+  input.dataset.selectInput = '';
+  for (const [key, attrValue] of Object.entries(inputAttrs)) {
+    input.setAttribute(key, attrValue);
+  }
+
+  const trigger = document.createElement('button');
+  trigger.type = 'button';
+  if (id) trigger.id = id;
+  trigger.dataset.selectTrigger = '';
+  trigger.setAttribute('aria-haspopup', 'listbox');
+  trigger.setAttribute('aria-expanded', 'false');
+  trigger.className = SELECT_TRIGGER_CLASS;
+  trigger.innerHTML = `<span data-select-label data-empty="${value ? 'false' : 'true'}" class="truncate data-[empty=true]:text-muted-foreground">${placeholder}</span>${SELECT_CARET_HTML}`;
+
+  const panel = document.createElement('div');
+  panel.dataset.selectPanel = '';
+  panel.dataset.open = 'false';
+  panel.dataset.positioned = 'false';
+  panel.setAttribute('role', 'listbox');
+  panel.className = SELECT_PANEL_CLASS;
+  panel.style.position = 'fixed';
+  panel.append(...options.map(makeOptionNode));
+
+  root.append(input, trigger, panel);
+  return root;
 }
 
 /* ------------------------------------------------------------------ 打开 / 关闭 */
@@ -148,27 +243,23 @@ function open(el: HTMLElement): void {
     if (other !== el) close(other);
   });
 
-  const { panel, input } = parts(el);
-  if (!panel) return;
+  const { panel, input, trigger } = parts(el);
+  if (!panel || !trigger) return;
 
-  mountPanel(el, panel);
   panel.dataset.open = 'true';
   el.dataset.open = 'true';
-  parts(el).trigger?.setAttribute('aria-expanded', 'true');
+  trigger.setAttribute('aria-expanded', 'true');
 
   // 打开时把当前选中项设为高亮
   const current = input?.value ?? '';
-  const options = optionNodes(panel).filter((node) => node.dataset.disabled !== 'true');
+  const options = enabledOptions(panel);
   const index = options.findIndex((node) => node.dataset.value === current);
   setActive(panel, index >= 0 ? index : 0);
 
-  positionPanel(parts(el).trigger ?? el, panel, { align: 'start', matchWidth: true });
+  positionPanel(trigger, panel, { align: 'start', matchWidth: true });
 }
 
 /* ------------------------------------------------------------------ 事件绑定 */
-
-const OPTION_CLASS =
-  'relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[active=true]:bg-accent data-[active=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50';
 
 export function initSelect(el: HTMLElement): void {
   if (el.dataset.ready === 'true') return;
@@ -177,7 +268,6 @@ export function initSelect(el: HTMLElement): void {
   const { trigger, panel, input } = parts(el);
   if (!trigger || !panel) return;
 
-  mountPanel(el, panel);
   trackPanel(trigger, panel, { align: 'start', matchWidth: true });
   syncLabel(el, input?.value ?? '');
 
@@ -191,7 +281,7 @@ export function initSelect(el: HTMLElement): void {
 
   trigger.addEventListener('keydown', (event) => {
     const isOpen = el.dataset.open === 'true';
-    const options = optionNodes(panel).filter((node) => node.dataset.disabled !== 'true');
+    const options = enabledOptions(panel);
 
     switch (event.key) {
       case 'ArrowDown':
@@ -251,8 +341,7 @@ export function initSelect(el: HTMLElement): void {
   panel.addEventListener('mousemove', (event) => {
     const node = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-select-option]');
     if (!node || node.dataset.disabled === 'true') return;
-    const options = optionNodes(panel).filter((item) => item.dataset.disabled !== 'true');
-    setActive(panel, options.indexOf(node));
+    setActive(panel, enabledOptions(panel).indexOf(node));
   });
 }
 

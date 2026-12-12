@@ -4,6 +4,7 @@ import ArticleGrid from '@/components/article/ArticleGrid.astro';
 import Pagination from '@/components/ui/Pagination.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Button from '@/components/ui/Button.astro';
+import Select from '@/components/ui/Select.astro';
 import { searchArticles } from '@/lib/api/endpoints';
 import { pageContext, intParam } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
@@ -66,19 +67,13 @@ const seo = ctx.seo({
             class="border-input h-9 w-full min-w-0 rounded-md border bg-transparent py-1 pr-3 pl-10 text-base shadow-xs outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px] md:text-sm"
           />
         </div>
-        <select
+        <Select
           name="sort"
-          class="border-input dark:bg-input/30 h-9 w-[140px] rounded-md border bg-transparent px-3 py-2 text-sm shadow-xs outline-none focus-visible:border-ring"
+          value={sort}
+          options={SORT_OPTIONS}
+          class="w-[140px] shrink-0"
           aria-label={t('common.sortBy')}
-        >
-          {
-            SORT_OPTIONS.map((option) => (
-              <option value={option.value} selected={sort === option.value}>
-                {option.label}
-              </option>
-            ))
-          }
-        </select>
+        />
         <Button type="submit">{t('search.search')}</Button>
       </div>
     </form>
