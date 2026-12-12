@@ -534,7 +534,9 @@
       "openNewTab": "在新标签页打开",
       "linkLabel": "支付链接"
     },
-    "cancel": "取消"
+    "cancel": "取消",
+    "qrHint": "请使用手机扫码完成支付",
+    "qrWaiting": "等待支付中，支付完成后将自动跳转..."
   },
   "dashboard": {
     "overview": {

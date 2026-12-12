@@ -176,3 +176,8 @@ export type PointsActivity = Prisma.PointsActivityModel
  * 
  */
 export type Message = Prisma.MessageModel
+/**
+ * Model ModerationJob
+ * 内容审核任务队列（发布后异步推送 openmoderate，绝不阻塞发布主流程）
+ */
+export type ModerationJob = Prisma.ModerationJobModel

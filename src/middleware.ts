@@ -22,6 +22,7 @@ const NO_INDEX_PREFIXES = [
 const NO_INDEX_VALUE = 'noindex, nofollow, noarchive, noimageindex';
 import { stripLocale } from '@/lib/i18n';
 import { resolveDeviceId } from '@/lib/auth/session';
+import { startModerationWorker } from '@/lib/moderation';
 
 function detectLocale(pathname: string): { locale: Locale; bare: string } {
   const segments = pathname.split('/').filter(Boolean);
@@ -59,6 +60,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
 
   // 预置 device_id（与旧版中间件行为一致）
   resolveDeviceId(context.cookies);
+
+  // 惰性启动内容审核后台 worker（幂等，仅首个请求真正启动一次；
+  // 未配置 OPENMODERATE_URL 时内部直接返回，不产生任何开销）
+  startModerationWorker();
 
   const hasToken = Boolean(context.cookies.get('access_token')?.value);
   const authExpired = context.cookies.get('auth_expired')?.value === '1';

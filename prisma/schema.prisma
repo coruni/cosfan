@@ -205,6 +205,7 @@ model Article {
   likesRel   ArticleLike[]
   favorites  Favorite[]
   histories  BrowseHistory[]
+  moderationJobs ModerationJob[]
 
   @@index([categoryId])
   @@index([workId])
@@ -447,4 +448,33 @@ model Message {
 
   @@index([userId, isRead])
   @@map("messages")
+}
+
+// ---------------------------------------------------------------- 内容审核队列
+
+/// 内容审核任务队列（发布后异步推送 openmoderate，绝不阻塞发布主流程）
+model ModerationJob {
+  id           BigInt    @id @default(autoincrement())
+  articleId    BigInt    @map("article_id")
+  /// 任务类型：ARTICLE（整篇文章：标题+正文+封面+图集）
+  kind         String    @default("ARTICLE") @db.VarChar(20)
+  /// PENDING / RUNNING / DONE / FAILED / SKIPPED（审核未启用或凭证缺失）
+  status       String    @default("PENDING") @db.VarChar(20)
+  /// 尝试次数（含重试）
+  attempts     Int       @default(0)
+  /// 下次可执行时间（退避重试用）
+  runAt        DateTime  @default(now()) @map("run_at")
+  /// 审核结论快照 JSON（is_safe / violations / 各图结果）
+  result       String?
+  /// 失败原因
+  error        String?
+  createdAt    DateTime  @default(now()) @map("created_at")
+  updatedAt    DateTime  @updatedAt @map("updated_at")
+  finishedAt   DateTime? @map("finished_at")
+
+  article Article @relation(fields: [articleId], references: [id], onDelete: Cascade)
+
+  @@index([status, runAt])
+  @@index([articleId])
+  @@map("moderation_jobs")
 }

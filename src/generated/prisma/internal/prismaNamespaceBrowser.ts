@@ -77,7 +77,8 @@ export const ModelName = {
   Report: 'Report',
   Invite: 'Invite',
   PointsActivity: 'PointsActivity',
-  Message: 'Message'
+  Message: 'Message',
+  ModerationJob: 'ModerationJob'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -450,6 +451,23 @@ export const MessageScalarFieldEnum = {
 } as const
 
 export type MessageScalarFieldEnum = (typeof MessageScalarFieldEnum)[keyof typeof MessageScalarFieldEnum]
+
+
+export const ModerationJobScalarFieldEnum = {
+  id: 'id',
+  articleId: 'articleId',
+  kind: 'kind',
+  status: 'status',
+  attempts: 'attempts',
+  runAt: 'runAt',
+  result: 'result',
+  error: 'error',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  finishedAt: 'finishedAt'
+} as const
+
+export type ModerationJobScalarFieldEnum = (typeof ModerationJobScalarFieldEnum)[keyof typeof ModerationJobScalarFieldEnum]
 
 
 export const SortOrder = {

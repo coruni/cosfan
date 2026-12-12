@@ -11,6 +11,8 @@ import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { cached, cacheKey, cacheDel, cacheInvalidate } from '../cache';
+import { getChannel, loadPaymentConfig } from '../payment';
+import { enqueueArticleModeration } from '../moderation';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
 import * as M from '../db/mappers';
@@ -1238,6 +1240,115 @@ export async function createMembershipOrder(plan: string, auth: AuthContext) {
   return { ok: true, orderId: Number(order.id) };
 }
 
+/** 套餐 → 时长（月）。lifetime 用 -1 表示永久。 */
+const PLAN_MONTHS: Record<string, number> = {
+  '1m': 1,
+  '3m': 3,
+  '6m': 6,
+  '12m': 12,
+  lifetime: -1,
+};
+
+/**
+ * 开通 / 续费会员。
+ * 已是会员且未过期时在原到期日上顺延，否则从现在起算；
+ * 永久会员把到期日写 null 并置 isMember=true。
+ */
+function nextMembershipEnd(current: Date | null, months: number): Date | null {
+  if (months < 0) return null; // 永久
+  const base =
+    current && current.getTime() > Date.now() ? new Date(current) : new Date();
+  const end = new Date(base);
+  end.setMonth(end.getMonth() + months);
+  return end;
+}
+
+/**
+ * 支付成功履约（幂等）。
+ *
+ * 三渠道的异步回调可能重复推送（网关在没收到 success 应答时会重试），
+ * 因此这里用「一条 updateMany where status=PENDING」来做乐观锁：
+ * 只有把订单从 PENDING 改成 PAID 的那一次调用（count=1）才继续开通会员，
+ * 重复回调 count=0 直接返回，不会重复加会员、不会重复记流水。
+ */
+export async function fulfillOrder(
+  orderNo: string,
+  opts: { tradeNo?: string; amount?: string; paymentMethod?: string } = {},
+): Promise<{ ok: boolean; message?: string; alreadyPaid?: boolean }> {
+  const db = getDb();
+  if (!db) return { ok: false, message: '数据库不可用' };
+
+  const order = await db.order.findUnique({ where: { orderNo } });
+  if (!order) return { ok: false, message: '订单不存在' };
+
+  if (order.status === 'PAID') return { ok: true, alreadyPaid: true };
+
+  // 金额校验（网关回传金额必须与订单一致，防止篡改）
+  if (opts.amount !== undefined) {
+    const paid = Number(opts.amount);
+    const expect = Number(order.amount);
+    if (Number.isFinite(paid) && Math.abs(paid - expect) > 0.01) {
+      return { ok: false, message: `金额不匹配：订单 ${expect}，回调 ${paid}` };
+    }
+  }
+
+  const now = new Date();
+  const months = PLAN_MONTHS[order.plan ?? ''] ?? 1;
+
+  // 乐观锁：只有 PENDING → PAID 成功的这次才继续
+  const claimed = await db.order.updateMany({
+    where: { id: order.id, status: { not: 'PAID' } },
+    data: {
+      status: 'PAID',
+      paidAt: now,
+      ...(opts.paymentMethod ? { paymentMethod: opts.paymentMethod } : {}),
+    },
+  });
+  if (claimed.count === 0) return { ok: true, alreadyPaid: true };
+
+  // 更新支付记录
+  await db.payment.updateMany({
+    where: { orderId: order.id, status: 'PENDING' },
+    data: {
+      status: 'PAID',
+      paidAt: now,
+      ...(opts.tradeNo ? { tradeNo: opts.tradeNo } : {}),
+    },
+  });
+
+  // 开通会员
+  try {
+    const user = await db.user.findUnique({
+      where: { id: order.userId },
+      select: { membershipEnd: true },
+    });
+    const end = nextMembershipEnd(user?.membershipEnd ?? null, months);
+    await db.user.update({
+      where: { id: order.userId },
+      data: {
+        isMember: true,
+        membershipEnd: months < 0 ? null : end,
+      },
+    });
+
+    // 钱包流水（金额以「支出」记负，便于对账；类型沿用 recharge/consume 体系）
+    await db.walletTransaction.create({
+      data: {
+        userId: order.userId,
+        amount: Number(order.amount),
+        type: 'membership',
+        remark: `开通会员 ${order.plan ?? ''}（订单 ${orderNo}）`,
+      },
+    });
+  } catch (error) {
+    console.warn('[payment] 开通会员失败', orderNo, error);
+    // 订单已置 PAID，会员开通失败不回滚订单，交由日志排查
+  }
+
+  await cacheDel(cacheKey.user(Number(order.userId)));
+  return { ok: true };
+}
+
 export async function createPayment(
   body: { orderId: number; paymentMethod: string; type?: string; returnUrl?: string },
   auth: AuthContext,
@@ -1249,23 +1360,92 @@ export async function createPayment(
   const order = await db.order.findUnique({ where: { id: BigInt(intOf(body.orderId)) } });
   if (!order || Number(order.userId) !== userId) return { ok: false, message: '订单不存在' };
 
+  // 渠道实现（未启用 / 凭证不全时返回 null，给出可读提示而不是抛错）
+  const method = String(body.paymentMethod || '').toUpperCase();
+  const channel = await getChannel(method);
+  if (!channel) {
+    return { ok: false, message: '该支付渠道未启用或尚未配置凭证' };
+  }
+
+  const cfg = await loadPaymentConfig();
+  // 回调地址：优先用配置里的全局回调，否则按 returnUrl 的来源推一个默认值
+  let origin = '';
+  try {
+    origin = body.returnUrl ? new URL(body.returnUrl).origin : '';
+  } catch {
+    origin = '';
+  }
+  const notifyBase = cfg.notifyUrl || (origin ? `${origin}/api/pay/notify` : '');
+  if (!notifyBase) {
+    return { ok: false, message: '未配置支付回调地址（payment_notify_url）' };
+  }
+  const returnUrl = body.returnUrl || cfg.returnUrl || '';
+
+  const subject = `会员开通 - ${order.plan ?? ''}`;
+  const result = await channel.create({
+    orderNo: order.orderNo,
+    amount: Number(order.amount).toFixed(2),
+    subject,
+    returnUrl,
+    notifyUrl: notifyBase,
+    subType: body.type,
+  });
+
+  if (!result.ok || !result.action) {
+    return { ok: false, message: result.message ?? '创建支付失败' };
+  }
+
+  // 落库：订单记渠道，支付单记「待支付」并保存交给前端的付款方式
+  const actionInfo = result.action;
+
+  // 扫码渠道：把二维码内容串在服务端渲染成 data URL，前端直接 <img>，
+  // 免得为一张二维码往浏览器打包整个 qrcode 库。
+  let frontAction: typeof actionInfo = actionInfo;
+  if (actionInfo.kind === 'qrcode') {
+    try {
+      const { default: QRCode } = await import('qrcode');
+      const dataUrl = await QRCode.toDataURL(actionInfo.url, {
+        width: 240,
+        margin: 1,
+        errorCorrectionLevel: 'M',
+      });
+      frontAction = { kind: 'qrcode', url: dataUrl };
+    } catch (error) {
+      console.warn('[payment] 二维码生成失败，回退为内容串', error);
+    }
+  }
+
+  const paymentUrl =
+    actionInfo.kind === 'redirect'
+      ? actionInfo.url
+      : actionInfo.kind === 'qrcode'
+        ? actionInfo.url
+        : undefined;
+
   await db.$transaction([
     db.order.update({
       where: { id: order.id },
-      data: { paymentMethod: body.paymentMethod, status: 'PENDING' },
+      data: { paymentMethod: method, status: 'PENDING' },
     }),
     db.payment.create({
       data: {
         orderId: order.id,
-        paymentMethod: body.paymentMethod,
+        paymentMethod: method,
         amount: order.amount,
         status: 'PENDING',
+        paymentUrl: paymentUrl ?? null,
       },
     }),
   ]);
 
-  // 本地未接入支付网关：订单已落库，返回提示由前台展示
-  return { ok: true, paymentUrl: undefined as string | undefined, message: '订单已创建，支付渠道尚未接入' };
+  return {
+    ok: true,
+    paymentUrl,
+    action: frontAction,
+    orderId: Number(order.id),
+    orderNo: order.orderNo,
+    message: '下单成功，请完成支付',
+  };
 }
 
 export async function getOrders(
@@ -1726,6 +1906,12 @@ export async function adminRequest<T>(
           },
         });
         await cacheDel(cacheKey.article(id), cacheKey.articleList(''));
+        // 发布/编辑后：仅当状态为 PUBLISHED 时入队审核。
+        // 不 await —— 入队自身是毫秒级 DB 写入，但仍 fire-and-forget 兜住任何异常，
+        // 确保审核链路的任何问题都不会影响发布响应。
+        if (String(data.status ?? body.status ?? '') === 'PUBLISHED') {
+          void enqueueArticleModeration(id).catch(() => {});
+        }
         return toJson(row);
       }
 
@@ -1746,6 +1932,9 @@ export async function adminRequest<T>(
         },
       });
       await cacheDel(cacheKey.articleList(''));
+      if (String(body.status ?? 'DRAFT') === 'PUBLISHED') {
+        void enqueueArticleModeration(Number(row.id)).catch(() => {});
+      }
       return toJson(row);
     }
 

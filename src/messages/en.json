@@ -534,7 +534,9 @@
       "openNewTab": "Open in New Tab",
       "linkLabel": "Payment Link"
     },
-    "cancel": "Cancel"
+    "cancel": "Cancel",
+    "qrHint": "Scan the QR code with your phone to pay",
+    "qrWaiting": "Waiting for payment, will continue automatically once paid..."
   },
   "dashboard": {
     "overview": {

@@ -124,6 +124,7 @@ if (config?.payment_epay_usdt_enabled) {
 }
 
 const showSuccess = Astro.url.searchParams.get('success') === 'true';
+const showPending = Astro.url.searchParams.get('pending') === 'true';
 ---
 
 <MainLayout {seo} {locale} path="/vip" {t} {session} {config} {pathname}>
@@ -289,13 +290,23 @@ const showSuccess = Astro.url.searchParams.get('success') === 'true';
             )}
           </div>
 
-          <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end">
+          <div class="flex flex-col-reverse gap-2 pt-2 sm:flex-row sm:justify-end" data-form-actions>
             <Button variant="outline" data-dialog-close>{t('vip.cancel')}</Button>
             <Button type="submit" disabled={paymentMethods.length === 0}>
               {t('vip.confirmPayment')}
             </Button>
           </div>
         </form>
+
+        {/* 扫码支付：微信 Native 返回 code_url，前端渲染二维码并轮询订单状态 */}
+        <div data-qr-wrap hidden class="py-2 text-center">
+          <p class="mb-3 text-sm font-medium">{t('vip.qrHint')}</p>
+          <div class="bg-white mx-auto inline-block rounded-lg border p-3" data-qr-target></div>
+          <p class="text-muted-foreground mt-3 text-xs">{t('vip.qrWaiting')}</p>
+          <div class="mt-4 flex justify-center">
+            <Button variant="outline" data-qr-cancel>{t('vip.cancel')}</Button>
+          </div>
+        </div>
       </Dialog>
 
       {/* ---------------------------------------------- 支付成功 */}
@@ -323,7 +334,7 @@ const showSuccess = Astro.url.searchParams.get('success') === 'true';
   )
 }
 
-<script is:inline define:vars={{ showSuccess }}>
+<script is:inline define:vars={{ showSuccess, showPending }}>
   (() => {
     const dialog = document.getElementById('payment-dialog');
     const successDialog = document.getElementById('payment-success');
@@ -336,6 +347,13 @@ const showSuccess = Astro.url.searchParams.get('success') === 'true';
     const epayWrap = dialog.querySelector('[data-epay-wrap]');
     const template = form?.dataset.planTemplate || '';
 
+    // 扫码支付相关
+    const qrWrap = dialog.querySelector('[data-qr-wrap]');
+    const qrTarget = dialog.querySelector('[data-qr-target]');
+    const formActions = dialog.querySelector('[data-form-actions]');
+    const qrCancel = dialog.querySelector('[data-qr-cancel]');
+    let pollTimer = null;
+
     function syncEpay() {
       if (!epayWrap || !methodSelect) return;
       epayWrap.hidden = methodSelect.value !== 'EPAY';
@@ -343,6 +361,56 @@ const showSuccess = Astro.url.searchParams.get('success') === 'true';
 
     methodSelect?.addEventListener('change', syncEpay);
     syncEpay();
+
+    function resetQr() {
+      if (pollTimer) { clearInterval(pollTimer); pollTimer = null; }
+      if (qrWrap) qrWrap.hidden = true;
+      if (formActions) formActions.hidden = false;
+      if (qrTarget) qrTarget.innerHTML = '';
+    }
+
+    // 轮询订单状态：扫码付完款后由后台异步回调置 PAID，这里只负责发现「已付」并展示成功
+    function startPolling(orderNo) {
+      if (!orderNo) return;
+      pollTimer = setInterval(async () => {
+        try {
+          const res = await fetch(`/api/vip/status?orderNo=${encodeURIComponent(orderNo)}`, {
+            headers: { Accept: 'application/json' },
+          });
+          const data = await res.json();
+          if (data?.paid) {
+            clearInterval(pollTimer); pollTimer = null;
+            dialog.close();
+            successDialog?.showModal();
+            const u = new URL(window.location.href);
+            u.searchParams.delete('pending');
+            window.history.replaceState({}, '', u.pathname + u.search);
+          }
+        } catch { /* 轮询失败忽略，下次再试 */ }
+      }, 3000);
+    }
+
+    // action.url 已是服务端生成好的二维码图片 data URL
+    function showQr(imgDataUrl, orderNo) {
+      if (!qrWrap || !qrTarget || !imgDataUrl) return;
+      if (formActions) formActions.hidden = true;
+      qrWrap.hidden = false;
+      const img = document.createElement('img');
+      img.src = imgDataUrl;
+      img.width = 220;
+      img.height = 220;
+      img.alt = 'QR';
+      qrTarget.innerHTML = '';
+      qrTarget.appendChild(img);
+      startPolling(orderNo);
+    }
+
+    qrCancel?.addEventListener('click', () => {
+      resetQr();
+      dialog.close();
+    });
+
+    dialog.addEventListener('close', resetQr);
 
     document.querySelectorAll('[data-plan]').forEach((button) => {
       button.addEventListener('click', () => {
@@ -357,7 +425,16 @@ const showSuccess = Astro.url.searchParams.get('success') === 'true';
 
     form?.addEventListener('form:success', (event) => {
       const payload = event.detail?.payload || {};
+      const action = payload.action || {};
       const url = payload.paymentUrl;
+
+      // 扫码：渲染二维码，弹窗留在原地等待
+      if (action.kind === 'qrcode' && action.url) {
+        showQr(action.url, payload.orderNo);
+        return;
+      }
+
+      // 跳转：打开第三方支付页
       dialog.close();
       if (!url) return;
       const opened = window.open(url, '_blank', 'noopener,noreferrer');
@@ -369,6 +446,13 @@ const showSuccess = Astro.url.searchParams.get('success') === 'true';
       const url = new URL(window.location.href);
       url.searchParams.delete('success');
       window.history.replaceState({}, '', url.pathname + url.search);
+    }
+
+    // 从支付页跳回但订单还没到账：清掉参数，用户可稍后刷新查看
+    if (showPending) {
+      const u = new URL(window.location.href);
+      u.searchParams.delete('pending');
+      window.history.replaceState({}, '', u.pathname + u.search);
     }
   })();
 </script>

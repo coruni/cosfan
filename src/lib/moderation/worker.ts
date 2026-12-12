@@ -1,0 +1,236 @@
+/**
+ * 审核 worker：后台异步消费队列，把文章推给 openmoderate 审核。
+ *
+ * 设计要点：
+ * - 与发布请求完全解耦：发布只在 DB 里落一条任务就返回，worker 另起定时器慢慢跑。
+ * - 单实例内串行处理（一个任务跑完再取下一个），避免同一进程里并发打爆审核服务。
+ * - 领取任务用 `updateMany where status=PENDING` 做乐观锁（多进程部署也不重复消费）。
+ * - 失败按指数退避重试，超过上限置 FAILED，绝不无限重试。
+ * - 审核发现 NSFW 命中 → 把 article.isNsfw 置 true（满足「明确 nsfw 图片内容标记 nsfw」）。
+ */
+import { readFile } from 'node:fs/promises';
+import path from 'node:path';
+import { getDb } from '../db/client';
+import { env } from '../env';
+import { isModerationConfigured, moderateImageBase64, type ModerationViolation } from './client';
+import { cacheDel, cacheKey } from '../cache';
+
+const MAX_ATTEMPTS = 5;
+const POLL_INTERVAL_MS = 5_000;
+
+let started = false;
+let ticking = false;
+let timer: NodeJS.Timeout | null = null;
+
+interface JobResultImage {
+  url: string;
+  ok: boolean;
+  isSafe: boolean;
+  violations: ModerationViolation[];
+  error?: string;
+}
+
+/** 把 URL 读成 base64；支持本地 /uploads/*、绝对 http(s)、data: 三种来源 */
+async function urlToBase64(url: string): Promise<string | null> {
+  try {
+    if (url.startsWith('data:')) {
+      const comma = url.indexOf(',');
+      return comma >= 0 ? url.slice(comma + 1) : null;
+    }
+    if (/^https?:\/\//i.test(url)) {
+      const res = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      if (!res.ok) return null;
+      const buf = Buffer.from(await res.arrayBuffer());
+      return buf.toString('base64');
+    }
+    // 本地静态资源：/uploads/2026/12/xxx.png → <cwd>/uploads/...
+    const clean = url.replace(/^\/+/, '');
+    const filePath = path.resolve(process.cwd(), clean);
+    const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+    // 防目录穿越：只允许读 uploads 下的文件
+    if (!filePath.startsWith(uploadsRoot)) return null;
+    const buf = await readFile(filePath);
+    return buf.toString('base64');
+  } catch {
+    return null;
+  }
+}
+
+/** 判断一条违规是否属于 NSFW 类别 */
+function isNsfwViolation(v: ModerationViolation): boolean {
+  const name = v.name.toLowerCase();
+  const parent = (v.parent ?? '').toLowerCase();
+  return env.moderation.nsfwLabels.some((label) => {
+    const l = label.toLowerCase();
+    return name === l || name.includes(l) || parent === l || parent.includes(l);
+  });
+}
+
+/** 处理单个任务；返回是否成功 */
+async function runJob(jobId: bigint): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+
+  // 乐观锁领取：只有仍处于 PENDING 的才由本进程接管
+  const claimed = await db.moderationJob.updateMany({
+    where: { id: jobId, status: 'PENDING' },
+    data: { status: 'RUNNING', attempts: { increment: 1 } },
+  });
+  if (claimed.count === 0) return;
+
+  const job = await db.moderationJob.findUnique({ where: { id: jobId } });
+  if (!job) return;
+
+  try {
+    const article = await db.article.findUnique({
+      where: { id: job.articleId },
+      select: {
+        id: true,
+        title: true,
+        cover: true,
+        isNsfw: true,
+        images: { select: { url: true }, orderBy: { sort: 'asc' } },
+      },
+    });
+    if (!article) throw new Error('文章不存在');
+
+    // 待审核图片集合：封面 + 图集（去重、限量）
+    const urls: string[] = [];
+    if (article.cover) urls.push(article.cover);
+    for (const img of article.images) if (img.url) urls.push(img.url);
+    const uniqueUrls = [...new Set(urls)].slice(0, env.moderation.maxImages);
+
+    const imageResults: JobResultImage[] = [];
+    let imageNsfw = false;
+    let fatalError: string | null = null;
+
+    if (uniqueUrls.length === 0) {
+      // 没有图片：纯文字文章，跳过图片审核（openmoderate 是图片审核）
+      imageResults.push({ url: '', ok: true, isSafe: true, violations: [] });
+    }
+
+    for (const url of uniqueUrls) {
+      const base64 = await urlToBase64(url);
+      if (!base64) {
+        imageResults.push({ url, ok: false, isSafe: true, violations: [], error: '读取图片失败' });
+        continue;
+      }
+      const r = await moderateImageBase64(base64, url);
+      if (!r.ok) {
+        if (r.skipped) {
+          fatalError = '审核服务未配置';
+          break;
+        }
+        // 单张失败：记录但不整篇失败（可能是坏图）；网络级错误则整体重试
+        imageResults.push({ url, ok: false, isSafe: true, violations: [], error: r.message });
+        if (r.message && /请求失败|超时|timeout|ECONN/i.test(r.message)) {
+          fatalError = r.message;
+          break;
+        }
+        continue;
+      }
+      imageResults.push({ url, ok: true, isSafe: r.isSafe, violations: r.violations });
+      if (!r.isSafe && r.violations.some(isNsfwViolation)) imageNsfw = true;
+    }
+
+    if (fatalError) throw new Error(fatalError);
+
+    const summary = {
+      images: imageResults,
+      imageCount: uniqueUrls.length,
+      nsfw: imageNsfw,
+      safe: imageResults.every((x) => x.ok ? x.isSafe : true),
+      at: new Date().toISOString(),
+    };
+
+    // 命中 NSFW → 标记文章
+    if (imageNsfw && !article.isNsfw) {
+      await db.article.update({
+        where: { id: article.id },
+        data: { isNsfw: true },
+      });
+      await cacheDel(cacheKey.article(Number(article.id)), cacheKey.articleList(''));
+      console.info(`[moderation] 文章 ${article.id} 命中 NSFW，已标记 isNsfw=true`);
+    }
+
+    await db.moderationJob.update({
+      where: { id: jobId },
+      data: {
+        status: 'DONE',
+        result: JSON.stringify(summary),
+        error: null,
+        finishedAt: new Date(),
+      },
+    });
+  } catch (error) {
+    const message = error instanceof Error ? error.message : String(error);
+    const current = await db.moderationJob.findUnique({ where: { id: jobId }, select: { attempts: true } });
+    const attempts = current?.attempts ?? 1;
+
+    if (attempts >= MAX_ATTEMPTS) {
+      await db.moderationJob.update({
+        where: { id: jobId },
+        data: { status: 'FAILED', error: message, finishedAt: new Date() },
+      });
+      console.warn(`[moderation] 任务 ${jobId} 重试 ${attempts} 次后失败：${message}`);
+    } else {
+      // 指数退避：10s, 20s, 40s ...
+      const backoffMs = Math.min(10_000 * 2 ** (attempts - 1), 5 * 60_000);
+      await db.moderationJob.update({
+        where: { id: jobId },
+        data: { status: 'PENDING', error: message, runAt: new Date(Date.now() + backoffMs) },
+      });
+      console.warn(`[moderation] 任务 ${jobId} 第 ${attempts} 次失败，${backoffMs / 1000}s 后重试：${message}`);
+    }
+  }
+}
+
+/** 取下一批到期任务并逐个处理 */
+async function tick(): Promise<void> {
+  if (ticking) return;
+  ticking = true;
+  try {
+    const db = getDb();
+    if (!db) return;
+    const due = await db.moderationJob.findMany({
+      where: { status: 'PENDING', runAt: { lte: new Date() } },
+      orderBy: { runAt: 'asc' },
+      take: 5,
+      select: { id: true },
+    });
+    for (const row of due) {
+      await runJob(row.id);
+    }
+  } catch (error) {
+    console.warn('[moderation] 轮询出错', error);
+  } finally {
+    ticking = false;
+  }
+}
+
+/**
+ * 启动后台 worker（幂等）。由站点进程在首个请求时调用一次即可。
+ * 未配置审核服务 / 显式关闭 worker 时不启动。
+ */
+export function startModerationWorker(): void {
+  if (started) return;
+  if (!env.moderation.worker) return;
+  if (!isModerationConfigured()) return;
+  started = true;
+
+  console.info(`[moderation] worker 已启动，轮询 ${env.moderation.baseUrl}（每 ${POLL_INTERVAL_MS / 1000}s）`);
+  timer = setInterval(() => {
+    void tick();
+  }, POLL_INTERVAL_MS);
+  // 不阻止进程退出
+  timer.unref?.();
+  // 立即跑一次，缩短首篇延迟
+  void tick();
+}
+
+/** 停止 worker（测试/关闭用） */
+export function stopModerationWorker(): void {
+  if (timer) clearInterval(timer);
+  timer = null;
+  started = false;
+}

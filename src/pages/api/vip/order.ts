@@ -1,6 +1,6 @@
 import type { APIContext } from 'astro';
 import { json, localeOf, readBody } from '@/lib/api/handler';
-import { createTranslator, localizePath } from '@/lib/i18n';
+import { createTranslator } from '@/lib/i18n';
 import { membershipOrderSchema, paymentCreateSchema } from '@/lib/validation/forms';
 import { createMembershipOrder, createPayment } from '@/lib/api/endpoints';
 import { getSession } from '@/lib/auth/context';
@@ -41,7 +41,8 @@ export async function POST(context: APIContext): Promise<Response> {
     orderId: order.orderId,
     paymentMethod: body.paymentMethod,
     type: body.type || undefined,
-    returnUrl: `${origin}${localizePath('/vip', locale)}?success=true`,
+    // 同步跳回先落到 /api/pay/return 校验订单真实状态，再领到 VIP 页
+    returnUrl: `${origin}/api/pay/return`,
   });
 
   if (!paymentParsed.success) {
@@ -60,6 +61,9 @@ export async function POST(context: APIContext): Promise<Response> {
     ok: true,
     message: t('vip.toast.orderCreating'),
     paymentUrl: payment.paymentUrl ?? null,
+    // action.kind：redirect（跳转第三方）/ qrcode（渲染二维码等待扫码）
+    action: payment.action ?? null,
     orderId: order.orderId,
+    orderNo: payment.orderNo ?? null,
   });
 }

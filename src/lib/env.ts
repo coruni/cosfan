@@ -84,4 +84,24 @@ export const env = {
   },
 
   isProd: process.env.NODE_ENV === 'production',
+
+  /**
+   * 内容审核（openmoderate 自托管服务）。
+   * 未配置 baseUrl 时审核功能整体跳过（发布流程照常，任务记为 SKIPPED）。
+   */
+  moderation: {
+    /** openmoderate 服务地址，如 http://127.0.0.1:8000 */
+    baseUrl: read('OPENMODERATE_URL') ?? '',
+    /** openmoderate 的 X-API-Key；服务端未设密钥时留空 */
+    apiKey: read('OPENMODERATE_API_KEY') ?? '',
+    /** 审核 worker 是否随站点进程启动（默认开，可独立进程关闭） */
+    worker: (read('OPENMODERATE_WORKER') ?? 'true') !== 'false',
+    /** 单篇最多审核多少张图（含封面+图集），避免超大图集拖垮队列 */
+    maxImages: Number(read('OPENMODERATE_MAX_IMAGES') ?? 30) || 30,
+    /** NSFW 判定命中即标记 isNsfw 的违规类别（openmoderate 的 name/parent） */
+    nsfwLabels: (read('OPENMODERATE_NSFW_LABELS') ?? 'nudity,sexual,nsfw')
+      .split(',')
+      .map((s) => s.trim())
+      .filter(Boolean),
+  },
 } as const;

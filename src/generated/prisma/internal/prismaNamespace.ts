@@ -423,7 +423,8 @@ export const ModelName = {
   Report: 'Report',
   Invite: 'Invite',
   PointsActivity: 'PointsActivity',
-  Message: 'Message'
+  Message: 'Message',
+  ModerationJob: 'ModerationJob'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -439,7 +440,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "role" | "permission" | "userRole" | "rolePermission" | "session" | "category" | "work" | "character" | "article" | "articleImage" | "download" | "tag" | "articleTag" | "comment" | "articleLike" | "favorite" | "browseHistory" | "order" | "payment" | "walletTransaction" | "config" | "banner" | "report" | "invite" | "pointsActivity" | "message"
+    modelProps: "user" | "role" | "permission" | "userRole" | "rolePermission" | "session" | "category" | "work" | "character" | "article" | "articleImage" | "download" | "tag" | "articleTag" | "comment" | "articleLike" | "favorite" | "browseHistory" | "order" | "payment" | "walletTransaction" | "config" | "banner" | "report" | "invite" | "pointsActivity" | "message" | "moderationJob"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2441,6 +2442,80 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    ModerationJob: {
+      payload: Prisma.$ModerationJobPayload<ExtArgs>
+      fields: Prisma.ModerationJobFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.ModerationJobFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.ModerationJobFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload>
+        }
+        findFirst: {
+          args: Prisma.ModerationJobFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.ModerationJobFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload>
+        }
+        findMany: {
+          args: Prisma.ModerationJobFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload>[]
+        }
+        create: {
+          args: Prisma.ModerationJobCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload>
+        }
+        createMany: {
+          args: Prisma.ModerationJobCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.ModerationJobCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload>[]
+        }
+        delete: {
+          args: Prisma.ModerationJobDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload>
+        }
+        update: {
+          args: Prisma.ModerationJobUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload>
+        }
+        deleteMany: {
+          args: Prisma.ModerationJobDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.ModerationJobUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.ModerationJobUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload>[]
+        }
+        upsert: {
+          args: Prisma.ModerationJobUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$ModerationJobPayload>
+        }
+        aggregate: {
+          args: Prisma.ModerationJobAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateModerationJob>
+        }
+        groupBy: {
+          args: Prisma.ModerationJobGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ModerationJobGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.ModerationJobCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.ModerationJobCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -2836,6 +2911,23 @@ export const MessageScalarFieldEnum = {
 export type MessageScalarFieldEnum = (typeof MessageScalarFieldEnum)[keyof typeof MessageScalarFieldEnum]
 
 
+export const ModerationJobScalarFieldEnum = {
+  id: 'id',
+  articleId: 'articleId',
+  kind: 'kind',
+  status: 'status',
+  attempts: 'attempts',
+  runAt: 'runAt',
+  result: 'result',
+  error: 'error',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt',
+  finishedAt: 'finishedAt'
+} as const
+
+export type ModerationJobScalarFieldEnum = (typeof ModerationJobScalarFieldEnum)[keyof typeof ModerationJobScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -3134,6 +3226,7 @@ export type GlobalOmitConfig = {
   invite?: Prisma.InviteOmit
   pointsActivity?: Prisma.PointsActivityOmit
   message?: Prisma.MessageOmit
+  moderationJob?: Prisma.ModerationJobOmit
 }
 
 /* Types for Logging */
