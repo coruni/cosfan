@@ -157,3 +157,10 @@ export type Message = Prisma.MessageModel
  * 内容审核任务队列（发布后异步推送 openmoderate，绝不阻塞发布主流程）
  */
 export type ModerationJob = Prisma.ModerationJobModel
+/**
+ * Model MediaAsset
+ * 媒体资产：所有上传/引用的图片统一登记在这里，便于后台统一管理与状态分级。
+ * 与 ArticleImage 的区别：ArticleImage 是「文章内的展示位置（含排序）」，
+ * MediaAsset 是「这张图片本身的属性（是否烘焙派生图 / 暴露等级 / 审核状态）」。
+ */
+export type MediaAsset = Prisma.MediaAssetModel

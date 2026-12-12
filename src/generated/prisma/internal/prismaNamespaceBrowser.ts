@@ -78,7 +78,8 @@ export const ModelName = {
   Invite: 'Invite',
   PointsActivity: 'PointsActivity',
   Message: 'Message',
-  ModerationJob: 'ModerationJob'
+  ModerationJob: 'ModerationJob',
+  MediaAsset: 'MediaAsset'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -468,6 +469,29 @@ export const ModerationJobScalarFieldEnum = {
 } as const
 
 export type ModerationJobScalarFieldEnum = (typeof ModerationJobScalarFieldEnum)[keyof typeof ModerationJobScalarFieldEnum]
+
+
+export const MediaAssetScalarFieldEnum = {
+  id: 'id',
+  url: 'url',
+  filename: 'filename',
+  mime: 'mime',
+  size: 'size',
+  width: 'width',
+  height: 'height',
+  role: 'role',
+  articleId: 'articleId',
+  isBaked: 'isBaked',
+  bakedFromId: 'bakedFromId',
+  exposure: 'exposure',
+  exposureScore: 'exposureScore',
+  moderationStatus: 'moderationStatus',
+  violations: 'violations',
+  createdAt: 'createdAt',
+  updatedAt: 'updatedAt'
+} as const
+
+export type MediaAssetScalarFieldEnum = (typeof MediaAssetScalarFieldEnum)[keyof typeof MediaAssetScalarFieldEnum]
 
 
 export const SortOrder = {

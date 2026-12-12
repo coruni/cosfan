@@ -206,6 +206,7 @@ model Article {
   favorites  Favorite[]
   histories  BrowseHistory[]
   moderationJobs ModerationJob[]
+  mediaAssets MediaAsset[]
 
   @@index([categoryId])
   @@index([workId])
@@ -477,4 +478,49 @@ model ModerationJob {
   @@index([status, runAt])
   @@index([articleId])
   @@map("moderation_jobs")
+}
+
+// ---------------------------------------------------------------- 媒体库
+
+/// 媒体资产：所有上传/引用的图片统一登记在这里，便于后台统一管理与状态分级。
+/// 与 ArticleImage 的区别：ArticleImage 是「文章内的展示位置（含排序）」，
+/// MediaAsset 是「这张图片本身的属性（是否烘焙派生图 / 暴露等级 / 审核状态）」。
+model MediaAsset {
+  id             BigInt   @id @default(autoincrement())
+  url            String   @unique
+  filename       String?  @db.VarChar(200)
+  mime           String?  @db.VarChar(80)
+  size           Int?
+  width          Int?
+  height         Int?
+  /// 归属：COVER（封面）/ GALLERY（图集）/ AVATAR / OTHER
+  role           String   @default("GALLERY") @db.VarChar(20)
+  /// 关联文章（可空：独立上传或尚未绑定）
+  articleId      BigInt?  @map("article_id")
+
+  /// 是否烘焙图（处理后的派生图：压缩/水印/套模板）
+  isBaked        Boolean  @default(false) @map("is_baked")
+  /// 派生来源：这张烘焙图由哪张原图生成
+  bakedFromId    BigInt?  @map("baked_from_id")
+
+  /// 暴露等级：UNREVIEWED / SAFE / SUGGESTIVE / PARTIAL / EXPLICIT
+  exposure       String   @default("UNREVIEWED") @db.VarChar(20)
+  /// 暴露评分快照（0-1，取最相关的审核置信度）
+  exposureScore  Float?   @map("exposure_score")
+  /// 审核状态：NONE / PENDING / DONE / FAILED
+  moderationStatus String @default("NONE") @map("moderation_status") @db.VarChar(20)
+  /// 审核命中类别快照 JSON
+  violations     String?
+
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  article   Article?    @relation(fields: [articleId], references: [id], onDelete: SetNull)
+  bakedFrom MediaAsset? @relation("BakedFrom", fields: [bakedFromId], references: [id], onDelete: SetNull)
+  derivatives MediaAsset[] @relation("BakedFrom")
+
+  @@index([articleId])
+  @@index([exposure])
+  @@index([isBaked])
+  @@map("media_assets")
 }

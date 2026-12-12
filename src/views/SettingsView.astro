@@ -39,6 +39,8 @@ const notifications = {
   comment: rawConfig.enableCommentNotification !== false,
   like: rawConfig.enableLikeNotification !== false,
 };
+// 是否允许在详情页直接查看敏感（成人）原图；默认关闭 = 展示烘焙模糊图
+const nsfwView = rawConfig.nsfwView === true;
 
 const THEME_OPTIONS = [
   { value: 'light', label: t('settings.light') },
@@ -233,6 +235,24 @@ const localeUrls = {
                       </p>
                     </div>
                     <Switch name="enableLikeNotification" checked={notifications.like} />
+                  </div>
+                </form>
+
+                <Separator class="my-4" />
+
+                <form action="/api/settings/nsfw-view" method="post" data-ajax-form data-autosubmit>
+                  <input type="hidden" name="locale" value={locale} />
+                  <div class="flex items-center justify-between gap-4">
+                    <div>
+                      <p class="font-medium flex items-center gap-2">
+                        <Icon name="eye-off" size={16} class="text-muted-foreground" />
+                        {t('settings.nsfwView')}
+                      </p>
+                      <p class="text-muted-foreground text-sm">
+                        {t('settings.nsfwViewDesc')}
+                      </p>
+                    </div>
+                    <Switch name="nsfwView" checked={nsfwView} />
                   </div>
                 </form>
               </CardContent>

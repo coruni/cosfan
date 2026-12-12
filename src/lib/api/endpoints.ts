@@ -13,6 +13,7 @@ import path from 'node:path';
 import { cached, cacheKey, cacheDel, cacheInvalidate } from '../cache';
 import { getChannel, loadPaymentConfig } from '../payment';
 import { enqueueArticleModeration } from '../moderation';
+import { registerMediaAsset, registerMediaBatch, resolveBakedMap, loadBlurThreshold, isBakeEligible } from '../media';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
 import * as M from '../db/mappers';
@@ -213,6 +214,45 @@ export async function getArticles(
   return cached(articleQueryKey(cacheKey.articleList(''), query), 60, loader);
 }
 
+/**
+ * 详情页图片按「显示敏感内容」偏好决定原图 / 烘焙模糊图。
+ * - 登录用户：读其 nsfwView 偏好；为 true（已开启）则原图直出
+ * - 未登录 / 关闭：命中烘焙阈值（且已生成模糊派生图）的图片，用派生图替换原图
+ * 只改 article.images 与 cover（详情页用），列表页封面不动。
+ */
+async function applyNsfwBlur(article: Article, auth?: AuthContext): Promise<void> {
+  const images = article.images ?? [];
+  let allowOriginal = false;
+  if (auth?.token) {
+    const cfg = (await getUserConfig(auth)) as Record<string, unknown>;
+    allowOriginal = cfg.nsfwView === true;
+  }
+  if (allowOriginal) return;
+
+  const bakedMap = await resolveBakedMap(images);
+  if (bakedMap.size === 0) return;
+  const threshold = await loadBlurThreshold();
+  if (threshold === 'OFF') return;
+
+  const blurred: string[] = [];
+  const mapped = images.map((src) => {
+    const entry = bakedMap.get(src);
+    // 仅当原图暴露等级达到当前阈值时才用模糊图（阈值调高后旧模糊图不再生效）
+    if (entry && isBakeEligible(entry.exposure, threshold)) {
+      blurred.push(entry.bakedUrl);
+      return entry.bakedUrl;
+    }
+    return src;
+  });
+  article.images = mapped;
+  const coverEntry = article.cover ? bakedMap.get(article.cover) : undefined;
+  if (article.cover && coverEntry && isBakeEligible(coverEntry.exposure, threshold)) {
+    article.cover = coverEntry.bakedUrl;
+  }
+  article.nsfwBlurred = blurred.length > 0;
+  article.blurredImages = blurred;
+}
+
 export async function getArticle(
   id: string | number,
   auth?: AuthContext,
@@ -230,7 +270,10 @@ export async function getArticle(
     // 未发布内容仅登录用户（后台预览）可见
     if (row.status !== 'PUBLISHED' && !auth?.token) return null;
     const flags = await personalFlags(auth, [row.id]);
-    return M.mapArticle(row, flags.get(articleId));
+    const article = M.mapArticle(row, flags.get(articleId)) as Article;
+    // 按用户「显示敏感内容」偏好决定详情页原图 / 烘焙模糊图（仅详情页，列表封面不动）
+    await applyNsfwBlur(article, auth);
+    return article;
   };
 
   if (auth?.token) return loader();
@@ -1512,10 +1555,38 @@ export async function uploadFile(file: File, auth: AuthContext) {
     .split(path.sep)
     .join('/');
 
-  return { ok: true, url: `/uploads/${relative}` };
+  const url = `/uploads/${relative}`;
+
+  // 登记进媒体库（失败不影响上传本身）
+  await registerMediaAsset({
+    url,
+    filename: file.name || name,
+    mime: file.type || undefined,
+    size: file.size,
+    role: 'OTHER',
+  }).catch(() => null);
+
+  return { ok: true, url };
 }
 
 export const UPLOADS_DIR = UPLOAD_ROOT;
+
+/**
+ * 文章保存后把封面 + 图集登记进媒体库。
+ * 封面标 COVER、图集标 GALLERY，并回链 articleId，供后台媒体管理统一查看/分级。
+ */
+async function registerSavedArticleMedia(
+  articleId: number,
+  cover: unknown,
+  images: string[],
+): Promise<void> {
+  const items: Array<{ url: string; role: 'COVER' | 'GALLERY' }> = [];
+  const coverUrl = typeof cover === 'string' ? cover.trim() : '';
+  if (coverUrl) items.push({ url: coverUrl, role: 'COVER' });
+  for (const url of images) if (url) items.push({ url, role: 'GALLERY' });
+  if (items.length === 0) return;
+  await registerMediaBatch(items, articleId);
+}
 
 // ---------------------------------------------------------------- 后台通用列表 / 写操作
 
@@ -1906,6 +1977,8 @@ export async function adminRequest<T>(
           },
         });
         await cacheDel(cacheKey.article(id), cacheKey.articleList(''));
+        // 把封面 + 图集登记进媒体库（幂等；显式传入 articleId 以确保回链正确）
+        void registerSavedArticleMedia(id, body.cover, images).catch(() => {});
         // 发布/编辑后：仅当状态为 PUBLISHED 时入队审核。
         // 不 await —— 入队自身是毫秒级 DB 写入，但仍 fire-and-forget 兜住任何异常，
         // 确保审核链路的任何问题都不会影响发布响应。
@@ -1932,6 +2005,7 @@ export async function adminRequest<T>(
         },
       });
       await cacheDel(cacheKey.articleList(''));
+      void registerSavedArticleMedia(Number(row.id), body.cover, images).catch(() => {});
       if (String(body.status ?? 'DRAFT') === 'PUBLISHED') {
         void enqueueArticleModeration(Number(row.id)).catch(() => {});
       }

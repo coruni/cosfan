@@ -1,0 +1,240 @@
+/**
+ * 烘焙模糊图（派生图）生成。
+ *
+ * 背景：成人向图片在「用户未开启 NSFW 查看」时不应直接暴露原图，
+ * 而是展示一张打过模糊的派生图（baked = 烘焙产物）。是否生成模糊图由
+ * 站点配置 `content_nsfw_blur_min_exposure` 决定阈值：
+ *   OFF        —— 不生成（全部展示原图）
+ *   PARTIAL    —— 部分暴露（PARTIAL）及以上生成（默认；SUGGESTIVE 擦边不生成）
+ *   EXPLICIT   —— 仅明确裸露（EXPLICIT）生成
+ *
+ * 产物：用 sharp 对原图做高斯模糊，转 webp 落到 `uploads/baked/<原相对路径>.webp`，
+ * 并在 `media_assets` 里登记一条 isBaked=true / bakedFromId=原图 的派生记录。
+ * 原图记录保持 isBaked=false，二者通过 bakedFromId 关联。
+ */
+import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import path from 'node:path';
+import { getDb } from '../db/client';
+import { getPublicConfig } from '../api/endpoints';
+import { EXPOSURE_RANK, type ExposureLevel } from './exposure';
+
+/** 烘焙阈值取值的合法集合 */
+export type BlurThreshold = 'OFF' | 'PARTIAL' | 'EXPLICIT';
+
+/** 模糊半径（px）：既要让人看不清内容，又要能辨认轮廓 */
+const BLUR_SIGMA = 22;
+
+/** 读取当前生效的阈值；非法/缺省回落 PARTIAL */
+export async function loadBlurThreshold(): Promise<BlurThreshold> {
+  try {
+    const cfg = await getPublicConfig();
+    const raw = String((cfg as Record<string, unknown>).content_nsfw_blur_min_exposure ?? 'PARTIAL')
+      .trim()
+      .toUpperCase();
+    if (raw === 'OFF' || raw === 'PARTIAL' || raw === 'EXPLICIT') return raw;
+  } catch {
+    /* 配置读取失败按默认处理 */
+  }
+  return 'PARTIAL';
+}
+
+/** 某个暴露等级在给定阈值下是否应生成模糊图 */
+export function isBakeEligible(exposure: string, threshold: BlurThreshold): boolean {
+  if (threshold === 'OFF') return false;
+  if (!(exposure in EXPOSURE_RANK)) return false;
+  const rank = EXPOSURE_RANK[exposure as ExposureLevel];
+  // UNREVIEWED(-1)：未审核的图默认按高风险处理，只要开启烘焙就生成，
+  // 避免未审核的敏感图在详情页直接露出原图。
+  if (rank < 0) return true;
+  return rank >= EXPOSURE_RANK[threshold];
+}
+
+interface BakeResult {
+  ok: boolean;
+  bakedUrl?: string;
+  /** 已存在可用派生图 */
+  reused?: boolean;
+  message?: string;
+}
+
+/** 把 /uploads/... 的 url 解析成磁盘绝对路径（限定在 uploads 内防穿越）；rel 为相对 uploads 根的路径 */
+function resolveUploadPath(url: string): { abs: string | null; rel: string | null } {
+  if (!url || /^https?:\/\//i.test(url) || url.startsWith('data:')) return { abs: null, rel: null };
+  const clean = url.replace(/^\/+/, '');
+  const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+  const abs = path.resolve(process.cwd(), clean);
+  if (!abs.startsWith(uploadsRoot)) return { abs: null, rel: null };
+  const rel = path.relative(uploadsRoot, abs).split(path.sep).join('/');
+  return { abs, rel };
+}
+
+/**
+ * 为一组原图 URL 生成（或复用）烘焙模糊图，并登记派生记录。
+ * 幂等：若已存在 isBaked=true 且 bakedFromId=该原图的记录，直接复用。
+ * 单张失败不影响其他图，返回每个 url 的结果映射。
+ */
+export async function ensureBakedBatch(
+  items: Array<{ url: string; articleId?: number | null }>,
+  threshold?: BlurThreshold,
+): Promise<Map<string, BakeResult>> {
+  const out = new Map<string, BakeResult>();
+  const db = getDb();
+  if (!db) return out;
+  const thr = threshold ?? (await loadBlurThreshold());
+  if (thr === 'OFF') {
+    for (const it of items) out.set(it.url, { ok: false, message: '烘焙已关闭' });
+    return out;
+  }
+
+  for (const item of items) {
+    try {
+      out.set(item.url, await bakeOne(db, item.url, item.articleId ?? null));
+    } catch (error) {
+      out.set(item.url, { ok: false, message: error instanceof Error ? error.message : String(error) });
+    }
+  }
+  return out;
+}
+
+/** 生成/复用单张原图的烘焙图 */
+async function bakeOne(
+  db: NonNullable<ReturnType<typeof getDb>>,
+  originalUrl: string,
+  articleId: number | null,
+): Promise<BakeResult> {
+  // 1) 找到原图记录
+  const original = await db.mediaAsset.findUnique({ where: { url: originalUrl }, select: { id: true } });
+  if (!original) return { ok: false, message: '原图未登记' };
+
+  // 2) 已有派生记录 → 复用（且校验文件存在）
+  const existing = await db.mediaAsset.findFirst({
+    where: { bakedFromId: original.id, isBaked: true },
+    select: { url: true },
+  });
+  if (existing) {
+    try {
+      const { abs } = resolveUploadPath(existing.url);
+      if (abs) {
+        await readFile(abs);
+        return { ok: true, bakedUrl: existing.url, reused: true };
+      }
+    } catch {
+      /* 记录在但文件丢失 → 重新生成 */
+    }
+  }
+
+  // 3) 读原图并模糊
+  const { abs, rel } = resolveUploadPath(originalUrl);
+  if (!abs || !rel) return { ok: false, message: '不支持的图片地址' };
+  let input: Buffer;
+  try {
+    input = await readFile(abs);
+  } catch {
+    return { ok: false, message: '读取原图失败' };
+  }
+
+  const sharp = (await import('sharp')).default;
+  const blurred = await sharp(input)
+    .rotate()
+    .blur(BLUR_SIGMA)
+    .webp({ quality: 72 })
+    .toBuffer();
+
+  // 4) 落盘 uploads/baked/<原相对目录>/<原名>.webp
+  const bakedRel = path.join('baked', rel).replace(/\.(png|jpe?g|webp|gif|avif|svg)$/i, '').split(path.sep).join('/') + '.webp';
+  const bakedAbs = path.resolve(process.cwd(), 'uploads', bakedRel);
+  await mkdir(path.dirname(bakedAbs), { recursive: true });
+  await writeFile(bakedAbs, blurred);
+  const bakedUrl = `/uploads/${bakedRel}`;
+
+  // 5) 登记/更新派生记录
+  const meta = await sharp(input).metadata().catch(() => ({ width: undefined, height: undefined }));
+  await db.mediaAsset.upsert({
+    where: { url: bakedUrl },
+    create: {
+      url: bakedUrl,
+      role: 'GALLERY',
+      mime: 'image/webp',
+      size: blurred.length,
+      width: meta.width ?? null,
+      height: meta.height ?? null,
+      isBaked: true,
+      bakedFromId: original.id,
+      exposure: 'SAFE', // 派生图本身是模糊的，公开可见
+      moderationStatus: 'NONE',
+      articleId: articleId ? BigInt(articleId) : null,
+    },
+    update: {
+      isBaked: true,
+      bakedFromId: original.id,
+      mime: 'image/webp',
+      size: blurred.length,
+    },
+  });
+
+  return { ok: true, bakedUrl };
+}
+
+/**
+ * 批量查询：给定一批原图 url，返回「原图 url → { 烘焙图 url, 原图暴露等级 }」映射。
+ * 仅返回已生成派生图的。详情页据此按当前阈值决定是否替换为模糊图。
+ */
+export async function resolveBakedMap(
+  urls: string[],
+): Promise<Map<string, { bakedUrl: string; exposure: string }>> {
+  const out = new Map<string, { bakedUrl: string; exposure: string }>();
+  const db = getDb();
+  const list = urls.filter((u) => typeof u === 'string' && u.trim() !== '');
+  if (!db || list.length === 0) return out;
+  try {
+    const originals = await db.mediaAsset.findMany({
+      where: { url: { in: list } },
+      select: {
+        url: true,
+        exposure: true,
+        derivatives: { where: { isBaked: true }, select: { url: true }, take: 1 },
+      },
+    });
+    for (const o of originals) {
+      const baked = o.derivatives[0]?.url;
+      if (baked) out.set(o.url, { bakedUrl: baked, exposure: o.exposure });
+    }
+  } catch {
+    /* 查询失败则全部按原图 */
+  }
+  return out;
+}
+
+export async function bakeCoverageStats(): Promise<{
+  threshold: BlurThreshold;
+  eligible: number;
+  baked: number;
+  pending: number;
+}> {
+  const db = getDb();
+  const threshold = await loadBlurThreshold();
+  if (!db) return { threshold, eligible: 0, baked: 0, pending: 0 };
+  try {
+    // eligible = 当前阈值下「应当有模糊图」的原图数量（不含派生图本身）
+    const grouped = await db.mediaAsset.groupBy({
+      by: ['exposure'],
+      where: { isBaked: false },
+      _count: { _all: true },
+    });
+    let eligible = 0;
+    for (const g of grouped) {
+      if (isBakeEligible(g.exposure, threshold)) eligible += g._count._all;
+    }
+    // 每个派生的 bakedFromId 视为一张已烘焙的原图（去重）
+    const bakedRows = await db.mediaAsset.findMany({
+      where: { isBaked: true, bakedFromId: { not: null } },
+      select: { bakedFromId: true },
+    });
+    const bakedSet = new Set(bakedRows.map((r) => String(r.bakedFromId)));
+    const baked = bakedSet.size;
+    const pending = Math.max(eligible - baked, 0);
+    return { threshold, eligible, baked, pending };
+  } catch {
+    return { threshold, eligible: 0, baked: 0, pending: 0 };
+  }
+}

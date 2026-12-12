@@ -1,5 +1,6 @@
 ---
 import Button from '@/components/ui/Button.astro';
+import Icon from '@/components/ui/Icon.astro';
 import type { Translator } from '@/lib/i18n';
 import 'viewerjs/dist/viewer.css';
 
@@ -8,9 +9,12 @@ interface Props {
   t: Translator;
   /** 首屏加载策略 */
   priority?: boolean;
+  /** 被模糊处理的图片集合（展示「敏感已模糊」角标） */
+  blurred?: string[];
 }
 
-const { images, t, priority = false } = Astro.props;
+const { images, t, priority = false, blurred = [] } = Astro.props;
+const blurredSet = new Set(blurred);
 
 /** 首屏渲染数量，其余由 Viewer 的「加载更多」补齐 */
 const INITIAL_VISIBLE = 12;
@@ -39,6 +43,12 @@ const hasMore = valid.length > INITIAL_VISIBLE;
             decoding="async"
             sizes="(max-width: 640px) 33vw, (max-width: 1024px) 25vw, 16vw"
           />
+          {blurredSet.has(src) && (
+            <span class="pointer-events-none absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white">
+              <Icon name="eye-off" size={11} />
+              {t('component.imageGallery.blurred')}
+            </span>
+          )}
         </figure>
       ))
     }

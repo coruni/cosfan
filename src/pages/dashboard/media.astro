@@ -1,0 +1,8 @@
+---
+import MediaView from '@/views/admin/MediaView.astro';
+import { adminGuard } from '@/lib/admin/guard';
+
+const denied = await adminGuard(Astro);
+if (denied) return denied;
+---
+<MediaView />

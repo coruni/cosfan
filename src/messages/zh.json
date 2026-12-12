@@ -197,7 +197,8 @@
       "roles": "角色管理",
       "comments": "评论管理",
       "settings": "系统设置",
-      "backToFront": "返回前台"
+      "backToFront": "返回前台",
+      "media": "媒体管理"
     }
   },
   "home": {
@@ -295,6 +296,8 @@
     "commentNotificationDesc": "有人评论时通知我",
     "likeNotification": "点赞通知",
     "likeNotificationDesc": "有人点赞时通知我",
+    "nsfwView": "显示敏感内容",
+    "nsfwViewDesc": "开启后在图集详情页直接显示原图；关闭时敏感图片以模糊图展示",
     "about": "关于",
     "version": "版本",
     "userAgreement": "用户协议",
@@ -817,6 +820,10 @@
     "passwordCopied": "密码已复制",
     "extractionCodeCopied": "提取码已复制",
     "remainingImages": "还有 {count} 张图片未解锁",
+    "nsfwBlurredTitle": "敏感内容已模糊处理",
+    "nsfwBlurredDesc": "本站对成人向图片默认展示模糊图。前往设置开启「显示敏感内容」后可查看原图。",
+    "nsfwBlurredAction": "前往设置开启",
+    "nsfwBlurredLogin": "登录后开启显示",
     "payToView": "支付 {price} 元查看完整内容",
     "vipCanViewAll": "VIP会员可查看全部",
     "loginToViewMore": "登录后可查看更多内容",
@@ -893,7 +900,8 @@
       "openImage": "查看第 {index} 张图片",
       "zoomIn": "放大",
       "zoomOut": "缩小",
-      "imageAlt": "图集图片 {index}"
+      "imageAlt": "图集图片 {index}",
+      "blurred": "敏感已模糊"
     },
     "userDropdown": {
       "login": "登录",

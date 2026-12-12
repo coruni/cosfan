@@ -440,6 +440,7 @@ export type ArticleWhereInput = {
   favorites?: Prisma.FavoriteListRelationFilter
   histories?: Prisma.BrowseHistoryListRelationFilter
   moderationJobs?: Prisma.ModerationJobListRelationFilter
+  mediaAssets?: Prisma.MediaAssetListRelationFilter
 }
 
 export type ArticleOrderByWithRelationInput = {
@@ -481,6 +482,7 @@ export type ArticleOrderByWithRelationInput = {
   favorites?: Prisma.FavoriteOrderByRelationAggregateInput
   histories?: Prisma.BrowseHistoryOrderByRelationAggregateInput
   moderationJobs?: Prisma.ModerationJobOrderByRelationAggregateInput
+  mediaAssets?: Prisma.MediaAssetOrderByRelationAggregateInput
 }
 
 export type ArticleWhereUniqueInput = Prisma.AtLeast<{
@@ -525,6 +527,7 @@ export type ArticleWhereUniqueInput = Prisma.AtLeast<{
   favorites?: Prisma.FavoriteListRelationFilter
   histories?: Prisma.BrowseHistoryListRelationFilter
   moderationJobs?: Prisma.ModerationJobListRelationFilter
+  mediaAssets?: Prisma.MediaAssetListRelationFilter
 }, "id">
 
 export type ArticleOrderByWithAggregationInput = {
@@ -628,6 +631,7 @@ export type ArticleCreateInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateInput = {
@@ -665,6 +669,7 @@ export type ArticleUncheckedCreateInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUpdateInput = {
@@ -702,6 +707,7 @@ export type ArticleUpdateInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateInput = {
@@ -739,6 +745,7 @@ export type ArticleUncheckedUpdateInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleCreateManyInput = {
@@ -954,6 +961,11 @@ export type ArticleSumOrderByAggregateInput = {
 export type ArticleScalarRelationFilter = {
   is?: Prisma.ArticleWhereInput
   isNot?: Prisma.ArticleWhereInput
+}
+
+export type ArticleNullableScalarRelationFilter = {
+  is?: Prisma.ArticleWhereInput | null
+  isNot?: Prisma.ArticleWhereInput | null
 }
 
 export type ArticleCreateNestedManyWithoutAuthorInput = {
@@ -1236,6 +1248,22 @@ export type ArticleUpdateOneRequiredWithoutModerationJobsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.ArticleUpdateToOneWithWhereWithoutModerationJobsInput, Prisma.ArticleUpdateWithoutModerationJobsInput>, Prisma.ArticleUncheckedUpdateWithoutModerationJobsInput>
 }
 
+export type ArticleCreateNestedOneWithoutMediaAssetsInput = {
+  create?: Prisma.XOR<Prisma.ArticleCreateWithoutMediaAssetsInput, Prisma.ArticleUncheckedCreateWithoutMediaAssetsInput>
+  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutMediaAssetsInput
+  connect?: Prisma.ArticleWhereUniqueInput
+}
+
+export type ArticleUpdateOneWithoutMediaAssetsNestedInput = {
+  create?: Prisma.XOR<Prisma.ArticleCreateWithoutMediaAssetsInput, Prisma.ArticleUncheckedCreateWithoutMediaAssetsInput>
+  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutMediaAssetsInput
+  upsert?: Prisma.ArticleUpsertWithoutMediaAssetsInput
+  disconnect?: Prisma.ArticleWhereInput | boolean
+  delete?: Prisma.ArticleWhereInput | boolean
+  connect?: Prisma.ArticleWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.ArticleUpdateToOneWithWhereWithoutMediaAssetsInput, Prisma.ArticleUpdateWithoutMediaAssetsInput>, Prisma.ArticleUncheckedUpdateWithoutMediaAssetsInput>
+}
+
 export type ArticleCreateWithoutAuthorInput = {
   id?: bigint | number
   title: string
@@ -1270,6 +1298,7 @@ export type ArticleCreateWithoutAuthorInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutAuthorInput = {
@@ -1306,6 +1335,7 @@ export type ArticleUncheckedCreateWithoutAuthorInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutAuthorInput = {
@@ -1400,6 +1430,7 @@ export type ArticleCreateWithoutCategoryInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutCategoryInput = {
@@ -1436,6 +1467,7 @@ export type ArticleUncheckedCreateWithoutCategoryInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutCategoryInput = {
@@ -1498,6 +1530,7 @@ export type ArticleCreateWithoutWorkInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutWorkInput = {
@@ -1534,6 +1567,7 @@ export type ArticleUncheckedCreateWithoutWorkInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutWorkInput = {
@@ -1596,6 +1630,7 @@ export type ArticleCreateWithoutCharacterInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutCharacterInput = {
@@ -1632,6 +1667,7 @@ export type ArticleUncheckedCreateWithoutCharacterInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutCharacterInput = {
@@ -1694,6 +1730,7 @@ export type ArticleCreateWithoutImagesInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutImagesInput = {
@@ -1730,6 +1767,7 @@ export type ArticleUncheckedCreateWithoutImagesInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutImagesInput = {
@@ -1782,6 +1820,7 @@ export type ArticleUpdateWithoutImagesInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutImagesInput = {
@@ -1818,6 +1857,7 @@ export type ArticleUncheckedUpdateWithoutImagesInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleCreateWithoutDownloadsInput = {
@@ -1854,6 +1894,7 @@ export type ArticleCreateWithoutDownloadsInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutDownloadsInput = {
@@ -1890,6 +1931,7 @@ export type ArticleUncheckedCreateWithoutDownloadsInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutDownloadsInput = {
@@ -1942,6 +1984,7 @@ export type ArticleUpdateWithoutDownloadsInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutDownloadsInput = {
@@ -1978,6 +2021,7 @@ export type ArticleUncheckedUpdateWithoutDownloadsInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleCreateWithoutTagsInput = {
@@ -2014,6 +2058,7 @@ export type ArticleCreateWithoutTagsInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutTagsInput = {
@@ -2050,6 +2095,7 @@ export type ArticleUncheckedCreateWithoutTagsInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutTagsInput = {
@@ -2102,6 +2148,7 @@ export type ArticleUpdateWithoutTagsInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutTagsInput = {
@@ -2138,6 +2185,7 @@ export type ArticleUncheckedUpdateWithoutTagsInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleCreateWithoutCommentsInput = {
@@ -2174,6 +2222,7 @@ export type ArticleCreateWithoutCommentsInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutCommentsInput = {
@@ -2210,6 +2259,7 @@ export type ArticleUncheckedCreateWithoutCommentsInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutCommentsInput = {
@@ -2262,6 +2312,7 @@ export type ArticleUpdateWithoutCommentsInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutCommentsInput = {
@@ -2298,6 +2349,7 @@ export type ArticleUncheckedUpdateWithoutCommentsInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleCreateWithoutLikesRelInput = {
@@ -2334,6 +2386,7 @@ export type ArticleCreateWithoutLikesRelInput = {
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutLikesRelInput = {
@@ -2370,6 +2423,7 @@ export type ArticleUncheckedCreateWithoutLikesRelInput = {
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutLikesRelInput = {
@@ -2422,6 +2476,7 @@ export type ArticleUpdateWithoutLikesRelInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutLikesRelInput = {
@@ -2458,6 +2513,7 @@ export type ArticleUncheckedUpdateWithoutLikesRelInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleCreateWithoutFavoritesInput = {
@@ -2494,6 +2550,7 @@ export type ArticleCreateWithoutFavoritesInput = {
   likesRel?: Prisma.ArticleLikeCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutFavoritesInput = {
@@ -2530,6 +2587,7 @@ export type ArticleUncheckedCreateWithoutFavoritesInput = {
   likesRel?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutFavoritesInput = {
@@ -2582,6 +2640,7 @@ export type ArticleUpdateWithoutFavoritesInput = {
   likesRel?: Prisma.ArticleLikeUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutFavoritesInput = {
@@ -2618,6 +2677,7 @@ export type ArticleUncheckedUpdateWithoutFavoritesInput = {
   likesRel?: Prisma.ArticleLikeUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleCreateWithoutHistoriesInput = {
@@ -2654,6 +2714,7 @@ export type ArticleCreateWithoutHistoriesInput = {
   likesRel?: Prisma.ArticleLikeCreateNestedManyWithoutArticleInput
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutHistoriesInput = {
@@ -2690,6 +2751,7 @@ export type ArticleUncheckedCreateWithoutHistoriesInput = {
   likesRel?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutArticleInput
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutHistoriesInput = {
@@ -2742,6 +2804,7 @@ export type ArticleUpdateWithoutHistoriesInput = {
   likesRel?: Prisma.ArticleLikeUpdateManyWithoutArticleNestedInput
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutHistoriesInput = {
@@ -2778,6 +2841,7 @@ export type ArticleUncheckedUpdateWithoutHistoriesInput = {
   likesRel?: Prisma.ArticleLikeUncheckedUpdateManyWithoutArticleNestedInput
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleCreateWithoutModerationJobsInput = {
@@ -2814,6 +2878,7 @@ export type ArticleCreateWithoutModerationJobsInput = {
   likesRel?: Prisma.ArticleLikeCreateNestedManyWithoutArticleInput
   favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleUncheckedCreateWithoutModerationJobsInput = {
@@ -2850,6 +2915,7 @@ export type ArticleUncheckedCreateWithoutModerationJobsInput = {
   likesRel?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutArticleInput
   favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
+  mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
 export type ArticleCreateOrConnectWithoutModerationJobsInput = {
@@ -2902,6 +2968,7 @@ export type ArticleUpdateWithoutModerationJobsInput = {
   likesRel?: Prisma.ArticleLikeUpdateManyWithoutArticleNestedInput
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutModerationJobsInput = {
@@ -2938,6 +3005,171 @@ export type ArticleUncheckedUpdateWithoutModerationJobsInput = {
   likesRel?: Prisma.ArticleLikeUncheckedUpdateManyWithoutArticleNestedInput
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
+}
+
+export type ArticleCreateWithoutMediaAssetsInput = {
+  id?: bigint | number
+  title: string
+  content?: string | null
+  summary?: string | null
+  cover?: string | null
+  sort?: number
+  views?: number
+  likes?: number
+  favoriteCount?: number
+  commentCount?: number
+  imageCount?: number
+  status?: string
+  type?: string
+  isNsfw?: boolean
+  requireLogin?: boolean
+  requireFollow?: boolean
+  requirePayment?: boolean
+  requireMembership?: boolean
+  listRequireLogin?: boolean
+  viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  author?: Prisma.UserCreateNestedOneWithoutArticlesInput
+  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
+  character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
+  images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
+  tags?: Prisma.ArticleTagCreateNestedManyWithoutArticleInput
+  downloads?: Prisma.DownloadCreateNestedManyWithoutArticleInput
+  comments?: Prisma.CommentCreateNestedManyWithoutArticleInput
+  likesRel?: Prisma.ArticleLikeCreateNestedManyWithoutArticleInput
+  favorites?: Prisma.FavoriteCreateNestedManyWithoutArticleInput
+  histories?: Prisma.BrowseHistoryCreateNestedManyWithoutArticleInput
+  moderationJobs?: Prisma.ModerationJobCreateNestedManyWithoutArticleInput
+}
+
+export type ArticleUncheckedCreateWithoutMediaAssetsInput = {
+  id?: bigint | number
+  title: string
+  content?: string | null
+  summary?: string | null
+  cover?: string | null
+  sort?: number
+  views?: number
+  likes?: number
+  favoriteCount?: number
+  commentCount?: number
+  imageCount?: number
+  status?: string
+  type?: string
+  isNsfw?: boolean
+  requireLogin?: boolean
+  requireFollow?: boolean
+  requirePayment?: boolean
+  requireMembership?: boolean
+  listRequireLogin?: boolean
+  viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  authorId?: bigint | number | null
+  categoryId?: bigint | number | null
+  workId?: bigint | number | null
+  characterId?: bigint | number | null
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  images?: Prisma.ArticleImageUncheckedCreateNestedManyWithoutArticleInput
+  tags?: Prisma.ArticleTagUncheckedCreateNestedManyWithoutArticleInput
+  downloads?: Prisma.DownloadUncheckedCreateNestedManyWithoutArticleInput
+  comments?: Prisma.CommentUncheckedCreateNestedManyWithoutArticleInput
+  likesRel?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutArticleInput
+  favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutArticleInput
+  histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutArticleInput
+  moderationJobs?: Prisma.ModerationJobUncheckedCreateNestedManyWithoutArticleInput
+}
+
+export type ArticleCreateOrConnectWithoutMediaAssetsInput = {
+  where: Prisma.ArticleWhereUniqueInput
+  create: Prisma.XOR<Prisma.ArticleCreateWithoutMediaAssetsInput, Prisma.ArticleUncheckedCreateWithoutMediaAssetsInput>
+}
+
+export type ArticleUpsertWithoutMediaAssetsInput = {
+  update: Prisma.XOR<Prisma.ArticleUpdateWithoutMediaAssetsInput, Prisma.ArticleUncheckedUpdateWithoutMediaAssetsInput>
+  create: Prisma.XOR<Prisma.ArticleCreateWithoutMediaAssetsInput, Prisma.ArticleUncheckedCreateWithoutMediaAssetsInput>
+  where?: Prisma.ArticleWhereInput
+}
+
+export type ArticleUpdateToOneWithWhereWithoutMediaAssetsInput = {
+  where?: Prisma.ArticleWhereInput
+  data: Prisma.XOR<Prisma.ArticleUpdateWithoutMediaAssetsInput, Prisma.ArticleUncheckedUpdateWithoutMediaAssetsInput>
+}
+
+export type ArticleUpdateWithoutMediaAssetsInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  title?: Prisma.StringFieldUpdateOperationsInput | string
+  content?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  summary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sort?: Prisma.IntFieldUpdateOperationsInput | number
+  views?: Prisma.IntFieldUpdateOperationsInput | number
+  likes?: Prisma.IntFieldUpdateOperationsInput | number
+  favoriteCount?: Prisma.IntFieldUpdateOperationsInput | number
+  commentCount?: Prisma.IntFieldUpdateOperationsInput | number
+  imageCount?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requireMembership?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
+  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
+  character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
+  images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
+  tags?: Prisma.ArticleTagUpdateManyWithoutArticleNestedInput
+  downloads?: Prisma.DownloadUpdateManyWithoutArticleNestedInput
+  comments?: Prisma.CommentUpdateManyWithoutArticleNestedInput
+  likesRel?: Prisma.ArticleLikeUpdateManyWithoutArticleNestedInput
+  favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
+  histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
+  moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+}
+
+export type ArticleUncheckedUpdateWithoutMediaAssetsInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  title?: Prisma.StringFieldUpdateOperationsInput | string
+  content?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  summary?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sort?: Prisma.IntFieldUpdateOperationsInput | number
+  views?: Prisma.IntFieldUpdateOperationsInput | number
+  likes?: Prisma.IntFieldUpdateOperationsInput | number
+  favoriteCount?: Prisma.IntFieldUpdateOperationsInput | number
+  commentCount?: Prisma.IntFieldUpdateOperationsInput | number
+  imageCount?: Prisma.IntFieldUpdateOperationsInput | number
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  type?: Prisma.StringFieldUpdateOperationsInput | string
+  isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  requireMembership?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  images?: Prisma.ArticleImageUncheckedUpdateManyWithoutArticleNestedInput
+  tags?: Prisma.ArticleTagUncheckedUpdateManyWithoutArticleNestedInput
+  downloads?: Prisma.DownloadUncheckedUpdateManyWithoutArticleNestedInput
+  comments?: Prisma.CommentUncheckedUpdateManyWithoutArticleNestedInput
+  likesRel?: Prisma.ArticleLikeUncheckedUpdateManyWithoutArticleNestedInput
+  favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
+  histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
+  moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleCreateManyAuthorInput = {
@@ -3002,6 +3234,7 @@ export type ArticleUpdateWithoutAuthorInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutAuthorInput = {
@@ -3038,6 +3271,7 @@ export type ArticleUncheckedUpdateWithoutAuthorInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateManyWithoutAuthorInput = {
@@ -3130,6 +3364,7 @@ export type ArticleUpdateWithoutCategoryInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutCategoryInput = {
@@ -3166,6 +3401,7 @@ export type ArticleUncheckedUpdateWithoutCategoryInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateManyWithoutCategoryInput = {
@@ -3258,6 +3494,7 @@ export type ArticleUpdateWithoutWorkInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutWorkInput = {
@@ -3294,6 +3531,7 @@ export type ArticleUncheckedUpdateWithoutWorkInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateManyWithoutWorkInput = {
@@ -3386,6 +3624,7 @@ export type ArticleUpdateWithoutCharacterInput = {
   favorites?: Prisma.FavoriteUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateWithoutCharacterInput = {
@@ -3422,6 +3661,7 @@ export type ArticleUncheckedUpdateWithoutCharacterInput = {
   favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutArticleNestedInput
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutArticleNestedInput
   moderationJobs?: Prisma.ModerationJobUncheckedUpdateManyWithoutArticleNestedInput
+  mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
 export type ArticleUncheckedUpdateManyWithoutCharacterInput = {
@@ -3466,6 +3706,7 @@ export type ArticleCountOutputType = {
   favorites: number
   histories: number
   moderationJobs: number
+  mediaAssets: number
 }
 
 export type ArticleCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -3477,6 +3718,7 @@ export type ArticleCountOutputTypeSelect<ExtArgs extends runtime.Types.Extension
   favorites?: boolean | ArticleCountOutputTypeCountFavoritesArgs
   histories?: boolean | ArticleCountOutputTypeCountHistoriesArgs
   moderationJobs?: boolean | ArticleCountOutputTypeCountModerationJobsArgs
+  mediaAssets?: boolean | ArticleCountOutputTypeCountMediaAssetsArgs
 }
 
 /**
@@ -3545,6 +3787,13 @@ export type ArticleCountOutputTypeCountModerationJobsArgs<ExtArgs extends runtim
   where?: Prisma.ModerationJobWhereInput
 }
 
+/**
+ * ArticleCountOutputType without action
+ */
+export type ArticleCountOutputTypeCountMediaAssetsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.MediaAssetWhereInput
+}
+
 
 export type ArticleSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -3585,6 +3834,7 @@ export type ArticleSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   favorites?: boolean | Prisma.Article$favoritesArgs<ExtArgs>
   histories?: boolean | Prisma.Article$historiesArgs<ExtArgs>
   moderationJobs?: boolean | Prisma.Article$moderationJobsArgs<ExtArgs>
+  mediaAssets?: boolean | Prisma.Article$mediaAssetsArgs<ExtArgs>
   _count?: boolean | Prisma.ArticleCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["article"]>
 
@@ -3697,6 +3947,7 @@ export type ArticleInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs
   favorites?: boolean | Prisma.Article$favoritesArgs<ExtArgs>
   histories?: boolean | Prisma.Article$historiesArgs<ExtArgs>
   moderationJobs?: boolean | Prisma.Article$moderationJobsArgs<ExtArgs>
+  mediaAssets?: boolean | Prisma.Article$mediaAssetsArgs<ExtArgs>
   _count?: boolean | Prisma.ArticleCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type ArticleIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -3727,6 +3978,7 @@ export type $ArticlePayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     favorites: Prisma.$FavoritePayload<ExtArgs>[]
     histories: Prisma.$BrowseHistoryPayload<ExtArgs>[]
     moderationJobs: Prisma.$ModerationJobPayload<ExtArgs>[]
+    mediaAssets: Prisma.$MediaAssetPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: bigint
@@ -4161,6 +4413,7 @@ export interface Prisma__ArticleClient<T, Null = never, ExtArgs extends runtime.
   favorites<T extends Prisma.Article$favoritesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$favoritesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FavoritePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   histories<T extends Prisma.Article$historiesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$historiesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$BrowseHistoryPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   moderationJobs<T extends Prisma.Article$moderationJobsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$moderationJobsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ModerationJobPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  mediaAssets<T extends Prisma.Article$mediaAssetsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$mediaAssetsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$MediaAssetPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -4882,6 +5135,30 @@ export type Article$moderationJobsArgs<ExtArgs extends runtime.Types.Extensions.
   take?: number
   skip?: number
   distinct?: Prisma.ModerationJobScalarFieldEnum | Prisma.ModerationJobScalarFieldEnum[]
+}
+
+/**
+ * Article.mediaAssets
+ */
+export type Article$mediaAssetsArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the MediaAsset
+   */
+  select?: Prisma.MediaAssetSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the MediaAsset
+   */
+  omit?: Prisma.MediaAssetOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.MediaAssetInclude<ExtArgs> | null
+  where?: Prisma.MediaAssetWhereInput
+  orderBy?: Prisma.MediaAssetOrderByWithRelationInput | Prisma.MediaAssetOrderByWithRelationInput[]
+  cursor?: Prisma.MediaAssetWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.MediaAssetScalarFieldEnum | Prisma.MediaAssetScalarFieldEnum[]
 }
 
 /**

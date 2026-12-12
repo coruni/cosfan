@@ -103,6 +103,10 @@ export const articleSchema = z
     updatedAt: z.string().nullish(),
     isLiked: z.coerce.boolean().nullish(),
     isFavorited: z.coerce.boolean().nullish(),
+    /** 展示用：本次请求是否因未开启 NSFW 查看而对部分图用了烘焙模糊图 */
+    nsfwBlurred: z.coerce.boolean().nullish(),
+    /** 展示用：被模糊的原图 URL 列表（供前端「显示原图」引导/标记） */
+    blurredImages: z.array(z.string()).nullish(),
   })
   .loose();
 
@@ -152,6 +156,7 @@ export const siteConfigSchema = z
     user_email_verification: z.boolean().nullish(),
     invite_code_enabled: z.boolean().nullish(),
     invite_code_required: z.boolean().nullish(),
+    content_nsfw_blur_min_exposure: z.string().nullish(),
     turnstile_enabled: z.union([z.boolean(), z.string()]).nullish(),
     turnstile_site_key: z.string().nullish(),
     membership_price_1m: z.coerce.number().nullish(),

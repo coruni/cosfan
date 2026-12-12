@@ -54,7 +54,7 @@ const seo = ctx.seo({
   noIndex: true,
 });
 
-type Control = 'switch' | 'image' | 'textarea' | 'text';
+type Control = 'switch' | 'image' | 'textarea' | 'text' | 'select';
 
 /**
  * 字段类型判定（顺序有意义）：
@@ -66,6 +66,9 @@ type Control = 'switch' | 'image' | 'textarea' | 'text';
  * 5. 其余 → 单行。
  */
 function controlOf(item: ConfigItem): Control {
+  // 暴露等级阈值之类需要固定枚举的键，用下拉选择
+  if (item.key === 'content_nsfw_blur_min_exposure') return 'select';
+
   const value = item.value.toLowerCase();
   if (value === 'true' || value === 'false') return 'switch';
 
@@ -79,6 +82,15 @@ function controlOf(item: ConfigItem): Control {
   if (value.length > 60 || key.includes('content') || key.includes('message')) return 'textarea';
   return 'text';
 }
+
+/** 固定枚举配置项的可选值 */
+const CONFIG_SELECT_OPTIONS: Record<string, Array<{ value: string; label: string }>> = {
+  content_nsfw_blur_min_exposure: [
+    { value: 'OFF', label: locale === 'zh' ? '不生成模糊图' : 'Off (no blur)' },
+    { value: 'PARTIAL', label: locale === 'zh' ? '部分暴露以上（推荐）' : 'Partial and above' },
+    { value: 'EXPLICIT', label: locale === 'zh' ? '仅明确裸露' : 'Explicit only' },
+  ],
+};
 
 const itemsJson = JSON.stringify(
   items.map((item) => ({ id: item.id, key: item.key, value: item.value, description: item.description })),
@@ -176,6 +188,13 @@ const itemsJson = JSON.stringify(
                         data-config-value={item.key}
                         rows={3}
                       >{item.value}</Textarea>
+                    ) : controlOf(item) === 'select' ? (
+                      <Select
+                        id={`cfg-${item.key}`}
+                        data-config-value={item.key}
+                        value={item.value}
+                        options={CONFIG_SELECT_OPTIONS[item.key] ?? [{ value: item.value, label: item.value }]}
+                      />
                     ) : controlOf(item) === 'image' ? (
                       <div class="flex items-center gap-2">
                         <Input

@@ -14,6 +14,7 @@ import { getDb } from '../db/client';
 import { env } from '../env';
 import { isModerationConfigured, moderateImageBase64, type ModerationViolation } from './client';
 import { cacheDel, cacheKey } from '../cache';
+import { applyModerationToMedia, classifyExposure, isNsfwLevel, isBakeEligible, ensureBakedBatch, loadBlurThreshold } from '../media';
 
 const MAX_ATTEMPTS = 5;
 const POLL_INTERVAL_MS = 5_000;
@@ -103,6 +104,9 @@ async function runJob(jobId: bigint): Promise<void> {
     const imageResults: JobResultImage[] = [];
     let imageNsfw = false;
     let fatalError: string | null = null;
+    // 达到烘焙阈值、需要生成模糊派生图的图片（循环后统一烘焙）
+    const bakeTargets: Array<{ url: string; articleId: number }> = [];
+    const blurThreshold = await loadBlurThreshold();
 
     if (uniqueUrls.length === 0) {
       // 没有图片：纯文字文章，跳过图片审核（openmoderate 是图片审核）
@@ -131,9 +135,22 @@ async function runJob(jobId: bigint): Promise<void> {
       }
       imageResults.push({ url, ok: true, isSafe: r.isSafe, violations: r.violations });
       if (!r.isSafe && r.violations.some(isNsfwViolation)) imageNsfw = true;
+      // 回填媒体库：该图暴露等级（明确裸露 / 部分暴露 / 擦边 / 安全）
+      const cls = classifyExposure(r.violations);
+      if (isNsfwLevel(cls.exposure)) imageNsfw = true;
+      void applyModerationToMedia(url, r.violations).catch(() => {});
+      // 达到烘焙阈值 → 收集，循环结束后统一生成模糊派生图
+      if (isBakeEligible(cls.exposure, blurThreshold)) {
+        bakeTargets.push({ url, articleId: Number(article.id) });
+      }
     }
 
     if (fatalError) throw new Error(fatalError);
+
+    // 生成烘焙模糊图（worker 内 await，保证任务 DONE 时派生图已就绪；单张失败不影响整体）
+    if (bakeTargets.length > 0) {
+      await ensureBakedBatch(bakeTargets, blurThreshold).catch(() => {});
+    }
 
     const summary = {
       images: imageResults,

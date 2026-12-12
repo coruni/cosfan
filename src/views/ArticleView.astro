@@ -249,7 +249,27 @@ const jsonLd = [
         {
           imageUrls.length > 0 ? (
             <>
-              <ImageGallery images={imageUrls} {t} priority />
+              {article.nsfwBlurred && (
+                <div class="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
+                  <div class="flex items-start gap-3">
+                    <Icon name="eye-off" size={20} class="mt-0.5 text-amber-600" />
+                    <div>
+                      <p class="text-sm font-medium">{t('article.nsfwBlurredTitle')}</p>
+                      <p class="text-muted-foreground text-sm">{t('article.nsfwBlurredDesc')}</p>
+                    </div>
+                  </div>
+                  <a
+                    href={session.isAuthenticated ? localizePath('/settings', locale) : localizePath(`/login?redirect=${encodeURIComponent(pathname)}`, locale)}
+                    class="shrink-0"
+                  >
+                    <Button variant="outline" size="sm">
+                      {session.isAuthenticated ? t('article.nsfwBlurredAction') : t('article.nsfwBlurredLogin')}
+                    </Button>
+                  </a>
+                </div>
+              )}
+
+              <ImageGallery images={imageUrls} {t} priority blurred={article.blurredImages ?? []} />
 
               {!canViewAllImages && remainingImages > 0 && (
                 <div class="flex flex-col items-center justify-center space-y-4 border-t py-10">

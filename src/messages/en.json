@@ -197,7 +197,8 @@
       "roles": "Role Management",
       "comments": "Comment Management",
       "settings": "System Settings",
-      "backToFront": "Back to Frontend"
+      "backToFront": "Back to Frontend",
+      "media": "Media"
     }
   },
   "home": {
@@ -295,6 +296,8 @@
     "commentNotificationDesc": "Notify me when someone comments",
     "likeNotification": "Like Notifications",
     "likeNotificationDesc": "Notify me when someone likes",
+    "nsfwView": "Show sensitive content",
+    "nsfwViewDesc": "When on, original images show directly on gallery pages; when off, sensitive images appear blurred",
     "about": "About",
     "version": "Version",
     "userAgreement": "User Agreement",
@@ -816,6 +819,10 @@
     "passwordCopied": "Password copied",
     "extractionCodeCopied": "Extraction code copied",
     "remainingImages": "{count} more images locked",
+    "nsfwBlurredTitle": "Sensitive content is blurred",
+    "nsfwBlurredDesc": "Adult-oriented images are shown blurred by default. Turn on \"Show sensitive content\" in settings to view originals.",
+    "nsfwBlurredAction": "Open settings",
+    "nsfwBlurredLogin": "Log in to enable",
     "payToView": "Pay ¥{price} to view full content",
     "vipCanViewAll": "VIP members can view all",
     "loginToViewMore": "Login to view more content",
@@ -892,7 +899,8 @@
       "openImage": "Open image {index}",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
-      "imageAlt": "Gallery image {index}"
+      "imageAlt": "Gallery image {index}",
+      "blurred": "Sensitive · blurred"
     },
     "userDropdown": {
       "login": "Login",

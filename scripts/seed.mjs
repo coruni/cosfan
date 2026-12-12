@@ -359,6 +359,7 @@ async function main() {
       ['content_list_require_login', 'false', 'content', '列表页是否需登录'],
       ['content_default_nsfw', 'false', 'content', '默认标记为 NSFW'],
       ['content_comment_audit', 'false', 'content', '评论是否需审核'],
+      ['content_nsfw_blur_min_exposure', 'PARTIAL', 'content', '生成烘焙模糊图的最低暴露等级（OFF 关闭 / PARTIAL 部分暴露以上 / EXPLICIT 仅明确裸露）'],
       // payment —— 开关
       ['payment_alipay_enabled', 'true', 'payment', '启用支付宝'],
       ['payment_wechat_enabled', 'true', 'payment', '启用微信支付'],

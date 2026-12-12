@@ -1,0 +1,298 @@
+---
+/**
+ * 后台媒体管理：图片缩略图网格 + 暴露等级 / 烘焙筛选 + 行内改暴露等级、切换烘焙标记。
+ *
+ * 媒体库把「图片本身的属性」（是否烘焙派生图 / 暴露等级 / 审核状态）集中管理，
+ * 与文章里的图集展示位置解耦。暴露等级由 openmoderate 审核自动回填，也可人工修正。
+ */
+import AdminLayout from '@/layouts/AdminLayout.astro';
+import Card from '@/components/ui/Card.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import Badge from '@/components/ui/Badge.astro';
+import Button from '@/components/ui/Button.astro';
+import Icon from '@/components/ui/Icon.astro';
+import EmptyState from '@/components/common/EmptyState.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import { mediaPageData } from '@/lib/media';
+import { EXPOSURE_LEVELS, exposureLabel, bakeCoverageStats } from '@/lib/media';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+const isZh = locale === 'zh';
+
+const PAGE_SIZE = 24;
+const page = intParam(Astro.url, 'page', 1);
+const exposureFilter = Astro.url.searchParams.get('exposure') ?? '';
+const bakedFilter = Astro.url.searchParams.get('baked') ?? '';
+const keyword = Astro.url.searchParams.get('q') ?? '';
+
+const basePath = localizePath('/dashboard/media', locale);
+
+const { list, stats } = await mediaPageData({
+  page,
+  limit: PAGE_SIZE,
+  exposure: exposureFilter || undefined,
+  baked: bakedFilter || undefined,
+  keyword: keyword || undefined,
+});
+
+const bake = await bakeCoverageStats();
+const THRESHOLD_LABEL: Record<string, string> = {
+  OFF: isZh ? '关闭' : 'Off',
+  PARTIAL: isZh ? '部分暴露以上' : 'Partial+',
+  EXPLICIT: isZh ? '仅明确裸露' : 'Explicit only',
+};
+
+const totalPages = Math.max(1, Math.ceil(list.meta.total / PAGE_SIZE));
+
+const seo = ctx.seo({
+  title: isZh ? '媒体管理' : 'Media',
+  description: isZh ? '统一管理图片资产与暴露等级' : 'Manage image assets and exposure levels',
+  canonical: basePath,
+  noIndex: true,
+});
+
+const EXPOSURE_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' | 'outline'> = {
+  UNREVIEWED: 'outline',
+  SAFE: 'secondary',
+  SUGGESTIVE: 'default',
+  PARTIAL: 'default',
+  EXPLICIT: 'destructive',
+};
+
+const buildUrl = (patch: Record<string, string | number | undefined>) =>
+  withQuery(basePath, {
+    q: keyword || undefined,
+    exposure: exposureFilter || undefined,
+    baked: bakedFilter || undefined,
+    page: page > 1 ? page : undefined,
+    ...patch,
+  });
+
+function fmtSize(bytes: number | null): string {
+  if (!bytes) return '—';
+  if (bytes < 1024) return `${bytes} B`;
+  if (bytes < 1024 * 1024) return `${(bytes / 1024).toFixed(0)} KB`;
+  return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
+}
+
+const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposureLabel(lv, locale) }));
+---
+
+<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active="/dashboard/media">
+  <div class="space-y-6">
+    <div class="flex flex-wrap items-end justify-between gap-4">
+      <div>
+        <h1 class="text-2xl font-bold">{isZh ? '媒体管理' : 'Media Library'}</h1>
+        <p class="text-muted-foreground text-sm">
+          {isZh ? '统一管理图片资产：暴露等级分级、烘焙图标记、审核状态' : 'Manage image assets: exposure grading, baked-image flags, moderation status'}
+        </p>
+      </div>
+      <div class="flex flex-wrap gap-2 text-sm">
+        <Badge variant="outline">{isZh ? '总数' : 'Total'} {stats.total}</Badge>
+        <Badge variant="secondary">{isZh ? '烘焙图' : 'Baked'} {stats.baked}</Badge>
+        <Badge variant="outline">{isZh ? '原图' : 'Original'} {stats.original}</Badge>
+        <Badge variant="destructive">{isZh ? '明确裸露' : 'Explicit'} {stats.byExposure.EXPLICIT ?? 0}</Badge>
+        <Badge variant="outline">{isZh ? '未审' : 'Unreviewed'} {stats.byExposure.UNREVIEWED ?? 0}</Badge>
+      </div>
+    </div>
+
+    {/* 烘焙模糊覆盖概览 */}
+    <Card>
+      <CardContent class="flex flex-wrap items-center justify-between gap-3 p-4 text-sm">
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="inline-flex items-center gap-1.5 font-medium">
+            <Icon name="eye-off" size={16} class="text-muted-foreground" />
+            {isZh ? '敏感图模糊' : 'Sensitive blur'}
+          </span>
+          <Badge variant="outline">
+            {isZh ? '阈值' : 'Threshold'}: {THRESHOLD_LABEL[bake.threshold] ?? bake.threshold}
+          </Badge>
+          <Badge variant="secondary">{isZh ? '应烘焙' : 'Eligible'} {bake.eligible}</Badge>
+          <Badge variant="secondary">{isZh ? '已烘焙' : 'Baked'} {bake.baked}</Badge>
+          {bake.pending > 0 && (
+            <Badge variant="destructive">{isZh ? '待烘焙' : 'Pending'} {bake.pending}</Badge>
+          )}
+        </div>
+        <div class="flex items-center gap-2">
+          <a href={localizePath('/dashboard/settings?group=content', locale)}>
+            <Button variant="link" size="sm">{isZh ? '调整阈值' : 'Change threshold'}</Button>
+          </a>
+          <Button
+            variant="outline"
+            size="sm"
+            data-rebake
+            disabled={bake.pending === 0}
+          >
+            {isZh ? '重建烘焙图' : 'Rebake pending'}
+          </Button>
+        </div>
+      </CardContent>
+    </Card>
+
+    {/* 筛选条 */}
+    <Card>
+      <CardContent class="flex flex-wrap items-center gap-3 p-4">
+        <form action={basePath} method="get" class="flex flex-wrap items-center gap-2">
+          <input
+            type="text"
+            name="q"
+            value={keyword}
+            placeholder={isZh ? '搜索文件名 / 路径' : 'Search filename / path'}
+            class="border-input h-9 w-56 rounded-md border bg-transparent px-3 text-sm"
+          />
+          {exposureFilter && <input type="hidden" name="exposure" value={exposureFilter} />}
+          {bakedFilter && <input type="hidden" name="baked" value={bakedFilter} />}
+          <Button type="submit" size="sm" variant="outline">{isZh ? '搜索' : 'Search'}</Button>
+        </form>
+
+        <div class="flex flex-wrap items-center gap-1">
+          <span class="text-muted-foreground mr-1 text-xs">{isZh ? '暴露等级' : 'Exposure'}:</span>
+          <a href={buildUrl({ exposure: undefined, page: undefined })} class={`rounded px-2 py-1 text-xs ${!exposureFilter ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+            {isZh ? '全部' : 'All'}
+          </a>
+          {EXPOSURE_LEVELS.map((lv) => (
+            <a
+              href={buildUrl({ exposure: lv, page: undefined })}
+              class={`rounded px-2 py-1 text-xs ${exposureFilter === lv ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
+            >
+              {exposureLabel(lv, locale)} {stats.byExposure[lv] ?? 0}
+            </a>
+          ))}
+        </div>
+
+        <div class="flex items-center gap-1">
+          <span class="text-muted-foreground mr-1 text-xs">{isZh ? '类型' : 'Type'}:</span>
+          <a href={buildUrl({ baked: undefined, page: undefined })} class={`rounded px-2 py-1 text-xs ${!bakedFilter ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+            {isZh ? '全部' : 'All'}
+          </a>
+          <a href={buildUrl({ baked: '1', page: undefined })} class={`rounded px-2 py-1 text-xs ${bakedFilter === '1' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+            {isZh ? '烘焙图' : 'Baked'}
+          </a>
+          <a href={buildUrl({ baked: '0', page: undefined })} class={`rounded px-2 py-1 text-xs ${bakedFilter === '0' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+            {isZh ? '原图' : 'Original'}
+          </a>
+        </div>
+      </CardContent>
+    </Card>
+
+    {
+      list.data.length === 0 ? (
+        <EmptyState
+          icon="image"
+          title={isZh ? '媒体库为空' : 'No media'}
+          description={isZh ? '上传图片或保存带图文章后，会在这里出现' : 'Images appear here after upload or saving an article with images'}
+        />
+      ) : (
+        <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
+          {list.data.map((m) => (
+            <div class="bg-card overflow-hidden rounded-lg border shadow-sm" data-media-id={m.id}>
+              <div class="bg-muted relative aspect-square">
+                <img src={m.url} alt={m.filename ?? ''} loading="lazy" class="size-full object-cover" />
+                <div class="absolute left-1 top-1 flex flex-col gap-1">
+                  <Badge variant={EXPOSURE_VARIANT[m.exposure] ?? 'outline'} class="text-[10px]">
+                    {exposureLabel(m.exposure, locale)}
+                  </Badge>
+                  {m.isBaked && (
+                    <Badge class="text-[10px]" variant="secondary">{isZh ? '烘焙' : 'Baked'}</Badge>
+                  )}
+                </div>
+              </div>
+              <div class="space-y-2 p-2">
+                <div class="text-muted-foreground truncate text-[11px]" title={m.url}>
+                  {m.filename || m.url.split('/').pop()}
+                </div>
+                <div class="text-muted-foreground flex items-center justify-between text-[11px]">
+                  <span>{m.width && m.height ? `${m.width}×${m.height}` : '—'}</span>
+                  <span>{fmtSize(m.size)}</span>
+                </div>
+                {/* 行内：改暴露等级 */}
+                <select
+                  class="border-input h-7 w-full rounded border bg-transparent px-1 text-xs"
+                  data-media-exposure={m.id}
+                >
+                  {exposureOptions.map((opt) => (
+                    <option value={opt.value} selected={opt.value === m.exposure}>{opt.label}</option>
+                  ))}
+                </select>
+                {/* 行内：切换烘焙标记 */}
+                <button
+                  type="button"
+                  data-media-baked={m.id}
+                  data-baked={String(m.isBaked)}
+                  class={`w-full rounded px-2 py-1 text-xs ${m.isBaked ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`}
+                >
+                  {m.isBaked ? (isZh ? '✓ 烘焙图（点击取消）' : '✓ Baked (click to clear)') : (isZh ? '标记为烘焙图' : 'Mark as baked')}
+                </button>
+                {m.articleTitle && (
+                  <div class="text-muted-foreground truncate text-[10px]" title={m.articleTitle}>
+                    📄 {m.articleTitle}
+                  </div>
+                )}
+              </div>
+            </div>
+          ))}
+        </div>
+      )
+    }
+
+    {totalPages > 1 && (
+      <Pagination page={page} totalPages={totalPages} buildUrl={(p) => buildUrl({ page: p > 1 ? p : undefined })} {t} />
+    )}
+  </div>
+</AdminLayout>
+
+<script>
+  /**
+   * 行内交互：改暴露等级 / 切换烘焙标记。
+   * 事件委托，无框架。
+   */
+  async function postMedia(body: Record<string, unknown>): Promise<{ ok?: boolean; message?: string } | null> {
+    try {
+      const res = await fetch('/api/admin/media', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+        body: JSON.stringify(body),
+      });
+      return await res.json().catch(() => null);
+    } catch {
+      return null;
+    }
+  }
+
+  document.querySelectorAll<HTMLSelectElement>('[data-media-exposure]').forEach((sel) => {
+    sel.addEventListener('change', async () => {
+      const id = sel.dataset.mediaExposure;
+      const exposure = sel.value;
+      const r = await postMedia({ _action: 'setExposure', id, exposure });
+      if (r?.ok) window.location.reload();
+      else window.toast?.(r?.message ?? '更新失败', 'error');
+    });
+  });
+
+  document.querySelectorAll<HTMLButtonElement>('[data-media-baked]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const id = btn.dataset.mediaBaked;
+      const next = btn.dataset.baked !== 'true';
+      const r = await postMedia({ _action: 'setBaked', id, isBaked: next });
+      if (r?.ok) window.location.reload();
+      else window.toast?.(r?.message ?? '更新失败', 'error');
+    });
+  });
+
+  // 补齐/重建烘焙模糊图
+  const rebakeBtn = document.querySelector<HTMLButtonElement>('[data-rebake]');
+  rebakeBtn?.addEventListener('click', async () => {
+    rebakeBtn.disabled = true;
+    const r = await postMedia({ _action: 'rebake' });
+    if (r?.ok) {
+      window.toast?.(r.message ?? '完成', 'success');
+      window.location.reload();
+    } else {
+      window.toast?.(r?.message ?? '操作失败', 'error');
+      rebakeBtn.disabled = false;
+    }
+  });
+</script>
