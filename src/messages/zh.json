@@ -869,7 +869,8 @@
     "downloadsCount": "{count} 个下载",
     "backToArticle": "返回图集",
     "openDownload": "打开下载链接",
-    "downloadInstructions": "点击下方链接前往网盘 / 直链下载；如有提取码请先复制。"
+    "downloadInstructions": "点击下方链接前往网盘 / 直链下载；如有提取码请先复制。",
+    "actionFailed": "操作失败，请稍后重试"
   },
   "component": {
     "article": {
@@ -932,7 +933,9 @@
       "loginToComment": "登录后才能评论",
       "commentSuccess": "评论成功",
       "commentFailed": "评论失败，请重试",
-      "commentEmpty": "评论内容不能为空"
+      "commentEmpty": "评论内容不能为空",
+      "replyingTo": "正在回复",
+      "cancelReply": "取消回复"
     }
   },
   "legal": {
@@ -1127,7 +1130,8 @@
         "status": "状态",
         "cover": "封面图",
         "avatar": "头像",
-        "characterName": "角色名称"
+        "characterName": "角色名称",
+        "background": "背景图"
       }
     },
     "payments": {

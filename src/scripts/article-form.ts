@@ -10,6 +10,7 @@ import {
   setOptions,
   upsertOption,
 } from './select';
+import { pickFiles, uploadFiles } from './upload';
 
 interface ArticleImageState {
   images: string[];
@@ -105,30 +106,6 @@ function initArticleForm(): void {
     if (imagesCount) imagesCount.textContent = String(state.images.length);
   }
 
-  async function uploadFiles(files: FileList | File[]): Promise<string[]> {
-    const urls: string[] = [];
-    for (const file of Array.from(files)) {
-      const formData = new FormData();
-      formData.append('file', file);
-      try {
-        const response = await fetch('/api/upload', {
-          method: 'POST',
-          body: formData,
-          headers: { Accept: 'application/json' },
-          credentials: 'same-origin',
-        });
-        const payload = (await response.json().catch(() => null)) as
-          | { ok?: boolean; url?: string; message?: string }
-          | null;
-        if (payload?.ok && payload.url) urls.push(payload.url);
-        else window.toast?.(payload?.message ?? form?.dataset.msgUpload ?? '', 'error');
-      } catch {
-        window.toast?.(form?.dataset.msgUpload ?? '', 'error');
-      }
-    }
-    return urls;
-  }
-
   form.querySelector('[data-add-image-url]')?.addEventListener('click', () => {
     const input = form.querySelector<HTMLInputElement>('[data-image-url]');
     const value = input?.value.trim();
@@ -141,10 +118,48 @@ function initArticleForm(): void {
   form.querySelector<HTMLInputElement>('[data-image-file]')?.addEventListener('change', async (event) => {
     const input = event.target as HTMLInputElement;
     if (!input.files?.length) return;
-    const urls = await uploadFiles(input.files);
-    state.images.push(...urls);
+    const result = await uploadFiles(input.files, (message) =>
+      window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
+    );
+    state.images.push(...result.urls);
     input.value = '';
     renderImages();
+  });
+
+  // 单图字段（封面等）：[data-upload-for] → 对应的输入框 + 预览
+  form.querySelectorAll<HTMLElement>('[data-upload-for]').forEach((button) => {
+    const inputId = button.dataset.uploadFor ?? '';
+    const target = document.getElementById(inputId) as HTMLInputElement | null;
+    if (!target) return;
+
+    button.addEventListener('click', async () => {
+      const files = await pickFiles('image/*', false);
+      if (files.length === 0) return;
+
+      const original = button.textContent;
+      button.setAttribute('disabled', 'true');
+      button.textContent = '...';
+
+      try {
+        const result = await uploadFiles(files, (message) =>
+          window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
+        );
+        const url = result.urls[0];
+        if (!url) return;
+
+        target.value = url;
+        // 预览限定在表单内查找，避免与其它表单的同名 data-preview 串台
+        const name = target.dataset.field ?? target.name;
+        const preview = form?.querySelector<HTMLImageElement>(`[data-preview="${name}"]`);
+        if (preview) {
+          preview.src = url;
+          preview.hidden = false;
+        }
+      } finally {
+        button.removeAttribute('disabled');
+        button.textContent = original;
+      }
+    });
   });
 
   // ---------------------------------------------------------------- 下载资源

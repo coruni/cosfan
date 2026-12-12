@@ -359,13 +359,33 @@ async function main() {
       ['content_list_require_login', 'false', 'content', '列表页是否需登录'],
       ['content_default_nsfw', 'false', 'content', '默认标记为 NSFW'],
       ['content_comment_audit', 'false', 'content', '评论是否需审核'],
-      // payment
+      // payment —— 开关
       ['payment_alipay_enabled', 'true', 'payment', '启用支付宝'],
       ['payment_wechat_enabled', 'true', 'payment', '启用微信支付'],
       ['payment_epay_enabled', 'false', 'payment', '启用易支付'],
       ['payment_epay_alipay_enabled', 'false', 'payment', '易支付-支付宝'],
       ['payment_epay_wxpay_enabled', 'false', 'payment', '易支付-微信'],
       ['payment_epay_usdt_enabled', 'false', 'payment', '易支付-USDT'],
+      // payment —— 回调（三种渠道共用）
+      ['payment_notify_url', '', 'payment', '支付回调 URL（异步通知）'],
+      ['payment_return_url', '', 'payment', '支付返回 URL（同步跳回）'],
+      // payment —— 支付宝
+      ['payment_alipay_app_id', '', 'payment', '支付宝 AppID'],
+      ['payment_alipay_gateway', 'https://openapi.alipay.com/gateway.do', 'payment', '支付宝网关'],
+      ['payment_alipay_private_key', '', 'payment', '支付宝应用私钥'],
+      ['payment_alipay_public_key', '', 'payment', '支付宝公钥'],
+      // payment —— 微信
+      ['payment_wechat_app_id', '', 'payment', '微信 AppID'],
+      ['payment_wechat_mch_id', '', 'payment', '微信商户号'],
+      ['payment_wechat_serial_no', '', 'payment', '微信证书序列号'],
+      ['payment_wechat_api_key', '', 'payment', '微信支付 APIv3 密钥'],
+      ['payment_wechat_private_key', '', 'payment', '微信支付商户私钥'],
+      ['payment_wechat_public_key', '', 'payment', '微信支付平台公钥'],
+      // payment —— 易支付
+      ['payment_epay_gateway', '', 'payment', '易支付网关地址'],
+      ['payment_epay_app_id', '', 'payment', '易支付 AppID（商户号）'],
+      ['payment_epay_app_key', '', 'payment', '易支付 AppKey（商户密钥）'],
+      ['payment_epay_notify_url', '', 'payment', '易支付回调 URL'],
       // seo
       ['seo_home_keywords', 'coser 图集,cosplay 写真,二次元图库', 'seo', '首页关键词'],
       ['seo_article_page_keywords', 'coser,图集,作品,角色', 'seo', '详情页关键词'],

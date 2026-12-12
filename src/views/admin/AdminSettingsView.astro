@@ -56,11 +56,26 @@ const seo = ctx.seo({
 
 type Control = 'switch' | 'image' | 'textarea' | 'text';
 
+/**
+ * 字段类型判定（顺序有意义）：
+ * 1. 值是 true/false → 开关。必须放在最前：密钥类字段也常是空字符串，
+ *    若先按 key 判断会误判。
+ * 2. 图片类 → 带「上传」按钮的输入框。
+ * 3. 密钥 / 证书 → 多行文本（PEM 私钥本身就是多行，单行输入会挤成一坨）。
+ * 4. 长文本 / 描述类 → 多行。
+ * 5. 其余 → 单行。
+ */
 function controlOf(item: ConfigItem): Control {
   const value = item.value.toLowerCase();
   if (value === 'true' || value === 'false') return 'switch';
+
   const key = item.key.toLowerCase();
   if (key.includes('logo') || key.includes('favicon') || key.includes('banner')) return 'image';
+
+  // 私钥 / 公钥 / API 密钥：PEM 与长串，用 textarea
+  if (key.includes('private_key') || key.includes('public_key') || key.includes('api_key')) {
+    return 'textarea';
+  }
   if (value.length > 60 || key.includes('content') || key.includes('message')) return 'textarea';
   return 'text';
 }
@@ -242,6 +257,24 @@ const itemsJson = JSON.stringify(
 
   const form = document.querySelector<HTMLFormElement>('[data-config-form]');
 
+  /**
+   * 读取一行的当前值。
+   *
+   * 开关行渲染的是自定义 Select（根节点是 div，值是内部隐藏 input），
+   * 原先只处理 HTMLInputElement / HTMLTextAreaElement，会让所有开关都被提交成空字符串
+   * ——即保存一次就把 payment_*_enabled 之类全清空。这里补上 Select 分支。
+   */
+  function readConfigValue(host: HTMLElement): string {
+    if (host instanceof HTMLInputElement || host instanceof HTMLTextAreaElement) return host.value;
+
+    // 自定义下拉：值在根节点的 [data-select-input] 上
+    const selectRoot = host.closest<HTMLElement>('[data-select]') ?? null;
+    const selectInput = selectRoot?.querySelector<HTMLInputElement>('[data-select-input]');
+    if (selectInput) return selectInput.value;
+
+    return host.textContent?.trim() ?? '';
+  }
+
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
 
@@ -250,10 +283,7 @@ const itemsJson = JSON.stringify(
         const key = input.dataset.configValue ?? '';
         const row = input.closest('[data-config-row]');
         const id = row?.querySelector<HTMLElement>('[data-remove-config]')?.dataset.removeConfig ?? '0';
-        const value =
-          input instanceof HTMLInputElement || input instanceof HTMLTextAreaElement
-            ? input.value
-            : '';
+        const value = readConfigValue(input);
         return { id: Number(id) || undefined, key, value };
       },
     );

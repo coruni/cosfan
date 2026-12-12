@@ -33,18 +33,26 @@ export function positionPanel(
   const { align = 'start', gap = 4, margin = 8, matchWidth = true } = options;
 
   const rect = trigger.getBoundingClientRect();
+
+  // 上次打开可能写下过 minWidth（matchWidth），先清掉再量，
+  // 否则换到更窄的触发器时面板仍按旧宽度撑开。
+  panel.style.removeProperty('min-width');
+
   // 面板此刻已是 display:block（只是透明），可以直接量
   const box = panel.getBoundingClientRect();
   let panelW = box.width || panel.offsetWidth;
   const panelH = box.height || panel.offsetHeight;
 
-  if (matchWidth && panelW < rect.width) {
-    panel.style.minWidth = `${Math.round(rect.width)}px`;
-    panelW = rect.width;
-  }
-
   const viewportW = document.documentElement.clientWidth;
   const viewportH = document.documentElement.clientHeight;
+
+  // 触发器本身可能比视口还宽（窄屏下的长表单），
+  // 最小宽度要跟着夹住，否则内联 min-width 会盖过 max-width 把面板撑出屏幕。
+  if (matchWidth && panelW < rect.width) {
+    const limit = viewportW - margin * 2;
+    panel.style.minWidth = `${Math.round(Math.min(rect.width, limit))}px`;
+    panelW = Math.min(rect.width, limit);
+  }
 
   let top = rect.bottom + gap;
   if (top + panelH > viewportH - margin) {
@@ -95,4 +103,5 @@ export function resetPanel(panel: HTMLElement): void {
   panel.dataset.positioned = 'false';
   panel.style.removeProperty('top');
   panel.style.removeProperty('left');
+  panel.style.removeProperty('min-width');
 }

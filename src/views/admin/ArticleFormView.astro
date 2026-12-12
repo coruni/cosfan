@@ -223,7 +223,25 @@ const STATUS_OPTIONS = [
 
             <div class="space-y-2">
               <Label for="cover">{locale === 'zh' ? '封面' : 'Cover'}</Label>
-              <Input id="cover" name="cover" value={article?.cover ?? ''} placeholder="https://" />
+              <div class="flex items-center gap-2">
+                <Input
+                  id="cover"
+                  name="cover"
+                  data-field="cover"
+                  value={article?.cover ?? ''}
+                  placeholder="https://"
+                />
+                <Button type="button" variant="outline" size="sm" data-upload-for="cover">
+                  {t('common.upload')}
+                </Button>
+              </div>
+              <img
+                data-preview="cover"
+                alt=""
+                class="bg-muted size-16 rounded object-cover"
+                src={article?.cover ?? undefined}
+                hidden={!article?.cover}
+              />
             </div>
           </CardContent>
         </Card>

@@ -203,6 +203,40 @@ const jsonLd = [
               <Icon name="message-circle" size={16} />
               {article.commentCount}
             </span>
+
+            {/*
+              点赞 / 收藏：按钮始终渲染，靠 data-active 驱动样式。
+              未登录时 data-authenticated="false"，点击直接跳登录页（带 redirect 回跳）。
+            */}
+            <button
+              type="button"
+              data-engagement="like"
+              data-article-id={article.id}
+              data-active={article.isLiked ? 'true' : 'false'}
+              data-authenticated={session.isAuthenticated ? 'true' : 'false'}
+              data-login-path={localizePath('/login', locale)}
+              aria-pressed={article.isLiked ? 'true' : 'false'}
+              aria-label={article.isLiked ? t('article.aria.unlike') : t('article.aria.like')}
+              class="group inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent data-[active=true]:text-red-500"
+            >
+              <Icon name="heart" size={16} class="group-data-[active=true]:fill-current" />
+              <span data-engagement-count>{article.likes ?? 0}</span>
+            </button>
+
+            <button
+              type="button"
+              data-engagement="favorite"
+              data-article-id={article.id}
+              data-active={article.isFavorited ? 'true' : 'false'}
+              data-authenticated={session.isAuthenticated ? 'true' : 'false'}
+              data-login-path={localizePath('/login', locale)}
+              aria-pressed={article.isFavorited ? 'true' : 'false'}
+              aria-label={article.isFavorited ? t('article.aria.unfavorite') : t('article.aria.favorite')}
+              class="group inline-flex items-center gap-1 rounded-md px-2 py-1 transition-colors hover:bg-accent data-[active=true]:text-amber-500"
+            >
+              <Icon name="bookmark" size={16} class="group-data-[active=true]:fill-current" />
+              <span data-engagement-count>{article.favoriteCount ?? 0}</span>
+            </button>
           </div>
 
           {

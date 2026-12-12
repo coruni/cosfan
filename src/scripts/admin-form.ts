@@ -4,8 +4,7 @@
  * 2. 图片字段支持本地选择上传（复用 /api/upload）
  */
 import { setValue } from './select';
-
-const UPLOAD_URL = '/api/upload';
+import { pickFiles, uploadFiles } from './upload';
 
 interface AdminRow {
   id?: number | string;
@@ -141,56 +140,40 @@ function initRows(root: ParentNode = document): void {
 
   // 图片上传
   root.querySelectorAll<HTMLElement>('[data-upload-for]').forEach((button) => {
-    const input = document.getElementById(button.dataset.uploadFor ?? '');
+    const inputId = button.dataset.uploadFor ?? '';
+    const input = document.getElementById(inputId) as HTMLInputElement | null;
     if (!input) return;
 
-    button.addEventListener('click', () => {
-      const picker = document.createElement('input');
-      picker.type = 'file';
-      picker.accept = 'image/*';
-      picker.addEventListener('change', async () => {
-        const file = picker.files?.[0];
-        if (!file) return;
+    button.addEventListener('click', async () => {
+      const files = await pickFiles('image/*', false);
+      if (files.length === 0) return;
 
-        const formData = new FormData();
-        formData.append('file', file);
+      const original = button.textContent;
+      button.setAttribute('disabled', 'true');
+      button.textContent = '...';
 
-        const original = button.textContent;
-        button.setAttribute('disabled', 'true');
-        button.textContent = '...';
+      try {
+        const result = await uploadFiles(files, (message) =>
+          window.toast?.(message || button.dataset.msgUpload || '', 'error'),
+        );
+        const url = result.urls[0];
+        if (!url) return;
 
-        try {
-          const response = await fetch(UPLOAD_URL, {
-            method: 'POST',
-            body: formData,
-            headers: { Accept: 'application/json' },
-            credentials: 'same-origin',
-          });
-          const payload = (await response.json().catch(() => null)) as
-            | { ok?: boolean; url?: string; message?: string }
-            | null;
+        input.value = url;
 
-          if (!payload?.ok || !payload.url) {
-            window.toast?.(payload?.message ?? '', 'error');
-            return;
-          }
-
-          (input as HTMLInputElement).value = payload.url;
-          const preview = document.querySelector<HTMLImageElement>(
-            `[data-preview="${(input as HTMLInputElement).dataset.field ?? ''}"]`,
-          );
-          if (preview) {
-            preview.src = payload.url;
-            preview.hidden = false;
-          }
-        } catch {
-          window.toast?.('', 'error');
-        } finally {
-          button.removeAttribute('disabled');
-          button.textContent = original;
+        // 预览图要在同一个表单 / 弹窗范围内找：
+        // 页面里同时存在 create-* 与 edit-* 两套 data-preview，用全局选择器会串台
+        const scope = input.closest('form') ?? document;
+        const name = input.dataset.field ?? input.name;
+        const preview = scope.querySelector<HTMLImageElement>(`[data-preview="${name}"]`);
+        if (preview) {
+          preview.src = url;
+          preview.hidden = false;
         }
-      });
-      picker.click();
+      } finally {
+        button.removeAttribute('disabled');
+        button.textContent = original;
+      }
     });
   });
 }

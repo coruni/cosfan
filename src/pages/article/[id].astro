@@ -1,14 +1,21 @@
 ---
 import ArticleView from '@/views/ArticleView.astro';
 import NotFoundView from '@/views/NotFoundView.astro';
-import { getArticle } from '@/lib/api/endpoints';
+import { getArticle, recordArticleView } from '@/lib/api/endpoints';
 import { pageContext } from '@/lib/page';
 
 const { id } = Astro.params;
 if (!id) return Astro.redirect('/');
 
 const { session } = await pageContext(Astro);
-const article = await getArticle(id, session.isAuthenticated ? session.auth : undefined);
+const auth = session.isAuthenticated ? session.auth : undefined;
+
+// 先记浏览量 / 浏览历史，再取数据：
+// recordArticleView 会清掉 article:{id} 缓存，随后 getArticle 重新查询，
+// 页面上展示的 views 就是本次访问之后的值。顺序反过来会看到一个旧值。
+await recordArticleView(Number(id), auth);
+
+const article = await getArticle(id, auth);
 
 // 查不到（已删除 / NSFW 未登录 / 上游无此 ID）→ 同 URL 返回 404，不做跳转
 if (!article) Astro.response.status = 404;

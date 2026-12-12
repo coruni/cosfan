@@ -10,7 +10,7 @@ import type { z } from 'zod';
 import { randomBytes } from 'node:crypto';
 import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
-import { cached, cacheKey, cacheDel } from '../cache';
+import { cached, cacheKey, cacheDel, cacheInvalidate } from '../cache';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
 import * as M from '../db/mappers';
@@ -536,17 +536,45 @@ export async function getComments(
 
   const rows = await db.comment.findMany({
     where: { articleId: BigInt(id), parentId: null, status: 'VISIBLE' },
-    include: {
-      user: true,
-      replies: { where: { status: 'VISIBLE' }, include: { user: true }, orderBy: { createdAt: 'asc' } },
-    },
+    include: { user: true },
     orderBy: { createdAt: 'desc' },
     skip: (page - 1) * limit,
     take: limit,
   });
 
+  // 回复按 rootId 聚合，而不是只取 parentId 的直接子级：
+  // 「回复某条二级回复」时，新评论的 parentId 指向那条二级回复，
+  // 用 replies 关系（只查直接子级）会把它漏掉，看起来像回复丢失。
+  // 这里一把查出所有属于这些顶层评论的回复，再按 rootId 分组。
+  const rootIds = rows.map((row) => row.id);
+  const flatReplies = rootIds.length
+    ? await db.comment.findMany({
+        where: {
+          articleId: BigInt(id),
+          status: 'VISIBLE',
+          OR: [{ rootId: { in: rootIds } }, { parentId: { in: rootIds } }],
+        },
+        include: { user: true, parent: { include: { user: true } } },
+        orderBy: { createdAt: 'asc' },
+      })
+    : [];
+
+  const repliesByRoot = new Map<number, typeof flatReplies>();
+  for (const reply of flatReplies) {
+    // 二级回复的 rootId 指向顶层；一级回复（无 rootId）由 parentId 归属
+    const rootKey = Number(reply.rootId ?? reply.parentId ?? 0);
+    if (!rootKey) continue;
+    const bucket = repliesByRoot.get(rootKey);
+    if (bucket) bucket.push(reply);
+    else repliesByRoot.set(rootKey, [reply]);
+  }
+
   void auth;
-  return rows.map(M.mapComment).map((item) => commentSchema.parse(item));
+  return rows
+    .map((row) =>
+      M.mapComment({ ...row, replies: repliesByRoot.get(Number(row.id)) ?? [] }),
+    )
+    .map((item) => commentSchema.parse(item));
 }
 
 export async function getCommentCount(articleId: string | number): Promise<number> {
@@ -969,6 +997,156 @@ export async function getBrowseHistory(
     page,
     limit,
   );
+}
+
+/**
+ * 点赞 / 收藏开关。
+ *
+ * 两张表都是 (userId, articleId) 复合主键，没有自增 id，
+ * 因此用 upsert / deleteMany 而不是 create / delete。
+ * 计数走 increment / decrement，避免「先读后写」在并发下丢更新；
+ * 计数下限用 updateMany + where 兜住，不让它变成负数。
+ */
+async function toggleJoin(
+  table: 'like' | 'favorite',
+  articleId: number,
+  auth: AuthContext,
+): Promise<{ ok: boolean; active: boolean; count: number }> {
+  const db = getDb();
+  const userId = await userIdOfSession(auth.token);
+  if (!db || !userId || !articleId) return { ok: false, active: false, count: 0 };
+
+  const key = { userId: BigInt(userId), articleId: BigInt(articleId) };
+  const article = await db.article.findUnique({
+    where: { id: BigInt(articleId) },
+    select: { id: true },
+  });
+  if (!article) return { ok: false, active: false, count: 0 };
+
+  if (table === 'like') {
+    const existing = await db.articleLike.findUnique({ where: { userId_articleId: key } });
+    if (existing) {
+      await db.$transaction([
+        db.articleLike.delete({ where: { userId_articleId: key } }),
+        db.article.update({
+          where: { id: BigInt(articleId) },
+          data: { likes: { decrement: 1 } },
+        }),
+      ]);
+      // 兜住负数（历史上可能有种子数据没同步计数）
+      await db.article.updateMany({
+        where: { id: BigInt(articleId), likes: { lt: 0 } },
+        data: { likes: 0 },
+      });
+    } else {
+      await db.$transaction([
+        db.articleLike.create({ data: key }),
+        db.article.update({
+          where: { id: BigInt(articleId) },
+          data: { likes: { increment: 1 } },
+        }),
+      ]);
+    }
+    const row = await db.article.findUnique({
+      where: { id: BigInt(articleId) },
+      select: { likes: true },
+    });
+    await cacheDel(cacheKey.article(articleId));
+    await cacheInvalidate('article:list');
+    return { ok: true, active: !existing, count: Number(row?.likes ?? 0) };
+  }
+
+  const existing = await db.favorite.findUnique({ where: { userId_articleId: key } });
+  if (existing) {
+    await db.$transaction([
+      db.favorite.delete({ where: { userId_articleId: key } }),
+      db.article.update({
+        where: { id: BigInt(articleId) },
+        data: { favoriteCount: { decrement: 1 } },
+      }),
+    ]);
+    await db.article.updateMany({
+      where: { id: BigInt(articleId), favoriteCount: { lt: 0 } },
+      data: { favoriteCount: 0 },
+    });
+  } else {
+    await db.$transaction([
+      db.favorite.create({ data: key }),
+      db.article.update({
+        where: { id: BigInt(articleId) },
+        data: { favoriteCount: { increment: 1 } },
+      }),
+    ]);
+  }
+  const row = await db.article.findUnique({
+    where: { id: BigInt(articleId) },
+    select: { favoriteCount: true },
+  });
+  await cacheDel(cacheKey.article(articleId));
+  await cacheInvalidate('article:list');
+  return { ok: true, active: !existing, count: Number(row?.favoriteCount ?? 0) };
+}
+
+/** 点赞开关（已赞则取消） */
+export async function toggleLike(
+  articleId: number,
+  auth: AuthContext,
+): Promise<{ ok: boolean; active: boolean; count: number }> {
+  return toggleJoin('like', articleId, auth);
+}
+
+/** 收藏开关（已收藏则取消） */
+export async function toggleFavorite(
+  articleId: number,
+  auth: AuthContext,
+): Promise<{ ok: boolean; active: boolean; count: number }> {
+  return toggleJoin('favorite', articleId, auth);
+}
+
+/** 单篇文章的点赞 / 收藏状态（详情页用） */
+export async function getArticleFlags(
+  articleId: number,
+  auth?: AuthContext,
+): Promise<{ isLiked: boolean; isFavorited: boolean }> {
+  const flags = await personalFlags(auth, [BigInt(articleId)]);
+  return flags.get(articleId) ?? { isLiked: false, isFavorited: false };
+}
+
+/**
+ * 记录浏览历史 + 浏览量 +1。
+ *
+ * 浏览量每次访问都自增；历史行按 (userId, articleId) 唯一，
+ * 重复访问只刷新 createdAt 把该条顶到最前，不产生多条记录。
+ * 匿名用户不写历史（没有 userId），只累加浏览量。
+ */
+export async function recordArticleView(
+  articleId: number,
+  auth?: AuthContext,
+): Promise<void> {
+  const db = getDb();
+  if (!db || !articleId) return;
+
+  const userId = await userIdOfSession(auth?.token);
+
+  try {
+    await db.article.update({
+      where: { id: BigInt(articleId) },
+      data: { views: { increment: 1 } },
+    });
+
+    if (userId) {
+      await db.browseHistory.upsert({
+        where: { userId_articleId: { userId: BigInt(userId), articleId: BigInt(articleId) } },
+        create: { userId: BigInt(userId), articleId: BigInt(articleId) },
+        update: { createdAt: new Date() },
+      });
+    }
+
+    // 浏览量变了，详情缓存要失效（列表页按时间排序，views 不影响列表内容）
+    await cacheDel(cacheKey.article(articleId));
+  } catch {
+    // 浏览记录是附属行为，失败不应影响页面渲染
+  }
 }
 
 async function articlesByJoin(
@@ -1594,7 +1772,30 @@ export async function adminRequest<T>(
     }
 
     case '/comment': {
-      if (method === 'DELETE') return del('comment');
+      if (method === 'DELETE') {
+        // 删除评论必须同步回退文章的 commentCount，否则前台计数永久偏高。
+        // 先取到所属文章，删完再按真实剩余数重算（比 decrement 稳：
+        // 删除父评论会级联带走子回复，减 1 对不上）。
+        const target = await db.comment.findUnique({
+          where: { id: BigInt(id) },
+          select: { articleId: true },
+        });
+        const row = await del('comment');
+        if (target) {
+          const remaining = await db.comment.count({
+            where: { articleId: target.articleId },
+          });
+          await db.article.update({
+            where: { id: target.articleId },
+            data: { commentCount: remaining },
+          });
+          await cacheDel(
+            `comment:count:${target.articleId}`,
+            cacheKey.article(Number(target.articleId)),
+          );
+        }
+        return row;
+      }
       const row = await db.comment.update({
         where: { id: BigInt(id) },
         data: pick(['content', 'status']),

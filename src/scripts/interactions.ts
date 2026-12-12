@@ -290,6 +290,26 @@ function init(): void {
     input.dispatchEvent(new Event('change', { bubbles: true }));
   });
 
+  // 点赞 / 收藏：同一个接口 POST /api/engagement
+  document.addEventListener('click', (event) => {
+    const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-engagement]');
+    if (!button || button.dataset.busy === 'true') return;
+    event.preventDefault();
+
+    const action = button.dataset.engagement;
+    const articleId = button.dataset.articleId;
+    if (!action || !articleId) return;
+
+    // 未登录：直接带去登录页，保留回跳地址
+    if (button.dataset.authenticated === 'false') {
+      const redirect = encodeURIComponent(window.location.pathname + window.location.search);
+      window.location.href = `${button.dataset.loginPath ?? '/login'}?redirect=${redirect}`;
+      return;
+    }
+
+    void toggleEngagement(button, action, articleId);
+  });
+
   // 表单自动提交（设置页开关）
   document.addEventListener('change', (event) => {
     const input = event.target as HTMLInputElement | null;
@@ -322,6 +342,67 @@ function init(): void {
       });
     });
   });
+}
+
+/**
+ * 点赞 / 收藏切换。
+ *
+ * 乐观更新：先切按钮状态与计数，请求失败再回滚。
+ * 这样点击手感不依赖网络往返，同时不出现「点了没反应」的空窗。
+ */
+async function toggleEngagement(
+  button: HTMLElement,
+  action: string,
+  articleId: string,
+): Promise<void> {
+  const previous = button.dataset.active === 'true';
+  const countHost = button.querySelector<HTMLElement>('[data-engagement-count]');
+  const previousCount = countHost ? Number(countHost.textContent ?? '0') : 0;
+
+  const apply = (active: boolean, count?: number) => {
+    button.dataset.active = active ? 'true' : 'false';
+    button.setAttribute('aria-pressed', String(active));
+    // 文案（aria-label / 标题）由服务端渲染两套，这里靠 data-active 驱动 CSS 显示
+    if (countHost && typeof count === 'number') countHost.textContent = String(count);
+  };
+
+  button.dataset.busy = 'true';
+  apply(!previous, countHost ? previousCount + (previous ? -1 : 1) : undefined);
+
+  try {
+    const response = await fetch('/api/engagement', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'application/json',
+        'X-Requested-With': 'fetch',
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({
+        articleId,
+        action,
+        locale: document.documentElement.lang || 'zh',
+      }),
+    });
+
+    const payload = (await response.json().catch(() => null)) as
+      | { ok?: boolean; message?: string; active?: boolean; count?: number }
+      | null;
+
+    if (!response.ok || !payload?.ok) {
+      apply(previous, previousCount);
+      toast(payload?.message ?? '操作失败，请稍后重试', 'error');
+      return;
+    }
+
+    apply(Boolean(payload.active), payload.count);
+    if (payload.message) toast(payload.message, 'success');
+  } catch {
+    apply(previous, previousCount);
+    toast('网络异常，请稍后重试', 'error');
+  } finally {
+    button.dataset.busy = 'false';
+  }
 }
 
 async function submitAjax(form: HTMLFormElement): Promise<void> {

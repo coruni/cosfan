@@ -868,7 +868,8 @@
     "downloadsCount": "{count} download(s)",
     "backToArticle": "Back to Gallery",
     "openDownload": "Open Download Link",
-    "downloadInstructions": "Click a link below to download from the cloud drive / direct link. Copy the extraction code first if required."
+    "downloadInstructions": "Click a link below to download from the cloud drive / direct link. Copy the extraction code first if required.",
+    "actionFailed": "Action failed, please try again"
   },
   "component": {
     "article": {
@@ -931,7 +932,9 @@
       "loginToComment": "Login to comment",
       "commentSuccess": "Comment posted successfully",
       "commentFailed": "Failed to post comment, please try again",
-      "commentEmpty": "Comment cannot be empty"
+      "commentEmpty": "Comment cannot be empty",
+      "replyingTo": "Replying to",
+      "cancelReply": "Cancel reply"
     }
   },
   "legal": {
@@ -1126,7 +1129,8 @@
         "status": "Status",
         "cover": "Cover",
         "avatar": "Avatar",
-        "characterName": "Character name"
+        "characterName": "Character name",
+        "background": "Background"
       }
     },
     "payments": {

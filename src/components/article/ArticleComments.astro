@@ -62,33 +62,60 @@ const repliedTo = t('component.articleComments.repliedTo');
       action={action}
       method="post"
       data-ajax-form
+      data-comment-form
       data-loading={t('component.articleComments.submit')}
-      class="flex shrink-0 gap-3 border-b pb-3"
+      class="shrink-0 border-b pb-3"
     >
       <input type="hidden" name="articleId" value={articleId} />
       <input type="hidden" name="locale" value={locale} />
-      <Avatar
-        src={user?.avatar}
-        alt={user?.nickname ?? '?'}
-        fallback={user?.nickname ?? user?.username ?? '?'}
-        size="lg"
-        class="h-10 w-10 shrink-0"
-      />
-      <div class="flex flex-1 flex-col gap-2">
-        <textarea
-          name="content"
-          rows="2"
-          class="border-input min-h-[60px] w-full resize-none rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
-          placeholder={isAuthenticated
-            ? t('component.articleComments.placeholder')
-            : t('component.articleComments.loginToComment')}
-          disabled={!isAuthenticated}
-        ></textarea>
-        <div class="flex justify-end">
-          <Button type="submit" size="sm" disabled={!isAuthenticated}>
-            <Icon name="send" size={16} />
-            {t('component.articleComments.submit')}
-          </Button>
+      {/* 回复目标：点某条评论的「回复」时由脚本写入，根评论留空 */}
+      <input type="hidden" name="parentId" value="" data-comment-parent />
+
+      <div class="flex gap-3">
+        <Avatar
+          src={user?.avatar}
+          alt={user?.nickname ?? '?'}
+          fallback={user?.nickname ?? user?.username ?? '?'}
+          size="lg"
+          class="h-10 w-10 shrink-0"
+        />
+        <div class="flex flex-1 flex-col gap-2">
+          {/* 回复提示条：默认隐藏，选中回复对象后显示 */}
+          <div
+            data-comment-replying
+            hidden
+            class="bg-muted flex items-center justify-between gap-2 rounded-md px-2 py-1 text-xs"
+          >
+            <span class="text-muted-foreground truncate">
+              {t('component.articleComments.replyingTo')}
+              <span class="text-foreground font-medium" data-comment-replying-name></span>
+            </span>
+            <button
+              type="button"
+              data-comment-cancel-reply
+              class="text-muted-foreground hover:text-foreground shrink-0"
+              aria-label={t('component.articleComments.cancelReply')}
+            >
+              ✕
+            </button>
+          </div>
+
+          <textarea
+            name="content"
+            rows="2"
+            class="border-input min-h-[60px] w-full resize-none rounded-md border bg-transparent px-3 py-2 text-sm outline-none focus-visible:border-ring focus-visible:ring-ring/50 focus-visible:ring-[3px]"
+            placeholder={isAuthenticated
+              ? t('component.articleComments.placeholder')
+              : t('component.articleComments.loginToComment')}
+            disabled={!isAuthenticated}
+            data-comment-textarea
+          ></textarea>
+          <div class="flex justify-end">
+            <Button type="submit" size="sm" disabled={!isAuthenticated}>
+              <Icon name="send" size={16} />
+              {t('component.articleComments.submit')}
+            </Button>
+          </div>
         </div>
       </div>
     </form>
@@ -122,9 +149,17 @@ const repliedTo = t('component.articleComments.repliedTo');
                     <Icon name="heart" size={14} />
                     {comment.likes}
                   </span>
-                  <span class="text-muted-foreground text-xs">
-                    {t('component.articleComments.reply')}
-                  </span>
+                  {isAuthenticated && (
+                    <button
+                      type="button"
+                      class="text-muted-foreground hover:text-foreground text-xs"
+                      data-comment-reply
+                      data-parent-id={comment.id}
+                      data-parent-name={comment.author?.nickname ?? t('component.articleComments.user')}
+                    >
+                      {t('component.articleComments.reply')}
+                    </button>
+                  )}
                 </div>
 
                 {(comment.replies?.length ?? 0) > 0 && (
@@ -148,6 +183,17 @@ const repliedTo = t('component.articleComments.repliedTo');
                               </span>
                             </div>
                             <p class="mt-0.5 text-sm wrap-break-word">{String(reply.content ?? '')}</p>
+                            {isAuthenticated && (
+                              <button
+                                type="button"
+                                class="text-muted-foreground hover:text-foreground mt-1 text-xs"
+                                data-comment-reply
+                                data-parent-id={String(reply.id ?? '')}
+                                data-parent-name={String(author?.nickname ?? t('component.articleComments.user'))}
+                              >
+                                {t('component.articleComments.reply')}
+                              </button>
+                            )}
                           </div>
                         </div>
                       );
@@ -169,3 +215,61 @@ const repliedTo = t('component.articleComments.repliedTo');
     </div>
   </div>
 </Dialog>
+
+<script>
+  /**
+   * 评论回复。
+   *
+   * 「回复」按钮只负责把 parentId / 对方昵称写进顶部表单并聚焦输入框，
+   * 真正的提交仍走表单自身的 data-ajax-form，不做第二条提交路径。
+   */
+  function initCommentReply(): void {
+    document.querySelectorAll<HTMLFormElement>('[data-comment-form]').forEach((form) => {
+      if (form.dataset.replyBound === 'true') return;
+      form.dataset.replyBound = 'true';
+
+      const parentInput = form.querySelector<HTMLInputElement>('[data-comment-parent]');
+      const textarea = form.querySelector<HTMLTextAreaElement>('[data-comment-textarea]');
+      const banner = form.querySelector<HTMLElement>('[data-comment-replying]');
+      const nameHost = form.querySelector<HTMLElement>('[data-comment-replying-name]');
+      const cancel = form.querySelector<HTMLElement>('[data-comment-cancel-reply]');
+      if (!parentInput || !textarea) return;
+
+      const clear = () => {
+        parentInput.value = '';
+        textarea.placeholder = textarea.dataset.placeholderDefault ?? textarea.placeholder;
+        if (banner) banner.hidden = true;
+        if (nameHost) nameHost.textContent = '';
+      };
+
+      // 记住初始 placeholder，取消回复时恢复
+      textarea.dataset.placeholderDefault ??= textarea.placeholder;
+
+      document.querySelectorAll<HTMLElement>('[data-comment-reply]').forEach((button) => {
+        button.addEventListener('click', () => {
+          const id = button.dataset.parentId ?? '';
+          if (!id) return;
+          parentInput.value = id;
+          const name = button.dataset.parentName ?? '';
+          if (nameHost) nameHost.textContent = name;
+          if (banner) banner.hidden = false;
+          textarea.placeholder = `${name}`
+            ? `@${name} `
+            : textarea.dataset.placeholderDefault ?? '';
+          textarea.focus();
+        });
+      });
+
+      cancel?.addEventListener('click', () => {
+        clear();
+        textarea.focus();
+      });
+    });
+  }
+
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', initCommentReply, { once: true });
+  } else {
+    initCommentReply();
+  }
+</script>

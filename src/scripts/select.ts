@@ -354,13 +354,36 @@ function pick(el: HTMLElement, value: string): void {
 
 let globalBound = false;
 
+/**
+ * 判断一次点击是否应该算作「落在某个下拉内部」。
+ *
+ * 除了 target 本身在 [data-select] 里，还要处理 label 转发的情况：
+ * `<Label for="categoryId">` 的 for 指向的是 Select 内部的
+ * button[data-select-trigger]，点 label 时浏览器会把 click 再转发给 button。
+ * 转发前的那一次 click，target 是 label（在 [data-select] 之外），
+ * 若此时按「外部点击」关掉面板，紧接着转发来的 click 又会把它重新打开，
+ * 表现为「label 被当成触发器」——点了看着没反应，或者状态错乱。
+ * 所以 label[for] 指向的若是下拉内部的元素，这次点击也按内部处理。
+ */
+function isInsideSelect(target: HTMLElement | null): boolean {
+  if (!target) return false;
+  if (target.closest('[data-select]')) return true;
+
+  const label = target.closest('label');
+  if (!label) return false;
+  // for 指向的控件若被包在某个 [data-select] 里，这次点击属于该下拉
+  const targetId = label.getAttribute('for');
+  if (!targetId) return false;
+  return Boolean(document.getElementById(targetId)?.closest('[data-select]'));
+}
+
 function bindGlobal(): void {
   if (globalBound) return;
   globalBound = true;
 
   document.addEventListener('click', (event) => {
     const target = event.target as HTMLElement | null;
-    if (target?.closest('[data-select]')) return;
+    if (isInsideSelect(target)) return;
     document.querySelectorAll<HTMLElement>('[data-select][data-open="true"]').forEach((el) => {
       close(el);
     });

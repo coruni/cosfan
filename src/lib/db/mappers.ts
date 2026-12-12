@@ -207,6 +207,20 @@ export function mapComment(row: Row) {
                 avatar: item.user.avatar ?? null,
               }
             : null,
+          // 二级回复要显示「回复了 @某人」，前端读的是 reply.parent.author.nickname。
+          // 之前这里没有映射 parent，模板只能回退到「用户」占位。
+          parent: item.parent
+            ? {
+                id: toNum(item.parent.id),
+                author: item.parent.user
+                  ? {
+                      id: toNum(item.parent.user.id),
+                      nickname: item.parent.user.nickname ?? item.parent.user.username ?? null,
+                      avatar: item.parent.user.avatar ?? null,
+                    }
+                  : null,
+              }
+            : null,
         }))
       : [],
   };

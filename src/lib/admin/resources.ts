@@ -273,6 +273,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
         },
         { name: 'cover', label: t('admin.parodies.form.cover'), type: 'image' },
         { name: 'avatar', label: t('admin.parodies.form.avatar'), type: 'image' },
+        { name: 'background', label: t('admin.parodies.form.background'), type: 'image' },
       ],
       editFields: [
         { name: 'name', label: t('admin.parodies.form.name'), type: 'text', required: true },
@@ -289,6 +290,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
         },
         { name: 'cover', label: t('admin.parodies.form.cover'), type: 'image' },
         { name: 'avatar', label: t('admin.parodies.form.avatar'), type: 'image' },
+        { name: 'background', label: t('admin.parodies.form.background'), type: 'image' },
       ],
     },
 

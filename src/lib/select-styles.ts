@@ -9,9 +9,15 @@
 export const SELECT_TRIGGER_CLASS =
   'border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-transparent px-3 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50';
 
-/** 弹出面板 */
+/**
+ * 弹出面板。
+ * 注意：面板是 position: fixed，百分比宽度以视口为基准，
+ * 这里绝不能写 `w-full` / `min-w-full`（会变成 100vw 铺满屏幕）。
+ * 面板最窄等于触发器宽度由 popover.ts 的 matchWidth 以内联 px 处理，
+ * 宽度本身按内容收缩，并用 max-w 夹在视口内。
+ */
 export const SELECT_PANEL_CLASS =
-  'bg-popover text-popover-foreground z-[1300] hidden max-h-60 min-w-full overflow-y-auto rounded-md border p-1 opacity-0 shadow-md data-[open=true]:block data-[positioned=true]:opacity-100';
+  'bg-popover text-popover-foreground z-[1300] hidden w-max max-w-[calc(100vw_-_1rem)] max-h-60 overflow-y-auto rounded-md border p-1 opacity-0 shadow-md data-[open=true]:block data-[positioned=true]:opacity-100';
 
 /** 单个选项 */
 export const SELECT_OPTION_CLASS =
