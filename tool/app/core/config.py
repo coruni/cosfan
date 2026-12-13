@@ -1,0 +1,248 @@
+"""任务配置模型与持久化。
+
+配置分两层：
+    AppSettings    全局设置（输出目录、密码本、广告规则、网盘凭据），存成 JSON
+    JobSpec        单次任务（要处理的资源），由界面组装后交给流水线
+
+所有路径都用 str 存，跨平台读写 JSON 时不会有 Path 序列化问题。
+"""
+
+from __future__ import annotations
+
+import json
+import os
+from dataclasses import asdict, dataclass, field
+from pathlib import Path
+from typing import Any
+
+IS_WINDOWS = os.name == "nt"
+
+#: tool/ 根目录（本文件位于 tool/app/core/）
+TOOL_ROOT = Path(__file__).resolve().parents[2]
+
+#: 全局配置文件位置：优先 tool/config/，不可写时回退用户目录
+def _config_dir() -> Path:
+    candidate = TOOL_ROOT / "config"
+    try:
+        candidate.mkdir(parents=True, exist_ok=True)
+        probe = candidate / ".write_probe"
+        probe.write_text("ok", encoding="utf-8")
+        probe.unlink()
+        return candidate
+    except OSError:
+        fallback = Path.home() / ".cosfan-tool"
+        fallback.mkdir(parents=True, exist_ok=True)
+        return fallback
+
+
+CONFIG_DIR = _config_dir()
+CONFIG_FILE = CONFIG_DIR / "settings.json"
+STATE_DIR = CONFIG_DIR / "state"
+
+#: 打包产物的默认类型文件夹名。展平时这些目录作为「类别」保留，不再继续压平。
+DEFAULT_KEEP_DIRS = ["视频", "自拍", "套图", "写真", "图片", "动图", "GIF", "视频合集"]
+
+#: 常见广告文件/目录的默认清理规则（子串匹配，不区分大小写）
+DEFAULT_AD_PATTERNS = [
+    "广告",
+    "推广",
+    "加群",
+    "扫码",
+    "公众号",
+    "更多资源",
+    "更多福利",
+    "最新地址",
+    "发布页",
+    "防走失",
+    "永久域名",
+    "请勿相信",
+    "免费下载",
+    "收藏本站",
+    ".url",
+    "desktop.ini",
+    "Thumbs.db",
+    ".DS_Store",
+    "说明.txt",
+    "必看.txt",
+]
+
+#: 各类资源里可能出现的图片/视频扩展名
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".bmp", ".avif", ".heic", ".tif", ".tiff"}
+VIDEO_EXTENSIONS = {".mp4", ".mkv", ".avi", ".mov", ".wmv", ".flv", ".ts", ".m4v", ".webm", ".rmvb", ".mpg", ".mpeg"}
+
+#: 视为压缩包，解压阶段需要继续递归处理
+ARCHIVE_EXTENSIONS = {".7z", ".zip", ".rar", ".tar", ".gz", ".bz2", ".xz", ".lz4", ".zst", ".tgz"}
+
+
+@dataclass
+class StorageAccount:
+    """一个可上传的目标存储。
+
+    kind: baidu / onedrive / sharepoint / quark / aliyun
+    credentials: 各家所需的密钥（access_token、refresh_token、cookie 等）
+    """
+
+    kind: str
+    display_name: str
+    enabled: bool = False
+    remote_dir: str = "/"
+    credentials: dict[str, str] = field(default_factory=dict)
+
+    def masked(self) -> str:
+        """脱敏展示，避免界面上把 token 全露出来。"""
+        if not self.credentials:
+            return "未配置"
+        keys = list(self.credentials)
+        return f"{len(keys)} 项凭据"
+
+
+@dataclass
+class AppSettings:
+    """全局设置。"""
+
+    # 工作目录：下载、解压、打包都在这里进行
+    work_dir: str = str(TOOL_ROOT / "work")
+    # 成品输出目录
+    output_dir: str = str(TOOL_ROOT / "output")
+
+    # 界面主题：dark / light
+    theme: str = "dark"
+
+    # 解压密码试错列表（按顺序尝试，命中即停）
+    password_list: list[str] = field(default_factory=list)
+
+    # 打包密码（7z 加密口令）
+    archive_password: str = ""
+    # 是否加密文件名（-mhe=on），开启后连目录树都看不到
+    encrypt_header: bool = True
+    # zstd 压缩等级
+    zstd_level: int = 12
+    # lz4 压缩等级（7z 的 lz4 编解码器只支持有限等级）
+    lz4_level: int = 12
+
+    # 广告清理规则（子串，不区分大小写）；为空则用默认
+    ad_patterns: list[str] = field(default_factory=lambda: list(DEFAULT_AD_PATTERNS))
+    # 清理广告后是否删除空目录
+    prune_empty_dirs: bool = True
+
+    # 展平时保留的类别目录名
+    keep_dirs: list[str] = field(default_factory=lambda: list(DEFAULT_KEEP_DIRS))
+    # 展平时文件放错类别时的兜底目录名
+    fallback_category: str = "其他"
+
+    # 重命名与展平的先后。默认先展平再重命名，序号才会连续；
+    # 置 True 则严格按用户原始描述的顺序执行（可能产生 (1)(2) 后缀）。
+    rename_before_flatten: bool = False
+
+    # 重命名序号补零位数
+    rename_padding: int = 3
+
+    # 上传目标列表
+    storages: list[StorageAccount] = field(default_factory=list)
+
+    # ---- AVIF 预览图 ----
+    # 打包用原图，站点预览用 avif，两者互不影响
+    avif_enabled: bool = True
+    # 长边上限（等比缩放，不放大）
+    avif_max_size: int = 1920
+    # 恒定质量（0-63，越小越清晰也越大）
+    avif_crf: int = 30
+    # libaom 速度档（0 最慢 8 最快，6 是质量/速度的平衡点）
+    avif_speed: int = 6
+    avif_workers: int = 4
+
+    # ---- 站点 ----
+    site_enabled: bool = True
+    site_base_url: str = ""
+    # 与站点 configs 表的 ingest_token 一致
+    site_token: str = ""
+    # True 直接发布，False 存草稿
+    site_auto_publish: bool = True
+    # 解析不出 coser 时的兜底分类（站点已有则复用，不会重复建）
+    site_default_category: str = "综合"
+    site_nsfw: bool = True
+    # 上传图片的并发数
+    site_upload_workers: int = 3
+    # 文章标题/正文模板，留空用内置规则
+    site_title_template: str = ""
+    site_content_template: str = ""
+
+    # ---- 分享 ----
+    # 是否要求永久链接
+    share_permanent: bool = True
+    # 自定义提取码，留空让网盘自动生成
+    share_password: str = ""
+    # 用哪个网盘建分享，留空则用第一个启用的存储
+    share_platform: str = ""
+
+    # 并发与重试
+    download_retries: int = 3
+    upload_retries: int = 3
+    chunk_size_mb: int = 8
+
+    # 打包完成后是否删除中间产物
+    cleanup_after_pack: bool = True
+
+    def to_dict(self) -> dict[str, Any]:
+        data = asdict(self)
+        data["storages"] = [asdict(s) for s in self.storages]
+        return data
+
+    @classmethod
+    def from_dict(cls, data: dict[str, Any]) -> AppSettings:
+        known = {f for f in cls.__dataclass_fields__}
+        payload = {k: v for k, v in data.items() if k in known}
+
+        raw_storages = payload.pop("storages", []) or []
+        settings = cls(**payload)
+        settings.storages = [
+            StorageAccount(
+                kind=item.get("kind", ""),
+                display_name=item.get("display_name", ""),
+                enabled=bool(item.get("enabled", False)),
+                remote_dir=item.get("remote_dir", "/"),
+                credentials=dict(item.get("credentials", {}) or {}),
+            )
+            for item in raw_storages
+            if isinstance(item, dict) and item.get("kind")
+        ]
+        return settings
+
+
+def load_settings() -> AppSettings:
+    """读配置；文件损坏时返回默认值而不是崩溃。"""
+    try:
+        raw = CONFIG_FILE.read_text(encoding="utf-8")
+        return AppSettings.from_dict(json.loads(raw))
+    except (OSError, json.JSONDecodeError, TypeError, ValueError):
+        return AppSettings()
+
+
+def save_settings(settings: AppSettings) -> None:
+    """原子写：先写临时文件再替换，避免中途崩溃留下半个 JSON。"""
+    CONFIG_DIR.mkdir(parents=True, exist_ok=True)
+    temp = CONFIG_FILE.with_suffix(".json.tmp")
+    temp.write_text(
+        json.dumps(settings.to_dict(), ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    temp.replace(CONFIG_FILE)
+
+
+@dataclass
+class JobSpec:
+    """一次处理任务。
+
+    sources 可以是：
+      - 本地目录 / 文件路径
+      - 网盘分享链接（配合 share_password）
+    """
+
+    sources: list[str] = field(default_factory=list)
+    share_password: str = ""
+    # 覆盖全局设置里的打包密码（留空则用全局）
+    archive_password: str = ""
+
+    @property
+    def is_empty(self) -> bool:
+        return not any(s.strip() for s in self.sources)

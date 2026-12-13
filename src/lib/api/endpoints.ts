@@ -16,6 +16,7 @@ import { enqueueArticleModeration } from '../moderation';
 import { registerMediaAsset, registerMediaBatch, resolveBakedMap, loadBlurThreshold, isBakeEligible } from '../media';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
+import { verifyTurnstileToken } from '../turnstile';
 import * as M from '../db/mappers';
 import type { AuthContext } from './auth-context';
 import { hashPassword, verifyPassword } from '../auth/password';
@@ -280,6 +281,44 @@ export async function getArticle(
   return cached(cacheKey.article(articleId), 60, loader);
 }
 
+/**
+ * 只取网盘下载资源（含地址 / 提取码）。
+ *
+ * 单独开一个函数的原因：下载地址属于「验证通过后才该知道」的数据，
+ * 不能随 getArticle() 一起进首屏 HTML，否则 View Source 就能拿到链接，
+ * 前端那道人机验证门禁等于摆设。
+ */
+export async function getArticleDownloads(
+  id: string | number,
+  auth?: AuthContext,
+): Promise<Array<{ id?: number; type: string; url: string; password: string; extractionCode: string }>> {
+  const db = getDb();
+  const articleId = intOf(id);
+  if (!db || !articleId) return [];
+
+  const rows = await db.download.findMany({
+    where: { articleId: BigInt(articleId) },
+    orderBy: { id: 'asc' },
+  });
+
+  // 未发布内容同样只对登录用户（后台预览）开放
+  if (rows.length > 0 && !auth?.token) {
+    const article = await db.article.findUnique({
+      where: { id: BigInt(articleId) },
+      select: { status: true },
+    });
+    if (!article || article.status !== 'PUBLISHED') return [];
+  }
+
+  return rows.map((row) => ({
+    id: Number(row.id),
+    type: String(row.type ?? 'other'),
+    url: String(row.url ?? ''),
+    password: String(row.password ?? ''),
+    extractionCode: String(row.extractionCode ?? ''),
+  }));
+}
+
 export async function getArticleRecommendations(
   id: string | number,
   auth?: AuthContext,
@@ -409,6 +448,106 @@ export async function searchArticles(
     page,
     limit,
   );
+}
+
+// ---------------------------------------------------------------- 首页聚合
+
+export interface HomeWork {
+  id: number;
+  name: string;
+  cover: string | null;
+  avatar: string | null;
+  articleCount: number;
+}
+
+export interface HomeFeed {
+  /** 焦点图：全站浏览量最高的一篇 */
+  spotlight: Article | null;
+  /** 人气榜：紧随焦点图之后的 10 篇（浏览量降序） */
+  ranked: Article[];
+  /** 最新上架 */
+  latest: Article[];
+  cosers: Array<z.infer<typeof categorySchema>>;
+  works: HomeWork[];
+  stats: { articles: number; images: number; views: number; cosers: number; works: number };
+}
+
+const EMPTY_HOME_FEED: HomeFeed = {
+  spotlight: null,
+  ranked: [],
+  latest: [],
+  cosers: [],
+  works: [],
+  stats: { articles: 0, images: 0, views: 0, cosers: 0, works: 0 },
+};
+
+/**
+ * 首页用的聚合数据：一次取齐，避免首页为每个区块各查一次库。
+ *
+ * 只统计「已发布 + 非 NSFW」的内容 —— 首页是公开门面，
+ * 不能出现需要登录 / 年龄门槛才看得到的条目，否则点进去直接 404 或被拦。
+ */
+export async function getHomeFeed(): Promise<HomeFeed> {
+  const db = getDb();
+  if (!db) return EMPTY_HOME_FEED;
+
+  // key 以 article: 开头：后台增删文章时统一按该前缀清缓存，首页能立刻跟着更新
+  return cached('article:home-feed', 60, async () => {
+    const where = { status: 'PUBLISHED', isNsfw: false };
+
+    const [hotRows, latestRows, coserRows, workRows, articleCount, sums, coserCount, workCount] =
+      await Promise.all([
+        db.article.findMany({
+          where,
+          include: ARTICLE_INCLUDE,
+          orderBy: [{ views: 'desc' }, { id: 'desc' }],
+          take: 11,
+        }),
+        db.article.findMany({
+          where,
+          include: ARTICLE_INCLUDE,
+          orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+          take: 12,
+        }),
+        db.category.findMany({
+          where: { status: 'ENABLED' },
+          include: { _count: { select: { articles: true } } },
+          orderBy: { articles: { _count: 'desc' } },
+          take: 12,
+        }),
+        db.work.findMany({
+          where: { status: 'ENABLED' },
+          include: { _count: { select: { articles: true } } },
+          orderBy: { articles: { _count: 'desc' } },
+          take: 8,
+        }),
+        db.article.count({ where }),
+        db.article.aggregate({ where, _sum: { imageCount: true, views: true } }),
+        db.category.count({ where: { status: 'ENABLED' } }),
+        db.work.count({ where: { status: 'ENABLED' } }),
+      ]);
+
+    return {
+      spotlight: hotRows[0] ? M.mapArticle(hotRows[0]) : null,
+      ranked: hotRows.slice(1, 11).map((row) => M.mapArticle(row)),
+      latest: latestRows.map((row) => M.mapArticle(row)),
+      cosers: coserRows.map((row) => M.mapCategory(row)),
+      works: workRows.map((row) => ({
+        id: Number(row.id),
+        name: row.name,
+        cover: row.cover,
+        avatar: row.avatar,
+        articleCount: Number(row._count.articles),
+      })),
+      stats: {
+        articles: articleCount,
+        images: Number(sums._sum.imageCount ?? 0),
+        views: Number(sums._sum.views ?? 0),
+        cosers: coserCount,
+        works: workCount,
+      },
+    };
+  });
 }
 
 // ---------------------------------------------------------------- Coser（分类）
@@ -847,10 +986,15 @@ export async function sendVerificationCode(
   return true;
 }
 
-/** 本地人机验证：Turnstile 关闭时直接放行 */
-export async function verifyTurnstile(token: string): Promise<boolean> {
-  void token;
-  return true;
+/**
+ * 人机验证 token 校验。
+ * - 后台未开启 Turnstile 时直接放行（skipped）；
+ * - 开启后走 Cloudflare siteverify，失败即拒绝。
+ * 具体实现见 lib/turnstile，这里保留旧签名以免上层调用方改动。
+ */
+export async function verifyTurnstile(token: string, remoteIp?: string): Promise<boolean> {
+  const result = await verifyTurnstileToken(token, remoteIp);
+  return result.ok;
 }
 
 // ---------------------------------------------------------------- 站点配置
@@ -1535,7 +1679,16 @@ const MIME_EXT: Record<string, string> = {
 export async function uploadFile(file: File, auth: AuthContext) {
   const userId = await userIdOfSession(auth.token);
   if (!userId) return { ok: false, url: undefined as string | undefined, message: '未登录' };
-  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, url: undefined, message: '文件超过 20MB' };
+  return saveUpload(file);
+}
+
+/**
+ * 落盘一个上传文件并返回可访问 URL。
+ * 与 uploadFile 共用同一套目录结构与大小限制，区别只在于不做会话校验——
+ * 调用方（如 /api/ingest/upload）需自行完成鉴权。
+ */
+export async function saveUpload(file: File) {
+  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, url: undefined as string | undefined, message: '文件超过 20MB' };
 
   const ext = MIME_EXT[file.type] ?? (file.name.split('.').pop() ?? 'bin').toLowerCase();
   const now = new Date();

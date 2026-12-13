@@ -1,27 +1,45 @@
 ---
+/**
+ * 首页：站点门面，只放「最值得先看的」内容。
+ *
+ * 与 /discover 列表页的分工：
+ * - 首页：焦点图 + 人气榜 + 站点规模 + 最新上架 + 人气 Coser / 作品入口；
+ * - 列表页：完整的、可分页可排序的图集列表。
+ * 因此这里不做分页，所有区块都只取头部若干条，其余交给「查看全部」跳转。
+ */
 import MainLayout from '@/layouts/MainLayout.astro';
 import ArticleGrid from '@/components/article/ArticleGrid.astro';
 import AdSlot from '@/components/common/AdSlot.astro';
-import Pagination from '@/components/ui/Pagination.astro';
+import SectionHeader from '@/components/common/SectionHeader.astro';
 import EmptyState from '@/components/common/EmptyState.astro';
-import { getArticles } from '@/lib/api/endpoints';
-import { pageContext, intParam } from '@/lib/page';
+import Avatar from '@/components/ui/Avatar.astro';
+import Button from '@/components/ui/Button.astro';
+import Icon from '@/components/ui/Icon.astro';
+import { getHomeFeed } from '@/lib/api/endpoints';
+import { pageContext } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
+import { compactNumber } from '@/lib/format';
 import { mergeKeywords, organizationJsonLd, websiteJsonLd } from '@/lib/seo';
-import { PAGE_SIZE, SITE_URL } from '@/lib/constants';
+import { SITE_URL } from '@/lib/constants';
 import { pageContainer } from '@/lib/layout';
 
 const ctx = await pageContext(Astro);
 const { locale, t, session, config } = ctx;
 
-const url = Astro.url;
-const page = intParam(url, 'page', 1);
+const { spotlight, ranked, latest, cosers, works, stats } = await getHomeFeed();
 
-const articles = await getArticles({ page, limit: PAGE_SIZE });
+const to = (path: string) => localizePath(path, locale);
+const hotListHref = withQuery(to('/discover'), { sort: 'popular' });
+const num = (value: number) => compactNumber(value, locale);
+const coverOf = (item: { cover?: string | null; images?: string[] }) =>
+  item.cover || item.images?.[0] || '';
 
-const total = articles.meta.total;
-const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-const basePath = localizePath('/', locale);
+const statItems = [
+  { icon: 'image' as const, value: stats.articles, label: t('home.statArticles') },
+  { icon: 'camera' as const, value: stats.images, label: t('home.statImages') },
+  { icon: 'eye' as const, value: stats.views, label: t('home.statViews') },
+  { icon: 'user-round' as const, value: stats.cosers, label: t('home.statCosers') },
+];
 
 const seo = ctx.seo({
   title: config?.site_subtitle ? `${config.site_name} | ${config.site_subtitle}` : (config?.site_name ?? ''),
@@ -50,44 +68,243 @@ const jsonLd = [
   pathname={ctx.pathname}
   {jsonLd}
 >
-  <div class={pageContainer('default', 'space-y-6')}>
+  <div class={pageContainer('default', 'space-y-8')}>
+    <h1 class="sr-only">{config?.site_name}</h1>
+
     <AdSlot type="homepage" {config} />
 
-    <section aria-labelledby="latest-articles">
-      <div class="mb-4 flex items-center justify-between">
-        <h2 id="latest-articles" class="text-xl font-bold">{t('home.latestArticles')}</h2>
-        {
-          total > 0 && (
-            <span class="text-muted-foreground text-sm">
-              {t('home.totalArticles', { total })}
-            </span>
-          )
-        }
-      </div>
+    {
+      spotlight ? (
+        <section
+          aria-labelledby="spotlight-title"
+          class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.95fr)_minmax(0,1fr)]"
+        >
+          {/* 焦点图：全站浏览量最高的一篇 */}
+          <a
+            href={to(`/article/${spotlight.id}`)}
+            class="group relative isolate flex min-h-[320px] min-w-0 flex-col justify-end overflow-hidden rounded-xl border border-border bg-muted sm:min-h-[400px]"
+          >
+            {coverOf(spotlight) && (
+              <img
+                src={coverOf(spotlight)}
+                alt=""
+                class="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
+                loading="eager"
+                fetchpriority="high"
+                decoding="async"
+              />
+            )}
+            <div class="absolute inset-0 -z-10 bg-gradient-to-t from-black/85 via-black/35 to-black/5" />
 
-      {
-        articles.data.length === 0 ? (
-          <EmptyState title={t('home.empty')} />
-        ) : (
-          <>
-            <ArticleGrid
-              articles={articles.data}
-              {locale}
-              {t}
-              priority
-              class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6"
-            />
-            <Pagination
-              class="mt-8"
-              page={page}
-              totalPages={totalPages}
-              buildUrl={(target) => withQuery(basePath, { page: target > 1 ? target : undefined })}
-              {t}
-              caption={t('pagination.pageInfo', { page, total: totalPages })}
-            />
-          </>
-        )
-      }
-    </section>
+            <div class="p-4 text-white sm:p-6 lg:p-8">
+              <span class="inline-flex items-center gap-1 rounded-full bg-primary px-2.5 py-1 text-[11px] font-medium text-primary-foreground">
+                <Icon name="flame" size={12} />
+                {t('home.spotlight')}
+              </span>
+              <h2
+                id="spotlight-title"
+                class="mt-3 line-clamp-2 text-2xl font-bold leading-tight sm:text-3xl lg:text-4xl"
+              >
+                {spotlight.title}
+              </h2>
+              <div class="mt-3 flex flex-wrap items-center gap-x-4 gap-y-2 text-xs text-white/85">
+                {spotlight.category && (
+                  <span class="flex items-center gap-1.5">
+                    <Avatar
+                      src={spotlight.category.avatar}
+                      alt={t('component.article.avatar', { name: spotlight.category.name })}
+                      fallback={spotlight.category.name}
+                      size="sm"
+                      class="size-5"
+                    />
+                    {spotlight.category.name}
+                  </span>
+                )}
+                <span class="flex items-center gap-1">
+                  <Icon name="image" size={13} />
+                  {t('home.images', { count: spotlight.imageCount ?? 0 })}
+                </span>
+                <span class="flex items-center gap-1">
+                  <Icon name="eye" size={13} />
+                  {t('home.views', { count: num(spotlight.views) })}
+                </span>
+              </div>
+            </div>
+          </a>
+
+          {/* 人气榜：浏览量紧随其后的一批，作为首页的「热门入口」 */}
+          <div class="flex min-w-0 flex-col rounded-xl border border-border bg-card p-4">
+            <div class="flex items-center justify-between">
+              <h2 class="flex items-center gap-1.5 text-base font-semibold">
+                <Icon name="crown" size={16} class="text-primary" />
+                {t('home.hotRanking')}
+              </h2>
+              <span class="text-muted-foreground text-xs">{t('home.hotRankingHint')}</span>
+            </div>
+
+            <ol class="mt-2 flex-1 divide-y divide-border/70">
+              {ranked.slice(0, 5).map((item, index) => (
+                <li>
+                  <a
+                    href={to(`/article/${item.id}`)}
+                    class="group flex items-center gap-3 py-2.5"
+                  >
+                    <span
+                      class:list={[
+                        'w-4 shrink-0 text-center text-sm font-bold tabular-nums',
+                        index < 3 ? 'text-primary' : 'text-muted-foreground/70',
+                      ]}
+                    >
+                      {index + 1}
+                    </span>
+                    <img
+                      src={coverOf(item)}
+                      alt=""
+                      class="h-14 w-11 shrink-0 rounded-md bg-muted object-cover"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                    <div class="min-w-0 flex-1">
+                      <p class="line-clamp-2 text-[13px] font-medium leading-snug transition-colors group-hover:text-primary">
+                        {item.title}
+                      </p>
+                      <p class="text-muted-foreground mt-1 flex items-center gap-2 text-[11px]">
+                        {item.category && <span class="truncate">{item.category.name}</span>}
+                        <span class="flex shrink-0 items-center gap-0.5">
+                          <Icon name="eye" size={11} />
+                          {num(item.views)}
+                        </span>
+                      </p>
+                    </div>
+                  </a>
+                </li>
+              ))}
+            </ol>
+
+            <Button variant="ghost" size="sm" class="mt-1 w-full" href={hotListHref}>
+              {t('home.viewAll')}
+              <Icon name="arrow-right" size={14} />
+            </Button>
+          </div>
+        </section>
+      ) : (
+        <EmptyState title={t('home.empty')} description={t('home.emptyHint')} />
+      )
+    }
+
+    {/* 站点规模：让第一次来的访客一眼看出内容体量 */}
+    {
+      stats.articles > 0 && (
+        <section aria-label={config?.site_name ?? ''} class="grid grid-cols-2 gap-3 sm:grid-cols-4">
+          {statItems.map((item) => (
+            <div class="flex items-center gap-3 rounded-xl border border-border bg-card px-4 py-3">
+              <span class="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-lg">
+                <Icon name={item.icon} size={18} />
+              </span>
+              <div class="min-w-0">
+                <p class="text-lg font-bold leading-tight tabular-nums">{num(item.value)}</p>
+                <p class="text-muted-foreground truncate text-xs">{item.label}</p>
+              </div>
+            </div>
+          ))}
+        </section>
+      )
+    }
+
+    {/* 最新上架 */}
+    {
+      latest.length > 0 && (
+        <section aria-labelledby="latest">
+          <SectionHeader
+            title={t('home.latest')}
+            headingId="latest"
+            meta={t('home.totalArticles', { total: stats.articles })}
+          >
+            <Button slot="action" variant="ghost" size="sm" href={to('/discover')}>
+              {t('home.viewAll')}
+              <Icon name="arrow-right" size={14} />
+            </Button>
+          </SectionHeader>
+          <ArticleGrid articles={latest} {locale} {t} priority />
+        </section>
+      )
+    }
+
+    {/* 人气 Coser */}
+    {
+      cosers.length > 0 && (
+        <section aria-labelledby="popular-cosers">
+          <SectionHeader title={t('home.popularCosers')} headingId="popular-cosers">
+            <Button slot="action" variant="ghost" size="sm" href={to('/cosers')}>
+              {t('home.viewAll')}
+              <Icon name="arrow-right" size={14} />
+            </Button>
+          </SectionHeader>
+          <div class="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
+            {cosers.map((coser) => (
+              <a
+                href={to(`/cosers/${coser.id}`)}
+                class="group flex flex-col items-center gap-2 rounded-xl border border-border bg-card p-3 text-center transition-colors hover:border-primary/50"
+              >
+                <Avatar
+                  src={coser.avatar || coser.cover}
+                  alt={t('component.article.avatar', { name: coser.name })}
+                  fallback={coser.name}
+                  size="lg"
+                  class="size-14"
+                />
+                <span class="w-full truncate text-[13px] font-medium transition-colors group-hover:text-primary">
+                  {coser.name}
+                </span>
+                <span class="text-muted-foreground text-[11px]">
+                  {t('home.sets', { count: coser.articleCount ?? 0 })}
+                </span>
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
+
+    {/* 热门作品 */}
+    {
+      works.length > 0 && (
+        <section aria-labelledby="popular-works">
+          <SectionHeader title={t('home.popularWorks')} headingId="popular-works" />
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+            {works.map((work) => (
+              <a
+                href={to(`/parody/${work.id}`)}
+                class="group overflow-hidden rounded-xl border border-border bg-card transition-shadow hover:shadow-md"
+              >
+                <figure class="relative aspect-[3/2] overflow-hidden bg-muted">
+                  {work.cover ? (
+                    <img
+                      src={work.cover}
+                      alt=""
+                      class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                      loading="lazy"
+                      decoding="async"
+                    />
+                  ) : (
+                    <div class="text-muted-foreground flex h-full items-center justify-center text-xs">
+                      <Icon name="image" size={18} />
+                    </div>
+                  )}
+                </figure>
+                <div class="p-2.5">
+                  <p class="truncate text-[13px] font-medium transition-colors group-hover:text-primary">
+                    {work.name}
+                  </p>
+                  <p class="text-muted-foreground mt-0.5 text-[11px]">
+                    {t('home.sets', { count: work.articleCount })}
+                  </p>
+                </div>
+              </a>
+            ))}
+          </div>
+        </section>
+      )
+    }
   </div>
 </MainLayout>

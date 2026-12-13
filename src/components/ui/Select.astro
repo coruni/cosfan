@@ -1,7 +1,9 @@
 ---
 import { cn } from '@/lib/utils';
 import {
+  SELECT_CARET_CLASS,
   SELECT_CARET_HTML,
+  SELECT_EMPTY_CLASS,
   SELECT_OPTION_CLASS,
   SELECT_PANEL_CLASS,
   SELECT_TRIGGER_CLASS,
@@ -21,6 +23,10 @@ interface Props {
   class?: string;
   /** 未选择时显示的占位文本 */
   placeholder?: string;
+  /** 是否允许输入检索（默认开启）；false 时退化为只读下拉 */
+  searchable?: boolean;
+  /** 检索无结果时的提示文案，留空按 <html lang> 取中英 */
+  emptyText?: string;
   disabled?: boolean;
   required?: boolean;
   'aria-label'?: string;
@@ -34,6 +40,8 @@ const {
   options = [],
   class: className,
   placeholder = '',
+  searchable = true,
+  emptyText,
   disabled = false,
   required = false,
   'aria-label': ariaLabel,
@@ -45,10 +53,11 @@ const label = current?.label ?? '';
 ---
 
 {/*
-  自定义下拉：不使用原生 <select>（样式/高亮色/暗色都不可控）。
+  可输入检索的下拉（combobox）：不使用原生 <select>（样式/高亮色/暗色都不可控）。
   结构与 src/scripts/select.ts 的 createSelect() 完全一致：
-    [data-select] > input[hidden] + button[trigger] + div[panel][role=listbox] > div[option]
-  值由隐藏 input 承载，FormData / [name=x].value 用法不变。
+    [data-select] > input[hidden] + input[combobox] + span[caret] + div[panel][role=listbox] > div[option]
+  值由隐藏 input 承载，FormData / [name=x].value 用法不变；
+  可见输入框内的文字只是标签，未点选就失焦会回退，不会提交随手输入的字符串。
   面板与根节点同处一个 DOM 子树（position: fixed 不会被祖先 overflow 裁掉），
   因此弹窗内的下拉天然位于 dialog 顶层之上，无需搬移节点。
 */}
@@ -57,7 +66,10 @@ const label = current?.label ?? '';
   data-select-name={name}
   data-placeholder={placeholder}
   data-value={value}
+  data-label={label}
   data-open="false"
+  data-searchable={searchable ? 'true' : 'false'}
+  data-empty-text={emptyText}
   class={cn('relative w-full', className)}
 >
   <input
@@ -69,26 +81,28 @@ const label = current?.label ?? '';
     {...rest}
   />
 
-  <button
-    type="button"
+  <input
+    type="text"
     id={id}
     data-select-trigger
+    role="combobox"
+    autocomplete="off"
+    spellcheck="false"
+    value={label}
+    placeholder={placeholder}
+    readonly={searchable ? undefined : true}
     disabled={disabled}
     aria-haspopup="listbox"
     aria-expanded="false"
-    aria-label={ariaLabel}
+    aria-autocomplete="list"
+    aria-label={ariaLabel ?? name}
     aria-required={required ? 'true' : undefined}
     class={SELECT_TRIGGER_CLASS}
-  >
-    <span
-      data-select-label
-      data-empty={label ? 'false' : 'true'}
-      class="truncate data-[empty=true]:text-muted-foreground"
-    >
-      {label || placeholder}
-    </span>
+  />
+
+  <span data-select-caret class={SELECT_CARET_CLASS} aria-hidden="true">
     <Fragment set:html={SELECT_CARET_HTML} />
-  </button>
+  </span>
 
   <div
     data-select-panel
@@ -105,8 +119,10 @@ const label = current?.label ?? '';
           role="option"
           data-select-option
           data-value={option.value}
+          data-text={option.label.toLowerCase()}
           data-disabled={option.disabled ? 'true' : undefined}
           data-active="false"
+          data-hidden="false"
           aria-selected={option.value === value ? 'true' : 'false'}
           class={SELECT_OPTION_CLASS}
         >
@@ -114,6 +130,9 @@ const label = current?.label ?? '';
         </div>
       ))
     }
+    <div data-select-empty hidden class={SELECT_EMPTY_CLASS}>
+      {emptyText ?? ''}
+    </div>
   </div>
 </div>
 

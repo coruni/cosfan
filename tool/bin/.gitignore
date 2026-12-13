@@ -1,0 +1,5 @@
+# 外部二进制全部不入库：单个 ffmpeg 静态包 >100MB，GitHub 会直接拒绝推送
+# 只保留本文件与 README，供新克隆者知道该放什么
+*
+!.gitignore
+!README.md

@@ -322,6 +322,9 @@ function init(): void {
   document.addEventListener('submit', (event) => {
     const form = event.target as HTMLFormElement | null;
     if (!form || !form.matches('form[data-ajax-form]')) return;
+    // 页面自己接管的表单（如系统设置页需要组装 JSON）交给页面脚本，
+    // 否则两边各发一次请求，会出现「一成一败」的两个矛盾提示。
+    if (form.dataset.ajaxOwner === 'page') return;
     event.preventDefault();
     void submitAjax(form);
   });
@@ -406,6 +409,11 @@ async function toggleEngagement(
 }
 
 async function submitAjax(form: HTMLFormElement): Promise<void> {
+  // 并发保护：同一个表单可能同时被通用 submit 委托和页面自己的 submit 监听接管
+  // （例如系统设置页），两个请求一起发出去会一个成功一个失败，弹出互相矛盾的提示。
+  if (form.dataset.submitting === 'true') return;
+  form.dataset.submitting = 'true';
+
   const submitButton = form.querySelector<HTMLButtonElement>('[type="submit"]');
   // 保留原始 innerHTML：按钮里通常有图标，只改 textContent 会把图标永久丢掉
   const originalHtml = submitButton?.innerHTML;
@@ -470,6 +478,7 @@ async function submitAjax(form: HTMLFormElement): Promise<void> {
       submitButton.removeAttribute('aria-busy');
       if (originalHtml !== undefined) submitButton.innerHTML = originalHtml;
     }
+    delete form.dataset.submitting;
   }
 }
 

@@ -1,13 +1,16 @@
 /**
- * 自定义下拉（Select）的样式常量。
+ * 自定义下拉（Select / Combobox）的样式常量。
  *
  * 由 `components/ui/Select.astro`（服务端渲染）与 `scripts/select.ts`
  * （运行期动态创建）共用，避免两边 class 漂移。
+ *
+ * 交互形态：触发器不是按钮，而是一个可输入文本框（combobox）——
+ * 聚焦后直接输入即可过滤选项。
  */
 
-/** 触发器按钮 */
+/** 触发器：可输入检索的文本框 */
 export const SELECT_TRIGGER_CLASS =
-  'border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 flex h-9 w-full items-center justify-between gap-2 rounded-md border bg-transparent px-3 text-sm whitespace-nowrap shadow-xs transition-[color,box-shadow] outline-none focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50';
+  'border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full min-w-0 rounded-md border bg-transparent px-3 pr-8 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50';
 
 /**
  * 弹出面板。
@@ -19,10 +22,17 @@ export const SELECT_TRIGGER_CLASS =
 export const SELECT_PANEL_CLASS =
   'bg-popover text-popover-foreground z-[1300] hidden w-max max-w-[calc(100vw_-_1rem)] max-h-60 overflow-y-auto rounded-md border p-1 opacity-0 shadow-md data-[open=true]:block data-[positioned=true]:opacity-100';
 
-/** 单个选项 */
+/** 单个选项（data-hidden=true 是检索时被过滤掉的行） */
 export const SELECT_OPTION_CLASS =
-  'relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[active=true]:bg-accent data-[active=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50';
+  'relative flex cursor-pointer items-center gap-2 rounded-sm px-2 py-1.5 text-sm outline-none select-none data-[active=true]:bg-accent data-[active=true]:text-accent-foreground data-[disabled=true]:pointer-events-none data-[disabled=true]:opacity-50 data-[hidden=true]:hidden';
 
-/** 触发器右侧的 chevron 图标（与 Icon 组件同一份路径，供 JS 动态创建复用） */
+/** 「没有匹配项」提示 */
+export const SELECT_EMPTY_CLASS = 'text-muted-foreground px-2 py-1.5 text-sm';
+
+/** 触发器右侧尖角图标：绝对定位在文本框右内边距里，可点击开 / 关面板 */
+export const SELECT_CARET_CLASS =
+  'text-muted-foreground absolute top-1/2 right-3 size-4 -translate-y-1/2 cursor-pointer opacity-50';
+
+/** 尖角图标（与 Icon 组件同一份路径，供 JS 动态创建复用） */
 export const SELECT_CARET_HTML =
-  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="shrink-0 text-muted-foreground size-4 opacity-50" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';
+  '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="16" height="16" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" class="size-4" aria-hidden="true"><path d="m6 9 6 6 6-6"/></svg>';

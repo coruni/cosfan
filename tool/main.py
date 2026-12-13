@@ -1,0 +1,186 @@
+#!/usr/bin/env python3
+"""文章处理工具入口。
+
+    python main.py                 # 打开界面（默认）
+    python main.py --check         # 只做环境自检，不开窗
+    python main.py --cli -s PATH   # 命令行跑一条流水线（服务器 / 无桌面环境）
+
+界面依赖 customtkinter（需要 Tk）；命令行模式完全不需要它，
+所以在纯 Linux 服务器上也能直接跑。
+"""
+
+from __future__ import annotations
+
+import argparse
+import logging
+import sys
+from pathlib import Path
+
+# 让 `python main.py` 与 `python -m main` 都能找到 app 包
+ROOT = Path(__file__).resolve().parent
+if str(ROOT) not in sys.path:
+    sys.path.insert(0, str(ROOT))
+
+
+def _fix_console_encoding() -> None:
+    """Windows 控制台默认 GBK，打中文可能抛 UnicodeEncodeError。"""
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")  # type: ignore[union-attr]
+        except (AttributeError, ValueError):
+            pass
+
+
+def run_check() -> int:
+    """外部依赖自检。"""
+    from app.core.binaries import probe_toolchain
+    from app.core.config import CONFIG_DIR, CONFIG_FILE, load_settings
+
+    status = probe_toolchain()
+    print(f"配置目录 : {CONFIG_DIR}")
+    print(f"配置文件 : {CONFIG_FILE}{'' if CONFIG_FILE.exists() else '（尚未生成）'}")
+    print(f"7z       : {status.sevenzip.path if status.sevenzip else '✗ 未找到'}")
+    print(f"ffmpeg   : {status.ffmpeg.path if status.ffmpeg else '✗ 未找到（非必需）'}")
+    print(f"ffprobe  : {status.ffprobe.path if status.ffprobe else '✗ 未找到（非必需）'}")
+
+    settings = load_settings()
+    print(f"工作目录 : {settings.work_dir}")
+    print(f"成品目录 : {settings.output_dir}")
+    print(f"启用存储 : {[s.kind for s in settings.storages if s.enabled] or '无'}")
+
+    if not status.ready:
+        print("\n✗ 缺少 7z，无法打包或解压。")
+        print("  把 7-Zip 放到 tool/bin/7z/<windows|linux>/，或设置 SEVENZIP_PATH。")
+        return 1
+    print("\n✓ 环境就绪")
+    return 0
+
+
+def run_cli(args: argparse.Namespace) -> int:
+    """命令行跑流水线，事件直接打到标准输出。"""
+    from app.core.config import JobSpec, load_settings, save_settings
+    from app.core.events import Event, EventBus, EventType
+    from app.core.logging_setup import setup_logging
+    from app.pipeline.runner import Pipeline
+
+    settings = load_settings()
+    if args.work_dir:
+        settings.work_dir = args.work_dir
+    if args.output_dir:
+        settings.output_dir = args.output_dir
+    if args.pack_password is not None:
+        settings.archive_password = args.pack_password
+    if args.rename_before_flatten:
+        settings.rename_before_flatten = True
+
+    bus = EventBus()
+    setup_logging(bus, level=logging.DEBUG if args.verbose else logging.INFO)
+
+    prefix = {"debug": "·", "info": " ", "success": "✓", "warn": "!", "error": "✗"}
+    stage_names = {
+        "collect": "采集",
+        "download": "下载",
+        "extract": "解压",
+        "clean": "清广告",
+        "flatten": "展平",
+        "rename": "重命名",
+        "pack": "打包",
+        "upload": "上传",
+    }
+
+    def on_event(event: Event) -> None:
+        payload = event.payload or {}
+        if event.type is EventType.LOG:
+            mark = prefix.get(event.level.value, " ")
+            print(f"[{mark}] {payload.get('message', '')}", flush=True)
+        elif event.type is EventType.STAGE_START:
+            index = payload.get("index", 0)
+            total = payload.get("total", 0)
+            print(f"\n── [{index}/{total}] {payload.get('label', '')} ──", flush=True)
+        elif event.type is EventType.STAGE_END:
+            mark = "✓" if payload.get("ok") else "✗"
+            name = stage_names.get(str(payload.get("stage", "")), payload.get("stage", ""))
+            print(f"   {mark} {name}: {payload.get('detail', '')}", flush=True)
+        elif event.type is EventType.PROGRESS:
+            if args.verbose:
+                print(f"   {payload.get('percent', 0)}%", flush=True)
+
+    bus.subscribe(on_event)
+
+    spec = JobSpec(
+        sources=list(args.source),
+        share_password=args.share_password or "",
+        archive_password=settings.archive_password,
+    )
+    pipeline = Pipeline(
+        settings, bus, rename_before_flatten=settings.rename_before_flatten
+    )
+    result = pipeline.run(spec, source_kind=args.kind)
+
+    print()
+    for archive in result.archives:
+        print(f"产出: {archive}")
+    for uploaded in result.uploads:
+        print(f"已上传: {uploaded}")
+    print(f"结果: {result.summary()}")
+
+    if result.ok and args.save:
+        save_settings(settings)
+        print(f"配置已保存到 {args.save}")
+    return 0 if result.ok else 1
+
+
+def build_parser() -> argparse.ArgumentParser:
+    parser = argparse.ArgumentParser(
+        prog="cosfan-tool",
+        description="文章/资源处理工具：采集 → 下载 → 解压 → 清广告 → 展平 → 重命名 → 打包(.7z.lz4) → 上传",
+    )
+    parser.add_argument("--check", action="store_true", help="只做环境自检后退出")
+    parser.add_argument("--cli", action="store_true", help="命令行模式，不开界面")
+    parser.add_argument(
+        "-s", "--source", action="append", default=[], help="输入源，可重复（目录 / 压缩包 / 分享链接）"
+    )
+    parser.add_argument(
+        "-k",
+        "--kind",
+        choices=["local", "baidu_share"],
+        default="local",
+        help="输入源类型（默认 local）",
+    )
+    parser.add_argument("-p", "--share-password", help="网盘分享提取码")
+    parser.add_argument("--pack-password", help="覆盖打包密码")
+    parser.add_argument("--work-dir", help="覆盖工作目录")
+    parser.add_argument("--output-dir", help="覆盖成品目录")
+    parser.add_argument("--rename-before-flatten", action="store_true", help="先重命名再展平")
+    parser.add_argument("--save", action="store_true", help="成功后把本次参数写回配置文件")
+    parser.add_argument("--verbose", action="store_true", help="输出更详细的进度")
+    return parser
+
+
+def main(argv: list[str] | None = None) -> int:
+    _fix_console_encoding()
+    parser = build_parser()
+    args = parser.parse_args(argv)
+
+    if args.check:
+        return run_check()
+
+    if args.cli or args.source:
+        if not args.source:
+            parser.error("命令行模式需要至少一个 -s/--source")
+        return run_cli(args)
+
+    try:
+        from app.ui.app import main as gui_main
+    except ImportError as exc:  # 没装 tkinter / customtkinter
+        print(f"界面依赖缺失: {exc}", file=sys.stderr)
+        print("请安装依赖：pip install -r requirements.txt", file=sys.stderr)
+        print("或在无图形环境时使用：python main.py --cli -s <路径>", file=sys.stderr)
+        return 2
+
+    gui_main()
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())

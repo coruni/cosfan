@@ -3,6 +3,7 @@ import { json, localeOf, readBody } from '@/lib/api/handler';
 import { createTranslator } from '@/lib/i18n';
 import { saveConfigGroup } from '@/lib/api/endpoints';
 import { invalidatePaymentConfig } from '@/lib/payment/config';
+import { invalidateTurnstileConfig } from '@/lib/turnstile';
 import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
 import { cacheInvalidate } from '@/lib/cache';
@@ -49,6 +50,8 @@ export async function POST(context: APIContext): Promise<Response> {
   await cacheInvalidate('config:');
   // 支付凭证有独立的短缓存，保存后立即失效，避免下次下单仍读到旧密钥
   invalidatePaymentConfig();
+  // Turnstile 密钥同样是短缓存读取，保存后立即失效
+  invalidateTurnstileConfig();
 
   return json({ ok: true, message: t('admin.updateSuccess'), reload: true });
 }

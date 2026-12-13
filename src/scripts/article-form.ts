@@ -2,12 +2,14 @@
  * 文章表单（后台新建 / 编辑共用）。
  * 图片与下载资源是动态列表，由脚本维护状态，提交时整体以 JSON 发给 /api/admin/articles。
  */
+import { parseNetdiskShare } from '@/lib/netdisk';
 import {
   createSelect,
   focusSelect,
   getValue,
   initSelects,
   setOptions,
+  setValue,
   upsertOption,
 } from './select';
 import { pickFiles, uploadFiles } from './upload';
@@ -190,9 +192,44 @@ function initArticleForm(): void {
         if (field === 'type') state.downloads[index].type = input.value;
         else if (field === 'url') state.downloads[index].url = input.value;
         else if (field === 'password') state.downloads[index].password = input.value;
-        else if (field === 'extractionCode') state.downloads[index].extractionCode = input.value;
+        else if (field === 'extractionCode') {
+          state.downloads[index].extractionCode = input.value;
+          // 手动改过提取码后不再被自动识别覆盖
+          delete input.dataset.auto;
+        }
       });
     });
+
+    // 粘贴整段分享文案时：只留链接，抽出提取码，并按域名自动识别网盘类型
+    const urlInput = wrapper.querySelector<HTMLInputElement>('[data-f="url"]');
+    const codeInput = wrapper.querySelector<HTMLInputElement>('[data-f="extractionCode"]');
+
+    function absorbShareText(): void {
+      if (!urlInput) return;
+      const share = parseNetdiskShare(urlInput.value);
+      if (!share) return;
+
+      if (share.url !== urlInput.value) {
+        urlInput.value = share.url;
+        state.downloads[index].url = share.url;
+      }
+
+      if (share.type && share.type !== state.downloads[index].type) {
+        state.downloads[index].type = share.type;
+        setValue(typeSelect, share.type, true);
+      }
+
+      if (share.extractionCode && codeInput) {
+        const autoFilled = codeInput.dataset.auto === 'true';
+        if (!codeInput.value.trim() || autoFilled) {
+          codeInput.value = share.extractionCode;
+          codeInput.dataset.auto = 'true';
+          state.downloads[index].extractionCode = share.extractionCode;
+        }
+      }
+    }
+
+    urlInput?.addEventListener('input', absorbShareText);
 
     wrapper.querySelector('[data-remove]')?.addEventListener('click', () => {
       state.downloads.splice(index, 1);

@@ -1,0 +1,11 @@
+# 文章处理工具 —— 运行时依赖
+#
+# GUI（无边框现代化界面）
+customtkinter>=6.0.0
+darkdetect>=0.8.0
+
+# HTTP（网盘 API / 下载）
+requests>=2.32.0
+
+# 进度与工具
+tqdm>=4.66.0

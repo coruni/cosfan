@@ -14,8 +14,21 @@ const ctx = await pageContext(Astro);
 const { locale, t, session, config, pathname } = ctx;
 
 const page = intParam(Astro.url, 'page', 1);
+const sort = Astro.url.searchParams.get('sort') ?? 'latest';
 
-const articles = await getArticles({ page, limit: PAGE_SIZE });
+/** 列表页排序：与首页人气榜 / 搜索页的排序口径保持一致 */
+const SORT_OPTIONS = [
+  { value: 'latest', label: t('search.sort.latest') },
+  { value: 'popular', label: t('search.sort.popular') },
+  { value: 'likes', label: t('search.sort.likes') },
+] as const;
+const SORT_BY: Record<string, string> = { latest: 'createdAt', popular: 'views', likes: 'likes' };
+
+const articles = await getArticles({
+  page,
+  limit: PAGE_SIZE,
+  sortBy: SORT_BY[sort] ?? 'createdAt',
+});
 const total = articles.meta.total;
 const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 const basePath = localizePath('/discover', locale);
@@ -46,15 +59,41 @@ const jsonLd = breadcrumbJsonLd([
   {jsonLd}
 >
   <div class={pageContainer('default', 'space-y-6')}>
-    <div class="flex items-center justify-between">
-      <h1 class="text-2xl font-bold">{t('discover.title')}</h1>
-      {
-        total > 0 && (
-          <span class="text-muted-foreground text-sm">
-            {t('discover.totalArticles', { total })}
-          </span>
-        )
-      }
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <div class="flex items-baseline gap-3">
+        <h1 class="text-2xl font-bold">{t('discover.title')}</h1>
+        {
+          total > 0 && (
+            <span class="text-muted-foreground text-sm">
+              {t('discover.totalArticles', { total })}
+            </span>
+          )
+        }
+      </div>
+
+      <nav
+        aria-label={t('common.sortBy')}
+        class="flex items-center gap-1 rounded-lg border border-border bg-card p-1"
+      >
+        {
+          SORT_OPTIONS.map((option) => (
+            <a
+              href={withQuery(basePath, {
+                sort: option.value === 'latest' ? undefined : option.value,
+              })}
+              aria-current={sort === option.value ? 'page' : undefined}
+              class:list={[
+                'rounded-md px-3 py-1.5 text-sm transition-colors',
+                sort === option.value
+                  ? 'bg-primary text-primary-foreground'
+                  : 'text-muted-foreground hover:text-foreground',
+              ]}
+            >
+              {option.label}
+            </a>
+          ))
+        }
+      </nav>
     </div>
 
     {
@@ -67,7 +106,12 @@ const jsonLd = breadcrumbJsonLd([
             class="mt-8"
             page={page}
             totalPages={totalPages}
-            buildUrl={(target) => withQuery(basePath, { page: target > 1 ? target : undefined })}
+            buildUrl={(target) =>
+              withQuery(basePath, {
+                sort: sort !== 'latest' ? sort : undefined,
+                page: target > 1 ? target : undefined,
+              })
+            }
             {t}
             caption={t('pagination.pageInfo', { page, total: totalPages })}
           />

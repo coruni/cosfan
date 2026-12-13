@@ -1,19 +1,27 @@
 /**
- * 自定义下拉选择器（替代原生 <select>）。
+ * 可输入检索的下拉选择器（combobox，替代原生 <select>）。
  *
  * 结构约定（Select.astro / createSelect() 与本文件必须一致）：
- *   [data-select]
+ *   [data-select][data-placeholder][data-value][data-label][data-open]
  *     input[type=hidden][data-select-input]   ← 承载 name/value，提交与脚本都读它
- *     button[data-select-trigger]             ← 触发器，键盘焦点在这里
- *     div[data-select-panel]                  ← 弹出层，role=listbox
+ *     input[type=text][data-select-trigger]   ← 可见输入框 / 键盘焦点 / 输入即过滤
+ *     span[aria-hidden][data-select-caret]    ← 右侧尖角（视觉层，pointer-events-none）
+ *     div[data-select-panel][role=listbox]
  *       div[data-select-option][data-value]   ← 选项，role=option
+ *       div[data-select-empty]                ← 无匹配提示
  *
  * 为什么不用原生 <select>：原生下拉的样式完全由系统绘制（圆角、内边距、
- * 高亮色、暗色模式都不可控），且无法显示图标 / 多行描述。
+ * 高亮色、暗色模式都不可控），且无法显示图标 / 多行描述，更无法检索。
+ *
+ * 值的语义：可见输入框里的文本只是「标签」，真正提交的是隐藏 input 的 value。
+ * 用户输入内容若没有点选具体选项，失焦 / Esc 会回退到上一次的有效选择，
+ * 因此不会把随手打的字符串提交上去。
  */
 import { cn } from '@/lib/utils';
 import {
+  SELECT_CARET_CLASS,
   SELECT_CARET_HTML,
+  SELECT_EMPTY_CLASS,
   SELECT_OPTION_CLASS,
   SELECT_PANEL_CLASS,
   SELECT_TRIGGER_CLASS,
@@ -28,16 +36,21 @@ export interface SelectOption {
 
 /* ------------------------------------------------------------------ 工具 */
 
+let uid = 0;
+
 function qs<T extends Element>(root: HTMLElement, sel: string): T | null {
   return root.querySelector<T>(sel);
 }
 
 function parts(el: HTMLElement) {
   return {
+    /** 隐藏 input：真正的表单值 */
     input: qs<HTMLInputElement>(el, '[data-select-input]'),
-    trigger: qs<HTMLButtonElement>(el, '[data-select-trigger]'),
+    /** 可见输入框：既负责显示标签，也负责输入检索 */
+    trigger: qs<HTMLInputElement>(el, '[data-select-trigger]'),
     panel: qs<HTMLElement>(el, '[data-select-panel]'),
-    label: qs<HTMLElement>(el, '[data-select-label]'),
+    empty: qs<HTMLElement>(el, '[data-select-empty]'),
+    caret: qs<HTMLElement>(el, '[data-select-caret]'),
   };
 }
 
@@ -45,57 +58,138 @@ function optionNodes(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>('[data-select-option]'));
 }
 
-function enabledOptions(panel: HTMLElement): HTMLElement[] {
-  return optionNodes(panel).filter((node) => node.dataset.disabled !== 'true');
+/** 当前可见且可选的选项（过滤掉检索隐藏项与 disabled 项） */
+function visibleOptions(panel: HTMLElement): HTMLElement[] {
+  return optionNodes(panel).filter(
+    (node) => node.dataset.hidden !== 'true' && node.dataset.disabled !== 'true',
+  );
 }
 
-function setActive(panel: HTMLElement, index: number): void {
-  const options = enabledOptions(panel);
-  options.forEach((node, i) => {
-    node.dataset.active = i === index ? 'true' : 'false';
+/** 高亮第 index 个可见选项；index < 0 表示清空高亮 */
+function setActive(el: HTMLElement, index: number): void {
+  const { panel, trigger } = parts(el);
+  if (!panel) return;
+
+  optionNodes(panel).forEach((node) => {
+    node.dataset.active = 'false';
   });
-  const active = options[index];
-  if (active) {
-    active.scrollIntoView({ block: 'nearest' });
-    panel.dataset.activeValue = active.dataset.value ?? '';
+
+  const active = visibleOptions(panel)[index];
+  if (!active) {
+    delete panel.dataset.activeValue;
+    trigger?.removeAttribute('aria-activedescendant');
+    return;
+  }
+
+  active.dataset.active = 'true';
+  active.scrollIntoView({ block: 'nearest' });
+  panel.dataset.activeValue = active.dataset.value ?? '';
+  if (trigger && active.id) trigger.setAttribute('aria-activedescendant', active.id);
+}
+
+function activeIndex(el: HTMLElement): number {
+  const { panel } = parts(el);
+  if (!panel) return 0;
+  const options = visibleOptions(panel);
+  const found = options.findIndex((node) => node.dataset.value === panel.dataset.activeValue);
+  return found >= 0 ? found : 0;
+}
+
+function defaultEmptyText(): string {
+  return document.documentElement.lang.toLowerCase().startsWith('zh') ? '无匹配项' : 'No matches';
+}
+
+function makeEmptyNode(): HTMLElement {
+  const node = document.createElement('div');
+  node.dataset.selectEmpty = '';
+  node.hidden = true;
+  node.className = SELECT_EMPTY_CLASS;
+  return node;
+}
+
+/** 面板与选项的 id 用于 aria-controls / aria-activedescendant */
+function hydrateIds(el: HTMLElement): void {
+  const { panel, trigger } = parts(el);
+  if (!panel || !trigger) return;
+
+  if (!panel.id) panel.id = `select-panel-${++uid}`;
+  trigger.setAttribute('aria-controls', panel.id);
+  optionNodes(panel).forEach((node, index) => {
+    if (!node.id) node.id = `${panel.id}-opt-${index}`;
+  });
+}
+
+function ensureEmpty(el: HTMLElement): void {
+  const { panel } = parts(el);
+  if (!panel) return;
+
+  let node = panel.querySelector<HTMLElement>('[data-select-empty]');
+  if (!node) {
+    node = makeEmptyNode();
+    panel.appendChild(node);
+  }
+  if (!node.textContent?.trim()) {
+    node.textContent = el.dataset.emptyText?.trim() || defaultEmptyText();
   }
 }
 
-function activeIndex(panel: HTMLElement): number {
-  const options = enabledOptions(panel);
-  const current = panel.dataset.activeValue;
-  const found = options.findIndex((node) => node.dataset.value === current);
-  return found >= 0 ? found : 0;
+/**
+ * 按关键字过滤选项。空关键字时全部显示。
+ * 返回可见（命中）选项数量。
+ */
+function filterPanel(el: HTMLElement, query: string): number {
+  const { panel, empty } = parts(el);
+  if (!panel) return 0;
+
+  const needle = query.trim().toLowerCase();
+  let matched = 0;
+
+  optionNodes(panel).forEach((node) => {
+    const text = (node.dataset.text ?? node.textContent ?? '').toLowerCase();
+    const hit = !needle || text.includes(needle);
+    node.dataset.hidden = hit ? 'false' : 'true';
+    if (hit) matched += 1;
+  });
+
+  const target = empty ?? panel.querySelector<HTMLElement>('[data-select-empty]');
+  if (target) target.hidden = matched > 0;
+
+  return matched;
 }
 
 /* ------------------------------------------------------------------ 状态同步 */
 
-function syncLabel(el: HTMLElement, value: string): void {
-  const { label, panel } = parts(el);
-  if (!label || !panel) return;
+/**
+ * 把标签写回可见输入框，并记录「已提交值 / 标签」。
+ * 只做 DOM 同步，不派发事件。
+ */
+function paint(el: HTMLElement, value: string): void {
+  const { trigger, panel, input } = parts(el);
+  if (!trigger || !panel || !input) return;
 
   const match = optionNodes(panel).find((node) => node.dataset.value === value);
-  const placeholder = el.dataset.placeholder ?? '';
+  const label = match?.textContent?.trim() ?? '';
 
-  label.textContent = match?.textContent?.trim() || placeholder;
-  label.dataset.empty = match ? 'false' : 'true';
+  el.dataset.value = value;
+  el.dataset.label = label;
+  trigger.value = label;
+  trigger.placeholder = el.dataset.placeholder ?? '';
+  trigger.dataset.empty = match ? 'false' : 'true';
 
   optionNodes(panel).forEach((node) => {
     node.setAttribute('aria-selected', String(node.dataset.value === value));
   });
-
-  el.dataset.value = value;
 }
 
 /** 写入值并（可选）派发事件，让表单 / 其它脚本感知 */
 export function setValue(el: HTMLElement, value: string, silent = true): void {
-  const { input, trigger, panel } = parts(el);
+  const { input, trigger } = parts(el);
   if (!input) return;
 
   const changed = input.value !== value;
   input.value = value;
-  syncLabel(el, value);
-  trigger?.setAttribute('aria-expanded', String(panel?.dataset.open === 'true'));
+  paint(el, value);
+  trigger?.setAttribute('aria-expanded', String(el.dataset.open === 'true'));
 
   if (!silent && changed) {
     input.dispatchEvent(new Event('input', { bubbles: true }));
@@ -117,7 +211,9 @@ function makeOptionNode(option: SelectOption): HTMLElement {
   node.setAttribute('role', 'option');
   node.dataset.selectOption = '';
   node.dataset.value = option.value;
+  node.dataset.text = option.label.toLowerCase();
   node.dataset.active = 'false';
+  node.dataset.hidden = 'false';
   node.setAttribute('aria-selected', 'false');
   if (option.disabled) node.dataset.disabled = 'true';
   node.className = SELECT_OPTION_CLASS;
@@ -137,8 +233,15 @@ export function setOptions(
 
   if (placeholder !== undefined) el.dataset.placeholder = placeholder;
 
-  panel.replaceChildren(...options.map(makeOptionNode));
+  panel.replaceChildren(...options.map(makeOptionNode), makeEmptyNode());
+  hydrateIds(el);
+  ensureEmpty(el);
   setValue(el, value ?? '', true);
+
+  // 面板开着时（级联重建）让列表与当前关键字保持一致
+  if (el.dataset.open === 'true') {
+    filterPanel(el, el.dataset.searchable === 'false' ? '' : (parts(el).trigger?.value ?? ''));
+  }
 }
 
 /** 追加 / 更新一个选项并（默认）选中它 */
@@ -149,11 +252,17 @@ export function upsertOption(el: HTMLElement, option: SelectOption, select = tru
   const existing = optionNodes(panel).find((node) => node.dataset.value === option.value);
   if (existing) {
     existing.textContent = option.label;
+    existing.dataset.text = option.label.toLowerCase();
   } else {
-    panel.appendChild(makeOptionNode(option));
+    const node = makeOptionNode(option);
+    const empty = panel.querySelector<HTMLElement>('[data-select-empty]');
+    if (empty) empty.before(node);
+    else panel.appendChild(node);
   }
 
+  hydrateIds(el);
   if (select) setValue(el, option.value, true);
+  else if (el.dataset.open === 'true') filterPanel(el, '');
 }
 
 /* ------------------------------------------------------------------ 动态创建 */
@@ -168,10 +277,14 @@ export interface CreateSelectConfig {
   class?: string;
   /** 写到隐藏 input 上的额外属性，如 data-f="type" */
   inputAttrs?: Record<string, string>;
+  /** 是否允许输入检索，默认 true；false 时退化成只读下拉 */
+  searchable?: boolean;
+  /** 「无匹配项」文案，默认按 <html lang> 取中英 */
+  emptyText?: string;
 }
 
 /**
- * 运行期构造一个与 `Select.astro` 结构一致的下拉。
+ * 运行期构造一个与 `Select.astro` 结构一致的可检索下拉。
  * 返回的节点尚未初始化，调用方插入 DOM 后需 `initSelect(node)`（或 `initSelects(宿主)`）。
  */
 export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
@@ -183,6 +296,8 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
     id,
     class: className,
     inputAttrs = {},
+    searchable = true,
+    emptyText,
   } = config;
 
   const root = document.createElement('div');
@@ -191,6 +306,8 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
   root.dataset.placeholder = placeholder;
   root.dataset.value = value;
   root.dataset.open = 'false';
+  root.dataset.searchable = String(searchable);
+  if (emptyText) root.dataset.emptyText = emptyText;
   root.className = cn('relative w-full', className);
 
   const input = document.createElement('input');
@@ -202,14 +319,24 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
     input.setAttribute(key, attrValue);
   }
 
-  const trigger = document.createElement('button');
-  trigger.type = 'button';
+  const trigger = document.createElement('input');
+  trigger.type = 'text';
   if (id) trigger.id = id;
   trigger.dataset.selectTrigger = '';
+  trigger.autocomplete = 'off';
+  trigger.spellcheck = false;
+  trigger.readOnly = !searchable;
+  trigger.setAttribute('role', 'combobox');
   trigger.setAttribute('aria-haspopup', 'listbox');
   trigger.setAttribute('aria-expanded', 'false');
+  trigger.setAttribute('aria-autocomplete', 'list');
   trigger.className = SELECT_TRIGGER_CLASS;
-  trigger.innerHTML = `<span data-select-label data-empty="${value ? 'false' : 'true'}" class="truncate data-[empty=true]:text-muted-foreground">${placeholder}</span>${SELECT_CARET_HTML}`;
+  trigger.placeholder = placeholder;
+
+  const caret = document.createElement('span');
+  caret.dataset.selectCaret = '';
+  caret.className = SELECT_CARET_CLASS;
+  caret.innerHTML = SELECT_CARET_HTML;
 
   const panel = document.createElement('div');
   panel.dataset.selectPanel = '';
@@ -218,9 +345,9 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
   panel.setAttribute('role', 'listbox');
   panel.className = SELECT_PANEL_CLASS;
   panel.style.position = 'fixed';
-  panel.append(...options.map(makeOptionNode));
+  panel.append(...options.map(makeOptionNode), makeEmptyNode());
 
-  root.append(input, trigger, panel);
+  root.append(input, trigger, caret, panel);
   return root;
 }
 
@@ -229,34 +356,64 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
 function close(el: HTMLElement, focusTrigger = false): void {
   const { panel, trigger } = parts(el);
   if (!panel) return;
+
   panel.dataset.open = 'false';
   el.dataset.open = 'false';
   trigger?.setAttribute('aria-expanded', 'false');
+  trigger?.removeAttribute('aria-activedescendant');
   delete panel.dataset.activeValue;
   resetPanel(panel);
+
+  // 收起时恢复「标签」显示，并清掉检索留下的隐藏态
+  filterPanel(el, '');
+  if (trigger) {
+    trigger.value = el.dataset.label ?? '';
+    trigger.placeholder = el.dataset.placeholder ?? '';
+  }
+
   if (focusTrigger) trigger?.focus();
 }
 
-function open(el: HTMLElement): void {
+/**
+ * 展开面板。
+ * keepQuery=true 用于「边输入边展开」：保留用户刚敲的字并据此过滤。
+ */
+function open(el: HTMLElement, keepQuery = false): void {
   // 互斥：同一时间只开一个
   document.querySelectorAll<HTMLElement>('[data-select][data-open="true"]').forEach((other) => {
     if (other !== el) close(other);
   });
 
-  const { panel, input, trigger } = parts(el);
-  if (!panel || !trigger) return;
+  const { panel, trigger, input } = parts(el);
+  if (!panel || !trigger || trigger.disabled) return;
 
   panel.dataset.open = 'true';
   el.dataset.open = 'true';
   trigger.setAttribute('aria-expanded', 'true');
 
-  // 打开时把当前选中项设为高亮
+  const searchable = el.dataset.searchable !== 'false';
+
+  if (searchable && !keepQuery) {
+    // 展开即清空输入框，把已选项降级成占位提示——用户可以直接敲字检索
+    const label = el.dataset.label ?? '';
+    trigger.value = '';
+    trigger.placeholder = label || (el.dataset.placeholder ?? '');
+  }
+
+  filterPanel(el, searchable ? trigger.value : '');
+
+  // 有检索词时高亮第一个命中项，否则定位到当前选中项
+  const options = visibleOptions(panel);
   const current = input?.value ?? '';
-  const options = enabledOptions(panel);
-  const index = options.findIndex((node) => node.dataset.value === current);
-  setActive(panel, index >= 0 ? index : 0);
+  const selected = options.findIndex((node) => node.dataset.value === current);
+  setActive(el, trigger.value.trim() || !searchable ? 0 : Math.max(0, selected));
 
   positionPanel(trigger, panel, { align: 'start', matchWidth: true });
+}
+
+function pick(el: HTMLElement, value: string): void {
+  setValue(el, value, false);
+  close(el);
 }
 
 /* ------------------------------------------------------------------ 事件绑定 */
@@ -265,23 +422,59 @@ export function initSelect(el: HTMLElement): void {
   if (el.dataset.ready === 'true') return;
   el.dataset.ready = 'true';
 
-  const { trigger, panel, input } = parts(el);
+  const { trigger, panel, input, caret } = parts(el);
   if (!trigger || !panel) return;
 
+  hydrateIds(el);
+  ensureEmpty(el);
   trackPanel(trigger, panel, { align: 'start', matchWidth: true });
-  syncLabel(el, input?.value ?? '');
+  paint(el, input?.value ?? '');
 
-  trigger.addEventListener('click', (event) => {
+  // 右侧箭头：点一下开 / 关，视觉上仍然是「下拉」
+  caret?.addEventListener('mousedown', (event) => {
+    event.preventDefault();
+  });
+  caret?.addEventListener('click', (event) => {
     event.preventDefault();
     event.stopPropagation();
     if (trigger.disabled) return;
     if (el.dataset.open === 'true') close(el);
     else open(el);
+    trigger.focus();
+  });
+
+  trigger.addEventListener('click', () => {
+    if (trigger.disabled) return;
+    if (el.dataset.open !== 'true') open(el);
+  });
+
+  // 输入法拼写中不要按拼音字母过滤，等上屏（compositionend）再筛
+  let composing = false;
+  trigger.addEventListener('compositionstart', () => {
+    composing = true;
+  });
+  trigger.addEventListener('compositionend', () => {
+    composing = false;
+    if (el.dataset.searchable === 'false') return;
+    filterPanel(el, trigger.value);
+    setActive(el, 0);
+  });
+
+  // 输入即过滤；未展开时先展开（保留已输入的内容）
+  trigger.addEventListener('input', () => {
+    if (trigger.disabled) return;
+    if (el.dataset.open !== 'true') open(el, true);
+    if (el.dataset.searchable === 'false' || composing) return;
+    filterPanel(el, trigger.value);
+    setActive(el, 0);
   });
 
   trigger.addEventListener('keydown', (event) => {
+    // 中文输入法拼写中（拼音未上屏）时，Enter / Esc 属于输入法操作，不要抢
+    if (event.isComposing || event.keyCode === 229) return;
+
     const isOpen = el.dataset.open === 'true';
-    const options = enabledOptions(panel);
+    const options = visibleOptions(panel);
 
     switch (event.key) {
       case 'ArrowDown':
@@ -291,33 +484,28 @@ export function initSelect(el: HTMLElement): void {
           open(el);
           return;
         }
+        if (!options.length) return;
         const step = event.key === 'ArrowDown' ? 1 : -1;
-        const next = (activeIndex(panel) + step + options.length) % options.length;
-        setActive(panel, next);
+        const next = (activeIndex(el) + step + options.length) % options.length;
+        setActive(el, next);
         return;
       }
-      case 'Home':
-      case 'End': {
-        if (!isOpen) return;
-        event.preventDefault();
-        setActive(panel, event.key === 'Home' ? 0 : options.length - 1);
-        return;
-      }
-      case 'Enter':
-      case ' ': {
+      case 'Enter': {
         event.preventDefault();
         if (!isOpen) {
           open(el);
           return;
         }
-        const node = options[activeIndex(panel)];
+        const node = options[activeIndex(el)];
         if (node) pick(el, node.dataset.value ?? '');
+        else close(el);
         return;
       }
       case 'Escape': {
         if (!isOpen) return;
         event.preventDefault();
-        close(el, true);
+        // Esc 关掉面板并回退到已提交的值，避免半截关键字留在框里
+        close(el);
         return;
       }
       case 'Tab': {
@@ -327,6 +515,13 @@ export function initSelect(el: HTMLElement): void {
       default:
         return;
     }
+  });
+
+  // 面板内按下鼠标时阻止默认行为，焦点留在输入框上，
+  // 这样点选选项不会因为先失焦而被回退逻辑打断。
+  panel.addEventListener('mousedown', (event) => {
+    const node = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-select-option]');
+    if (node) event.preventDefault();
   });
 
   panel.addEventListener('click', (event) => {
@@ -340,14 +535,9 @@ export function initSelect(el: HTMLElement): void {
 
   panel.addEventListener('mousemove', (event) => {
     const node = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-select-option]');
-    if (!node || node.dataset.disabled === 'true') return;
-    setActive(panel, enabledOptions(panel).indexOf(node));
+    if (!node || node.dataset.disabled === 'true' || node.dataset.hidden === 'true') return;
+    setActive(el, visibleOptions(panel).indexOf(node));
   });
-}
-
-function pick(el: HTMLElement, value: string): void {
-  setValue(el, value, false);
-  close(el, true);
 }
 
 /* ------------------------------------------------------------------ 全局关闭 */
@@ -355,14 +545,13 @@ function pick(el: HTMLElement, value: string): void {
 let globalBound = false;
 
 /**
- * 判断一次点击是否应该算作「落在某个下拉内部」。
+ * 判断一次按下是否应该算作「落在某个下拉内部」。
  *
  * 除了 target 本身在 [data-select] 里，还要处理 label 转发的情况：
- * `<Label for="categoryId">` 的 for 指向的是 Select 内部的
- * button[data-select-trigger]，点 label 时浏览器会把 click 再转发给 button。
- * 转发前的那一次 click，target 是 label（在 [data-select] 之外），
- * 若此时按「外部点击」关掉面板，紧接着转发来的 click 又会把它重新打开，
- * 表现为「label 被当成触发器」——点了看着没反应，或者状态错乱。
+ * `<Label for="categoryId">` 的 for 指向的是下拉内部的可输入触发器，
+ * 点 label 时浏览器会把焦点/click 转发给输入框。转发前的那一次点击，
+ * target 是 label（在 [data-select] 之外），若此时按「外部点击」关掉面板，
+ * 紧接着转发来的 click 又会把它重新打开，表现为状态错乱。
  * 所以 label[for] 指向的若是下拉内部的元素，这次点击也按内部处理。
  */
 function isInsideSelect(target: HTMLElement | null): boolean {
@@ -371,22 +560,25 @@ function isInsideSelect(target: HTMLElement | null): boolean {
 
   const label = target.closest('label');
   if (!label) return false;
-  // for 指向的控件若被包在某个 [data-select] 里，这次点击属于该下拉
   const targetId = label.getAttribute('for');
   if (!targetId) return false;
   return Boolean(document.getElementById(targetId)?.closest('[data-select]'));
+}
+
+function closeAll(): void {
+  document.querySelectorAll<HTMLElement>('[data-select][data-open="true"]').forEach((el) => {
+    close(el);
+  });
 }
 
 function bindGlobal(): void {
   if (globalBound) return;
   globalBound = true;
 
-  document.addEventListener('click', (event) => {
-    const target = event.target as HTMLElement | null;
-    if (isInsideSelect(target)) return;
-    document.querySelectorAll<HTMLElement>('[data-select][data-open="true"]').forEach((el) => {
-      close(el);
-    });
+  // 用 pointerdown：面板里的滚动条、空白区域不会被当成「外部点击」误关
+  document.addEventListener('pointerdown', (event) => {
+    if (isInsideSelect(event.target as HTMLElement | null)) return;
+    closeAll();
   });
 
   document.addEventListener('keydown', (event) => {
@@ -395,6 +587,9 @@ function bindGlobal(): void {
       close(el, true);
     });
   });
+
+  // 切到别的窗口 / 失焦时收起，避免面板孤立地挂在页面上
+  window.addEventListener('blur', closeAll);
 }
 
 /* ------------------------------------------------------------------ 初始化 */

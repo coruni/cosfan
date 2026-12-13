@@ -9,6 +9,7 @@ import Button from '@/components/ui/Button.astro';
 import { pageContext } from '@/lib/page';
 import { localizePath } from '@/lib/i18n';
 import { pageContainer } from '@/lib/layout';
+import { loadTurnstileConfig } from '@/lib/turnstile';
 import type { Article } from '@/lib/validation/models';
 
 interface Props {
@@ -34,13 +35,16 @@ const seo = ctx.seo({
 const turnstileEnabled =
   config?.turnstile_enabled === true || config?.turnstile_enabled === 'true';
 const siteKey = typeof config?.turnstile_site_key === 'string' ? config.turnstile_site_key : '';
-const verifierAvailable = turnstileEnabled && Boolean(siteKey);
+// 前端能渲染 + 服务端能校验，两者齐备才认为验证可用；
+// 只有 site key 而缺 secret key 时，用户过完验证也会被接口拒绝。
+const turnstileConfig = await loadTurnstileConfig();
+const verifierAvailable = turnstileEnabled && Boolean(siteKey) && Boolean(turnstileConfig.secretKey);
 
-const downloads = article?.downloads ?? [];
+// 下载资源只在「验证通过 + 服务端下发」后才有：这里只取数量用于判断有无，
+// 地址 / 提取码绝不进首屏 HTML（否则 View Source 就能绕过门禁）。
+const downloadCount = (article?.downloads ?? []).length;
 const imageCount = article?.imageCount ?? article?.images?.length ?? 0;
 const headerTags = [article?.work?.name, article?.character?.name].filter(Boolean).join(' - ');
-const typeLabel = (type?: string | null) =>
-  t(`article.downloadType.${type || 'other'}`);
 ---
 
 <MainLayout {seo} {locale} path="/download" {t} {session} {config} {pathname}>
@@ -73,7 +77,7 @@ const typeLabel = (type?: string | null) =>
               {headerTags && <span>{headerTags}</span>}
             </div>
             <span class="text-muted-foreground">
-              {t('article.downloadsCount', { count: downloads.length })}
+              {t('article.downloadsCount', { count: downloadCount })}
             </span>
           </div>
 
@@ -96,7 +100,7 @@ const typeLabel = (type?: string | null) =>
 
             {/* 右侧：验证 → 下载 */}
             <div class="flex min-h-[260px] flex-1 flex-col items-center justify-center gap-4">
-              {downloads.length === 0 ? (
+              {downloadCount === 0 ? (
                 <p class="text-muted-foreground text-sm">{t('article.noDownloadResources')}</p>
               ) : !verifierAvailable ? (
                 <p class="text-destructive text-sm">
@@ -108,6 +112,7 @@ const typeLabel = (type?: string | null) =>
                   <div
                     data-turnstile
                     data-sitekey={siteKey}
+                    data-article-id={id}
                     data-verify-url="/api/turnstile/verify"
                     data-locale={locale}
                     data-msg-failed={t('article.downloadVerifyFailed')}
@@ -116,6 +121,9 @@ const typeLabel = (type?: string | null) =>
                     data-msg-retry={t('article.downloadVerifyRetry')}
                     data-msg-powered={t('article.downloadVerifyPoweredBy')}
                     data-msg-verified={t('article.downloadVerifiedHint')}
+                    data-msg-password={t('article.password')}
+                    data-msg-extraction-code={t('article.extractionCode')}
+                    data-msg-copied={t('article.passwordCopied')}
                     class="w-full"
                   >
                     <div data-turnstile-gate class="flex flex-col items-center gap-3">
@@ -142,63 +150,18 @@ const typeLabel = (type?: string | null) =>
                       </p>
                     </div>
 
-                    {/* 验证通过后展示 */}
+                    {/* 验证通过后展示：下载项由接口返回后动态插入，
+                        首屏 HTML 里不含任何网盘地址 / 提取码 */}
                     <div data-turnstile-result hidden class="flex flex-col items-center gap-4">
                       <p class="text-muted-foreground text-sm">
                         {t('article.downloadVerifiedHint')}
                       </p>
-                      {downloads.map((item) => (
-                        <div class="flex flex-col items-center gap-1.5">
-                          <a
-                            href={item.url ?? '#'}
-                            target="_blank"
-                            rel="noopener noreferrer"
-                            class="min-w-[190px] rounded-md bg-black px-8 py-2.5 text-center text-sm font-medium text-white transition-opacity hover:opacity-80"
-                          >
-                            {typeLabel(item.type)}
-                          </a>
-                          {(item.password || item.extractionCode) && (
-                            <div class="text-muted-foreground flex flex-wrap items-center justify-center gap-3 text-xs">
-                              {item.password && (
-                                <span class="inline-flex items-center gap-1">
-                                  {t('article.password')}:
-                                  <code class="bg-muted rounded px-1 py-0.5 font-mono">
-                                    {item.password}
-                                  </code>
-                                  <Button
-                                    type="button"
-                                    variant="link"
-                                    size="icon-xs"
-                                    data-copy={item.password}
-                                    data-copied={t('article.passwordCopied')}
-                                    aria-label={t('article.passwordCopied')}
-                                  >
-                                    <Icon name="copy" size={14} />
-                                  </Button>
-                                </span>
-                              )}
-                              {item.extractionCode && (
-                                <span class="inline-flex items-center gap-1">
-                                  {t('article.extractionCode')}:
-                                  <code class="bg-muted rounded px-1 py-0.5 font-mono">
-                                    {item.extractionCode}
-                                  </code>
-                                  <Button
-                                    type="button"
-                                    variant="link"
-                                    size="icon-xs"
-                                    data-copy={item.extractionCode}
-                                    data-copied={t('article.extractionCodeCopied')}
-                                    aria-label={t('article.extractionCodeCopied')}
-                                  >
-                                    <Icon name="copy" size={14} />
-                                  </Button>
-                                </span>
-                              )}
-                            </div>
-                          )}
-                        </div>
-                      ))}
+                      <div
+                        data-turnstile-downloads
+                        class="flex flex-col items-center gap-4 empty:hidden"
+                      >
+                      </div>
+                      <p data-turnstile-downloads-error hidden class="text-destructive text-sm"></p>
                     </div>
                   </div>
                 </>
@@ -214,7 +177,12 @@ const typeLabel = (type?: string | null) =>
 <script>
   import { initTurnstileGate } from '@/scripts/turnstile';
 
-  initTurnstileGate();
+  /** 脚本可能在 DOM 解析完成前执行（dev 下模块顺序不稳定），就绪后再初始化 */
+  if (document.readyState === 'loading') {
+    document.addEventListener('DOMContentLoaded', () => initTurnstileGate(), { once: true });
+  } else {
+    initTurnstileGate();
+  }
 
   document.addEventListener('click', async (event) => {
     const button = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-copy]');
