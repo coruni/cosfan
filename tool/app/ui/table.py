@@ -21,11 +21,12 @@ from dataclasses import dataclass
 
 import customtkinter as ctk
 
-from .theme import METRICS, Palette, ui_font
+from .theme import Palette, ui_font
 
 #: 单元格左右内边距
 PAD_X = 9
-#: 列间距（分隔线到文字的距离）
+#: 右侧自绘滚动条的占位宽度
+BAR_WIDTH = 12
 MIN_STRETCH_WIDTH = 60
 
 
@@ -83,6 +84,8 @@ class DataTable(ctk.CTkFrame):
         self._anchor: str | None = None
         self._hover: int = -1
         self._hover_after: str | None = None
+        #: 重绘重入守卫
+        self._drawing = False
 
         self._font = ui_font(12)
         self._font_bold = ui_font(11, "bold")
@@ -98,7 +101,7 @@ class DataTable(ctk.CTkFrame):
             highlightthickness=0,
             bd=0,
         )
-        self._header.grid(row=0, column=0, sticky="ew", padx=(0, 12))
+        self._header.grid(row=0, column=0, sticky="ew", padx=(0, BAR_WIDTH))
 
         self._canvas = tk.Canvas(
             self,
@@ -106,23 +109,29 @@ class DataTable(ctk.CTkFrame):
             highlightthickness=0,
             bd=0,
         )
-        self._canvas.grid(row=1, column=0, sticky="nsew", padx=(0, 12))
+        self._canvas.grid(row=1, column=0, sticky="nsew", padx=(0, BAR_WIDTH))
 
-        self._scrollbar = ctk.CTkScrollbar(
+        # 自己画滚动条：CTkScrollbar.set() 内部会 update_idletasks()，
+        # 等于在事件派发中途插队，和我们排的空闲回调互相触发会直接卡死。
+        # 原生 tk.Scrollbar 又和整体风格不搭，索性画一条细的。
+        self._bar = tk.Canvas(
             self,
-            width=10,
-            corner_radius=0,
-            fg_color=palette.surface,
-            button_color=palette.border,
-            button_hover_color=palette.hover,
-            command=self._canvas.yview,
+            width=BAR_WIDTH - 2,
+            bg=palette.surface,
+            highlightthickness=0,
+            bd=0,
+            cursor="arrow",
         )
-        self._scrollbar.grid(row=1, column=1, sticky="ns")
+        self._bar.grid(row=1, column=1, sticky="ns")
+        self._bar.bind("<Button-1>", self._bar_press)
+        self._bar.bind("<B1-Motion>", self._bar_drag)
+        self._bar_grab = 0.0
 
         self._canvas.configure(yscrollcommand=self._on_scroll)
 
         self._canvas.bind("<Configure>", self._on_resize)
         self._header.bind("<Configure>", self._on_resize)
+        self._bar.bind("<Configure>", lambda _e: self._draw_bar())
         self._canvas.bind("<Button-1>", self._on_click)
         self._canvas.bind("<Double-Button-1>", self._on_double)
         self._canvas.bind("<Motion>", self._on_motion)
@@ -248,11 +257,53 @@ class DataTable(ctk.CTkFrame):
         width = self._canvas.winfo_width() or 1
         height = max(1, len(self._rows) * self._row_height)
         self._canvas.configure(scrollregion=(0, 0, width, height))
-        self._scrollbar.set(*self._canvas.yview())
+        self._draw_bar()
 
     def _on_scroll(self, first: str, last: str) -> None:
-        self._scrollbar.set(first, last)
         self._redraw()
+        self._draw_bar()
+
+    # ---------------------------------------------------------------- 自绘滚动条
+
+    def _draw_bar(self) -> None:
+        bar = self._bar
+        try:
+            bar.delete("all")
+            height = bar.winfo_height()
+            width = bar.winfo_width()
+            if height <= 2 or width <= 1:
+                return
+            first, last = self._canvas.yview()
+            if last - first >= 0.999:
+                return
+            top = first * height
+            bottom = last * height
+            bar.create_rectangle(
+                1, top, width - 1, max(bottom, top + 18), fill=self.palette.border, outline=""
+            )
+        except tk.TclError:
+            pass
+
+    def _bar_press(self, event: tk.Event) -> None:
+        height = self._bar.winfo_height() or 1
+        first, last = self._canvas.yview()
+        top, bottom = first * height, last * height
+        if top <= event.y <= bottom:
+            self._bar_grab = event.y - top
+        else:
+            # 点轨道：滑块居中于指针，等于翻页
+            self._bar_grab = (bottom - top) / 2
+            self._bar_move(event.y)
+
+    def _bar_drag(self, event: tk.Event) -> None:
+        self._bar_move(event.y)
+
+    def _bar_move(self, y: float) -> None:
+        height = self._bar.winfo_height() or 1
+        first, last = self._canvas.yview()
+        span = last - first
+        fraction = (y - self._bar_grab) / height
+        self._canvas.yview_moveto(max(0.0, min(1.0 - span, fraction)))
 
     def _on_wheel(self, event: tk.Event) -> str:
         self._wheel(-1 if event.delta > 0 else 1)
@@ -312,6 +363,20 @@ class DataTable(ctk.CTkFrame):
         return "w", x + PAD_X
 
     def _redraw(self) -> None:
+        # 重入保护：滚动条同步等操作会派发事件，重绘进行中再来一次就跳过
+        if self._drawing:
+            return
+        self._drawing = True
+        try:
+            self._paint()
+        except tk.TclError:
+            # 控件已销毁（换主题 / 关窗口），忽略
+            pass
+        finally:
+            self._drawing = False
+        self._draw_bar()
+
+    def _paint(self) -> None:
         canvas = self._canvas
         canvas.delete("all")
         canvas.configure(bg=self.palette.surface)
