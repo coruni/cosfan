@@ -43,16 +43,25 @@ class Event:
     payload: dict[str, Any] = field(default_factory=dict)
     level: Level = Level.INFO
     timestamp: float = field(default_factory=time.time)
+    #: 归属的输入源（`CollectedItem.origin` 原文）。界面按它把事件路由到表格的某一行；
+    #: 空串表示与具体行无关的全局事件（采集前的准备、收尾汇总）。
+    source: str = ""
 
     # --- 便捷构造 ---
 
     @classmethod
-    def log(cls, message: str, level: Level = Level.INFO) -> Event:
-        return cls(EventType.LOG, {"message": message}, level)
+    def log(cls, message: str, level: Level = Level.INFO, *, source: str = "") -> Event:
+        return cls(EventType.LOG, {"message": message}, level, source=source)
 
     @classmethod
-    def stage(cls, stage: str, label: str, index: int, total: int) -> Event:
-        return cls(EventType.STAGE_START, {"stage": stage, "label": label, "index": index, "total": total})
+    def stage(
+        cls, stage: str, label: str, index: int, total: int, *, source: str = ""
+    ) -> Event:
+        return cls(
+            EventType.STAGE_START,
+            {"stage": stage, "label": label, "index": index, "total": total},
+            source=source,
+        )
 
     @classmethod
     def stage_done(
@@ -62,6 +71,7 @@ class Event:
         detail: str = "",
         *,
         skipped: bool = False,
+        source: str = "",
     ) -> Event:
         # 跳过与失败必须区分：没配站点/没启用网盘不算出错，
         # 界面上要用空心点而不是红点。
@@ -71,26 +81,45 @@ class Event:
             EventType.STAGE_END,
             {"stage": stage, "ok": ok, "detail": detail, "status": status},
             level,
+            source=source,
         )
 
     @classmethod
-    def progress(cls, percent: int, stage: str = "", detail: str = "") -> Event:
-        return cls(EventType.PROGRESS, {"percent": percent, "stage": stage, "detail": detail})
+    def progress(
+        cls, percent: int, stage: str = "", detail: str = "", *, source: str = ""
+    ) -> Event:
+        return cls(
+            EventType.PROGRESS,
+            {"percent": percent, "stage": stage, "detail": detail},
+            source=source,
+        )
 
     @classmethod
-    def item(cls, name: str, status: str, detail: str = "") -> Event:
-        return cls(EventType.ITEM, {"name": name, "status": status, "detail": detail})
+    def item(
+        cls, name: str, status: str, detail: str = "", *, source: str = ""
+    ) -> Event:
+        """某个输入源开始/结束。status: running / ok / fail。"""
+        return cls(
+            EventType.ITEM,
+            {"name": name, "status": status, "detail": detail},
+            source=source or name,
+        )
 
     @classmethod
-    def error(cls, message: str, stage: str = "") -> Event:
-        return cls(EventType.ERROR, {"message": message, "stage": stage}, Level.ERROR)
+    def error(cls, message: str, stage: str = "", *, source: str = "") -> Event:
+        return cls(
+            EventType.ERROR, {"message": message, "stage": stage}, Level.ERROR, source=source
+        )
 
     @classmethod
-    def done(cls, ok: bool, summary: dict[str, Any] | None = None) -> Event:
+    def done(
+        cls, ok: bool, summary: dict[str, Any] | None = None, *, source: str = ""
+    ) -> Event:
         return cls(
             EventType.DONE,
             {"ok": ok, "summary": summary or {}},
             Level.SUCCESS if ok else Level.ERROR,
+            source=source,
         )
 
 

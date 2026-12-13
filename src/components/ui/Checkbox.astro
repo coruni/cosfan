@@ -21,7 +21,7 @@ const { name, id, checked = false, disabled, class: className, ...rest } = Astro
   checked={checked}
   disabled={disabled}
   class={cn(
-    'border-input accent-primary size-4 shrink-0 rounded-[4px] border shadow-xs transition-shadow outline-none',
+    'bg-muted accent-primary size-4 shrink-0 rounded-[4px] transition-shadow outline-none',
     disabled && 'cursor-not-allowed opacity-50',
     className,
   )}

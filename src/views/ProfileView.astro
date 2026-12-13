@@ -387,7 +387,7 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
           <div class="space-y-4">
             <div
               data-crop-dropzone
-              class="hover:border-primary cursor-pointer rounded-lg border-2 border-dashed p-8 text-center transition-colors"
+              class="bg-muted hover:bg-muted/70 cursor-pointer rounded-lg p-8 text-center transition-colors"
             >
               <Icon name="upload" size={40} class="text-muted-foreground mx-auto mb-4" />
               <p class="text-muted-foreground text-sm">{t('imageCrop.uploadHint')}</p>

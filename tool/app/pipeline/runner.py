@@ -119,6 +119,8 @@ class ItemOutcome:
     """单个采集项的处理产物。"""
 
     ok: bool = False
+    #: 给表格行显示的短结果（产物名或失败原因）
+    note: str = ""
     archive: Path | None = None
     avif_dir: Path | None = None
     image_urls: list[str] = field(default_factory=list)
@@ -147,28 +149,35 @@ class Pipeline:
         self.rename_before_flatten = rename_before_flatten
         self.cancel = CancelToken()
         self._site: SiteClient | None = None
+        #: 当前正在处理的输入源（CollectedItem.origin）。
+        #: 所有阶段/进度/日志事件都会带上它，界面据此把状态落到表格对应行。
+        self._source: str = ""
 
     # ---------------------------------------------------------------- 事件
 
     def _log(self, message: str, level: Level = Level.INFO) -> None:
-        self.bus.emit(Event.log(message, level))
+        self.bus.emit(Event.log(message, level, source=self._source))
 
     def _stage_start(self, key: str) -> None:
         index = next((i for i, (k, _) in enumerate(STAGES) if k == key), 0)
         label = dict(STAGES).get(key, key)
-        self.bus.emit(Event.stage(key, label, index + 1, len(STAGES)))
+        self.bus.emit(Event.stage(key, label, index + 1, len(STAGES), source=self._source))
 
     def _stage_end(
         self, key: str, ok: bool, detail: str = "", *, skipped: bool = False
     ) -> None:
-        self.bus.emit(Event.stage_done(key, ok, _one_line(detail), skipped=skipped))
+        self.bus.emit(
+            Event.stage_done(
+                key, ok, _one_line(detail), skipped=skipped, source=self._source
+            )
+        )
 
     def _skip(self, key: str, reason: str) -> None:
         """跳过某个阶段：不算失败，界面上打空心点。"""
         self._stage_end(key, True, reason, skipped=True)
 
     def _progress(self, percent: int, stage: str = "", detail: str = "") -> None:
-        self.bus.emit(Event.progress(percent, stage, detail))
+        self.bus.emit(Event.progress(percent, stage, detail, source=self._source))
 
     # ---------------------------------------------------------------- 主流程
 
@@ -198,8 +207,13 @@ class Pipeline:
             self._stage_end("collect", bool(items), f"采集到 {len(items)} 项")
             if not items:
                 result.error = "没有可处理的内容（检查路径或链接）"
+                self._report_missing_sources(spec.sources, items)
                 self.bus.emit(Event.done(False, {"reason": result.error}))
                 return result
+
+            # 采集会静默丢掉无效的来源（路径不存在、链接失效），
+            # 表格里那些行必须显式标失败，否则永远停在「采集中」。
+            self._report_missing_sources(spec.sources, items)
 
             self._progress(100, "collect", f"{len(items)} 项")
 
@@ -209,7 +223,11 @@ class Pipeline:
 
             for index, item in enumerate(items, start=1):
                 self.cancel.raise_if_cancelled()
+                # 行 key 用用户填的原文，采集项名字反而是从路径推出来的，
+                # 两者可能不同（如压缩包 xxx.7z 的 name 是 xxx）。
+                self._source = item.origin or item.name
                 self._log(f"—— 处理第 {index}/{len(items)} 项: {item.name} ——", Level.INFO)
+                self.bus.emit(Event.item(item.name, "running", source=self._source))
                 try:
                     outcome = self._process_item(item, work_root, output_root)
                     if outcome.archive:
@@ -217,11 +235,25 @@ class Pipeline:
                     uploads.extend(f"{t.label}:{t.remote_path}" for t in outcome.uploads)
                     if outcome.article_url:
                         articles.append(outcome.article_url)
+                    self.bus.emit(
+                        Event.item(
+                            item.name,
+                            "ok" if outcome.ok else "fail",
+                            outcome.note,
+                            source=self._source,
+                        )
+                    )
                 except Cancelled:
+                    self.bus.emit(Event.item(item.name, "fail", "已取消", source=self._source))
                     raise
                 except Exception as exc:  # noqa: BLE001 - 单项失败不影响其它项
                     self._log(f"处理失败 {item.name}: {exc}", Level.ERROR)
                     self.bus.emit(Event.error(str(exc), "process"))
+                    self.bus.emit(
+                        Event.item(item.name, "fail", _one_line(exc), source=self._source)
+                    )
+
+            self._source = ""
 
             result.archives = archives
             result.uploads = uploads
@@ -243,12 +275,30 @@ class Pipeline:
 
     # ---------------------------------------------------------------- 单项处理
 
+    def _report_missing_sources(
+        self, requested: list[str], items: list[CollectedItem]
+    ) -> None:
+        """把「填了但没采到东西」的来源标成失败。
+
+        采集器对无效路径/失效链接只会写一行日志然后跳过，不发事件。
+        表格里这些行会一直停在「采集中」，必须在这里补齐终态。
+        """
+        seen = {item.origin for item in items if item.origin}
+        for source in requested:
+            text = source.strip()
+            if not text or text in seen:
+                continue
+            self.bus.emit(
+                Event.item(text, "fail", "采集未产出内容（路径或链接无效）", source=text)
+            )
+
     def _process_item(self, item: CollectedItem, work_root: Path, output_root: Path) -> ItemOutcome:
         """处理一个采集项，跑完全部 13 个阶段。"""
         outcome = ItemOutcome()
 
         if item.local_path is None:
             self._log(f"跳过（无本地路径）: {item.name}", Level.WARN)
+            outcome.note = "无本地路径"
             return outcome
 
         # ---------------- 下载（分享链接场景已在采集阶段落地，这里兜底跳过）
@@ -256,6 +306,7 @@ class Pipeline:
         path = Path(item.local_path)
         if not path.exists():
             self._stage_end("download", False, "文件不存在")
+            outcome.note = "文件不存在"
             return outcome
         self._stage_end("download", True, "已在本地")
         self._progress(100, "download")
@@ -270,6 +321,7 @@ class Pipeline:
         content_root = self._prepare_content(path, work_dir)
         if content_root is None:
             self._stage_end("extract", False, "解压失败")
+            outcome.note = "解压失败"
             return outcome
         self._stage_end("extract", True, f"内容位于 {content_root.name}")
         self._progress(100, "extract")
@@ -319,6 +371,7 @@ class Pipeline:
             # 阶段面板只有一行摘要，完整原因必须进日志，否则界面看不出为什么失败
             self._log(f"打包失败: {packed.message or '未知原因'}", Level.ERROR)
             self.bus.emit(Event.error(packed.message or "打包失败", "pack"))
+            outcome.note = packed.message or "打包失败"
             return outcome
 
         outcome.archive = packed.archive
@@ -351,6 +404,7 @@ class Pipeline:
             shutil.rmtree(work_dir, ignore_errors=True)
 
         outcome.ok = True
+        outcome.note = packed.archive.name
         return outcome
 
     # ---------------------------------------------------------------- 子阶段

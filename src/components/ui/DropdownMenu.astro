@@ -23,7 +23,7 @@ const { align = 'end', width = 'w-56', class: className } = Astro.props;
     data-dropdown-content
     data-positioned="false"
     class={cn(
-      'bg-popover text-popover-foreground fixed z-[1200] hidden min-w-[8rem] overflow-hidden rounded-md border p-1 opacity-0 shadow-md transition-opacity duration-100',
+      'bg-popover text-popover-foreground fixed z-[1200] hidden min-w-[8rem] overflow-hidden rounded-md p-1 opacity-0 shadow-lg transition-opacity duration-100',
       'data-[open=true]:block data-[positioned=true]:opacity-100',
       width,
       className,

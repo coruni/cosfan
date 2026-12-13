@@ -158,9 +158,37 @@ class BorderlessWindow(ctk.CTk):
 
     # ---------------------------------------------------------------- 结构
 
+    def _destroy_shell(self) -> None:
+        """拆掉上一套外壳。
+
+        换主题只能整棵控件树重建（CustomTkinter 的颜色在构造时写死），
+        而 `_build_shell()` 是会被二次调用的。如果只建不拆，旧外壳仍然
+        `pack` 在窗口上，新旧两套各占一半高度——界面上就是两层标题栏、
+        两个 body 叠在一起，看着完全错乱。缩放手柄同理，每换一次主题
+        就在边框上多叠 8 个。
+        """
+        for frame in getattr(self, "_grips", {}).values():
+            try:
+                frame.destroy()
+            except tk.TclError:
+                pass
+        self._grips = {}
+
+        outer = getattr(self, "_outer", None)
+        if outer is not None:
+            try:
+                outer.destroy()
+            except tk.TclError:
+                pass
+        self._outer = None
+
     def _build_shell(self) -> None:
+        # 幂等：初始化时是空操作，换主题时先把旧的一套清掉
+        self._destroy_shell()
+
         outer = ctk.CTkFrame(self, corner_radius=0, fg_color=self.palette.bg)
         outer.pack(fill="both", expand=True)
+        self._outer = outer
 
         # 一圈细边框，让无边框窗口在浅色背景上也有轮廓
         self._border = tk.Frame(outer, bg=self.palette.border)

@@ -15,7 +15,7 @@ const { orientation = 'horizontal', class: className, ...rest } = Astro.props;
   role="separator"
   aria-orientation={orientation}
   class={cn(
-    'bg-border shrink-0',
+    'bg-hairline shrink-0',
     orientation === 'horizontal' ? 'h-px w-full' : 'h-full w-px',
     className,
   )}

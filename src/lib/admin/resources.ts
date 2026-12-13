@@ -61,6 +61,8 @@ export interface AdminResource {
   key: string;
   /** 上游基础路径 */
   path: string;
+  /** 后台页面路由段，默认与 key 相同；如 categories 挂在 /dashboard/cosers 下 */
+  route?: string;
   title: string;
   description: string;
   searchKey?: string;
@@ -180,6 +182,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
 
     categories: {
       key: 'categories',
+      route: 'cosers',
       path: ADMIN_PATHS.categories,
       title: t('categories.title'),
       description: t('categories.description'),

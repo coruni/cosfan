@@ -50,10 +50,11 @@ if (!resource) {
 const PAGE_SIZE = 10;
 const page = intParam(Astro.url, 'page', 1);
 const keyword = Astro.url.searchParams.get('q') ?? '';
-const basePath = localizePath(`/dashboard/${resourceKey}`, locale);
+const basePath = localizePath(`/dashboard/${resource.route ?? resourceKey}`, locale);
 
 const query: Record<string, unknown> = { page, limit: PAGE_SIZE };
-if (resource.searchKey && keyword) query[resource.searchKey] = keyword;
+// 上游 adminWhere 统一按 q 做关键词匹配，字段由资源路径决定
+if (keyword) query.q = keyword;
 
 const list = await adminList<Record<string, unknown>>(resource.path, query, session.auth);
 const total = list.meta.total;
@@ -100,7 +101,7 @@ function cellText(column: AdminColumn, row: Record<string, unknown>): string {
 const hasActions = Boolean(resource.editFields || resource.detailColumns || resource.canDelete);
 ---
 
-<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active={`/dashboard/${resourceKey}`}>
+<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active={`/dashboard/${resource.route ?? resourceKey}`}>
   <div class="space-y-6">
     <div class="flex items-center justify-between">
       <div>

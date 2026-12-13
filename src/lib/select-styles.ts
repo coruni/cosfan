@@ -8,9 +8,9 @@
  * 聚焦后直接输入即可过滤选项。
  */
 
-/** 触发器：可输入检索的文本框 */
+/** 触发器：可输入检索的文本框（无边框，靠底色区分） */
 export const SELECT_TRIGGER_CLASS =
-  'border-input dark:bg-input/30 focus-visible:border-ring focus-visible:ring-ring/50 h-9 w-full min-w-0 rounded-md border bg-transparent px-3 pr-8 text-sm shadow-xs transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50';
+  'bg-muted focus-visible:ring-ring/50 h-9 w-full min-w-0 rounded-md px-3 pr-8 text-sm transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50';
 
 /**
  * 弹出面板。
@@ -20,7 +20,7 @@ export const SELECT_TRIGGER_CLASS =
  * 宽度本身按内容收缩，并用 max-w 夹在视口内。
  */
 export const SELECT_PANEL_CLASS =
-  'bg-popover text-popover-foreground z-[1300] hidden w-max max-w-[calc(100vw_-_1rem)] max-h-60 overflow-y-auto rounded-md border p-1 opacity-0 shadow-md data-[open=true]:block data-[positioned=true]:opacity-100';
+  'bg-popover text-popover-foreground z-[1300] hidden w-max max-w-[calc(100vw_-_1rem)] max-h-60 overflow-y-auto rounded-md p-1 opacity-0 shadow-lg data-[open=true]:block data-[positioned=true]:opacity-100';
 
 /** 单个选项（data-hidden=true 是检索时被过滤掉的行） */
 export const SELECT_OPTION_CLASS =

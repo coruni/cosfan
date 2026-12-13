@@ -170,9 +170,9 @@ function initArticleForm(): void {
     wrapper.className = 'grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-12';
 
     wrapper.innerHTML = `
-      <input data-f="url" value="${row.url ?? ''}" placeholder="https://" class="border-input dark:bg-input/30 h-9 rounded-md border bg-transparent px-2 text-sm sm:col-span-5" />
-      <input data-f="password" value="${row.password ?? ''}" placeholder="password" class="border-input dark:bg-input/30 h-9 rounded-md border bg-transparent px-2 text-sm sm:col-span-2" />
-      <input data-f="extractionCode" value="${row.extractionCode ?? ''}" placeholder="code" class="border-input dark:bg-input/30 h-9 rounded-md border bg-transparent px-2 text-sm sm:col-span-2" />
+      <input data-f="url" value="${row.url ?? ''}" placeholder="https://" class="bg-muted h-9 rounded-md px-2 text-sm sm:col-span-5" />
+      <input data-f="password" value="${row.password ?? ''}" placeholder="password" class="bg-muted h-9 rounded-md px-2 text-sm sm:col-span-2" />
+      <input data-f="extractionCode" value="${row.extractionCode ?? ''}" placeholder="code" class="bg-muted h-9 rounded-md px-2 text-sm sm:col-span-2" />
       <button type="button" data-remove class="text-destructive text-sm hover:underline sm:col-span-1">✕</button>
     `;
 

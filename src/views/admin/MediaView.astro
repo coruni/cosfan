@@ -141,7 +141,7 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
             name="q"
             value={keyword}
             placeholder={isZh ? '搜索文件名 / 路径' : 'Search filename / path'}
-            class="border-input h-9 w-56 rounded-md border bg-transparent px-3 text-sm"
+            class="bg-muted h-9 w-56 rounded-md px-3 text-sm"
           />
           {exposureFilter && <input type="hidden" name="exposure" value={exposureFilter} />}
           {bakedFilter && <input type="hidden" name="baked" value={bakedFilter} />}
@@ -210,7 +210,7 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
                 </div>
                 {/* 行内：改暴露等级 */}
                 <select
-                  class="border-input h-7 w-full rounded border bg-transparent px-1 text-xs"
+                  class="bg-muted h-7 w-full rounded px-1 text-xs"
                   data-media-exposure={m.id}
                 >
                   {exposureOptions.map((opt) => (

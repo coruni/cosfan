@@ -24,6 +24,7 @@ import queue
 import threading
 import time
 import tkinter as tk
+import traceback
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -133,12 +134,34 @@ class AppController(BorderlessWindow):
 
         ctk.set_appearance_mode("light" if self.settings.theme == "light" else "dark")
 
+        # Tk.__init__ 会装一个默认实现，所以必须在 super().__init__ 之后覆盖
+        self.report_callback_exception = self._on_tk_exception
+
         self._build_body()
         self._select("pipeline")
         self._bind_shortcuts()
         self.after(60, self._drain_queue)
 
         self.log(f"工作目录: {self.settings.work_dir}", "debug")
+
+    # ---------------------------------------------------------------- 回调异常
+
+    def _on_tk_exception(self, exc_type, exc, tb) -> None:
+        """Tk 回调里未捕获的异常统一走这里。
+
+        换主题会把整棵控件树销毁重建，而 `after()` 排队的回调是挂在 Tk
+        解释器上的，不会随控件一起取消。于是旧控件的延迟回调会拿着已经
+        失效的窗口名去操作，抛 `bad window path name` / `invalid command
+        name`。这类必然发生、又没有任何后果的报错不该刷一屏红色栈。
+        """
+        message = str(exc)
+        if issubclass(exc_type, tk.TclError) and (
+            "bad window path name" in message
+            or "invalid command name" in message
+            or "application has been destroyed" in message
+        ):
+            return
+        traceback.print_exception(exc_type, exc, tb)
 
     # ---------------------------------------------------------------- 布局
 
@@ -324,9 +347,12 @@ class AppController(BorderlessWindow):
         ctk.set_appearance_mode("light" if name == "light" else "dark")
         self.configure(fg_color=self.palette.bg)
 
+        # 先把已排队的 0 延迟回调跑掉，再拆外壳，能少一批“控件已销毁”的报错
+        self.update_idletasks()
+
         current = self._current
-        for page in list(self._pages.values()):
-            page.destroy()
+        # 页面都挂在旧 body 上，会随 _build_shell() 拆外壳一起销毁。
+        # 这里只清引用：若再逐个 destroy，第二次切换就会撞上已拆掉的控件抛 TclError。
         self._pages.clear()
         self._nav_buttons.clear()
 

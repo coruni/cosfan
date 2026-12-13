@@ -33,7 +33,7 @@ const { id, side = 'left', title, ariaLabel, class: className } = Astro.props;
     <div data-sheet-overlay class="absolute inset-0 bg-black/50"></div>
     <aside
       class={cn(
-        'bg-background absolute top-0 bottom-0 flex w-3/4 max-w-sm flex-col shadow-lg transition-transform duration-300',
+        'bg-card absolute top-0 bottom-0 flex w-3/4 max-w-sm flex-col shadow-xl transition-transform duration-300',
         side === 'left' ? 'left-0 border-r' : 'right-0 border-l',
       )}
     >

@@ -62,8 +62,8 @@ const compactItemClass = (active: boolean, disabled?: boolean) =>
   cn(
     'inline-flex h-9 min-w-9 items-center justify-center rounded-md px-3 text-sm transition-colors',
     active
-      ? 'border border-input bg-background font-medium text-foreground shadow-sm'
-      : 'border border-transparent text-muted-foreground hover:bg-muted hover:text-foreground',
+      ? 'bg-card font-medium text-foreground shadow-xs'
+      : 'text-muted-foreground hover:bg-muted hover:text-foreground',
     disabled && 'pointer-events-none opacity-40',
   );
 
@@ -71,7 +71,7 @@ const defaultLinkClass = (active: boolean, disabled?: boolean) =>
   cn(
     'inline-flex h-9 items-center justify-center rounded-md px-3 text-sm font-medium transition-colors',
     active
-      ? 'border border-input bg-background text-foreground shadow-xs'
+      ? 'bg-card text-foreground shadow-xs'
       : 'text-muted-foreground hover:bg-accent hover:text-accent-foreground',
     disabled && 'pointer-events-none opacity-50',
   );
