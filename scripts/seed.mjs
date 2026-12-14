@@ -7,6 +7,18 @@
 import 'dotenv/config';
 import { Client } from 'pg';
 import { hash } from 'bcryptjs';
+import { readFileSync } from 'node:fs';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
+
+/**
+ * 默认系统配置清单：与 src/lib/config/defaults.json 同一份数据。
+ * 应用启动时会自动补齐（src/lib/config/bootstrap.ts），
+ * 这里 seed 只是顺带写一遍，保持两边一致。
+ */
+const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
+const DEFAULTS_FILE = path.join(ROOT, 'src', 'lib', 'config', 'defaults.json');
+const DEFAULT_CONFIGS = JSON.parse(readFileSync(DEFAULTS_FILE, 'utf8'));
 
 const DATABASE_URL =
   process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/cosfan';
@@ -335,92 +347,10 @@ async function main() {
     }
     console.log(`[seed] 文章新增 ${articleCount} 篇（已存在的跳过）`);
 
-    // ---- 站点配置
-    const configs = [
-      // site
-      ['site_name', 'CosFan', 'site', '站点名称'],
-      ['site_subtitle', '高质量 Coser 图集与同人作品库', 'site', '副标题'],
-      ['site_description', 'CosFan 收录优质 Coser 图集、作品角色资料与下载资源，支持按作品与角色检索。', 'site', '站点描述'],
-      ['site_keywords', 'cosplay,coser,图集,二次元,同人', 'site', '站点关键词'],
-      ['site_logo', '/favicon.svg', 'site', '站点 Logo'],
-      ['site_favicon', '/favicon.ico', 'site', '站点图标'],
-      ['site_icp', '', 'site', 'ICP 备案号'],
-      // user
-      ['user_registration_enabled', 'true', 'user', '是否开放注册'],
-      ['user_email_verification', 'false', 'user', '注册是否需邮箱验证'],
-      ['user_default_avatar', '', 'user', '默认头像'],
-      // membership
-      ['membership_price_1m', '9.9', 'membership', '月卡价格'],
-      ['membership_price_3m', '25.9', 'membership', '季卡价格'],
-      ['membership_price_6m', '45.9', 'membership', '半年卡价格'],
-      ['membership_price_12m', '79.9', 'membership', '年卡价格'],
-      ['membership_price_lifetime', '199', 'membership', '永久会员价格'],
-      // content
-      ['content_list_require_login', 'false', 'content', '列表页是否需登录'],
-      ['content_default_nsfw', 'false', 'content', '默认标记为 NSFW'],
-      ['content_comment_audit', 'false', 'content', '评论是否需审核'],
-      ['content_nsfw_blur_min_exposure', 'PARTIAL', 'content', '生成烘焙模糊图的最低暴露等级（OFF 关闭 / PARTIAL 部分暴露以上 / EXPLICIT 仅明确裸露）'],
-      // payment —— 开关
-      ['payment_alipay_enabled', 'true', 'payment', '启用支付宝'],
-      ['payment_wechat_enabled', 'true', 'payment', '启用微信支付'],
-      ['payment_epay_enabled', 'false', 'payment', '启用易支付'],
-      ['payment_epay_alipay_enabled', 'false', 'payment', '易支付-支付宝'],
-      ['payment_epay_wxpay_enabled', 'false', 'payment', '易支付-微信'],
-      ['payment_epay_usdt_enabled', 'false', 'payment', '易支付-USDT'],
-      // payment —— 回调（三种渠道共用）
-      ['payment_notify_url', '', 'payment', '支付回调 URL（异步通知）'],
-      ['payment_return_url', '', 'payment', '支付返回 URL（同步跳回）'],
-      // payment —— 支付宝
-      ['payment_alipay_app_id', '', 'payment', '支付宝 AppID'],
-      ['payment_alipay_gateway', 'https://openapi.alipay.com/gateway.do', 'payment', '支付宝网关'],
-      ['payment_alipay_private_key', '', 'payment', '支付宝应用私钥'],
-      ['payment_alipay_public_key', '', 'payment', '支付宝公钥'],
-      // payment —— 微信
-      ['payment_wechat_app_id', '', 'payment', '微信 AppID'],
-      ['payment_wechat_mch_id', '', 'payment', '微信商户号'],
-      ['payment_wechat_serial_no', '', 'payment', '微信证书序列号'],
-      ['payment_wechat_api_key', '', 'payment', '微信支付 APIv3 密钥'],
-      ['payment_wechat_private_key', '', 'payment', '微信支付商户私钥'],
-      ['payment_wechat_public_key', '', 'payment', '微信支付平台公钥'],
-      // payment —— 易支付
-      ['payment_epay_gateway', '', 'payment', '易支付网关地址'],
-      ['payment_epay_app_id', '', 'payment', '易支付 AppID（商户号）'],
-      ['payment_epay_app_key', '', 'payment', '易支付 AppKey（商户密钥）'],
-      ['payment_epay_notify_url', '', 'payment', '易支付回调 URL'],
-      // seo
-      ['seo_home_keywords', 'coser 图集,cosplay 写真,二次元图库', 'seo', '首页关键词'],
-      ['seo_article_page_keywords', 'coser,图集,作品,角色', 'seo', '详情页关键词'],
-      ['seo_long_tail_keywords', '原神 coser 图集,蔚蓝档案 cosplay,星穹铁道 写真', 'seo', '长尾关键词'],
-      // advertisement
-      ['ad_homepage_content', '', 'advertisement', '首页广告代码'],
-      ['ad_homepage_position', 'top', 'advertisement', '首页广告位置'],
-      ['ad_article_top_content', '', 'advertisement', '详情页顶部广告'],
-      ['ad_article_bottom_content', '', 'advertisement', '详情页底部广告'],
-      ['ad_global_content', '', 'advertisement', '全站广告代码'],
-      ['ad_global_position', 'bottom', 'advertisement', '全站广告位置'],
-      ['ad_global_style', '', 'advertisement', '全站广告样式'],
-      // security
-      ['turnstile_enabled', 'false', 'security', '启用 Turnstile 人机校验'],
-      ['turnstile_site_key', '', 'security', 'Turnstile Site Key'],
-      ['turnstile_secret_key', '', 'security', 'Turnstile Secret Key'],
-      // storage
-      ['storage_mode', 'local', 'storage', '图片上传存储方式：local 本地 uploads/ / s3 多 S3 轮询'],
-      ['storage_s3_backends', '[]', 'storage', 'S3 后端列表 JSON（含密钥，仅管理员可见）'],
-      ['storage_s3_fallback_local', 'true', 'storage', '所有 S3 已满或不可用时回退本地 uploads/'],
-      // invite
-      ['invite_code_enabled', 'false', 'invite', '启用邀请码'],
-      ['invite_code_required', 'false', 'invite', '注册必须填邀请码'],
-      // audit
-      ['audit_article_enabled', 'false', 'audit', '文章需审核'],
-      ['audit_comment_enabled', 'false', 'audit', '评论需审核'],
-      // commission / favorite / app / system 的最小占位
-      ['commission_rate', '0', 'commission', '分销比例'],
-      ['favorite_enabled', 'true', 'favorite', '启用收藏'],
-      ['app_download_url', '', 'app', 'App 下载地址'],
-      ['system_maintenance', 'false', 'system', '维护模式'],
-    ];
+    // ---- 站点配置（清单与 src/lib/config/defaults.json 同源）
+    const configs = DEFAULT_CONFIGS;
 
-    for (const [key, value, group, remark] of configs) {
+    for (const { key, value, group, remark } of configs) {
       await client.query(
         `INSERT INTO configs (key, value, "group", remark, updated_at) VALUES ($1, $2, $3, $4, NOW())
          ON CONFLICT (key) DO UPDATE SET "group" = EXCLUDED."group", remark = EXCLUDED.remark`,

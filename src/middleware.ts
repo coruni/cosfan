@@ -23,6 +23,7 @@ const NO_INDEX_VALUE = 'noindex, nofollow, noarchive, noimageindex';
 import { stripLocale } from '@/lib/i18n';
 import { resolveDeviceId } from '@/lib/auth/session';
 import { startModerationWorker } from '@/lib/moderation';
+import { ensureDefaultConfigsOnce } from '@/lib/config/bootstrap';
 
 function detectLocale(pathname: string): { locale: Locale; bare: string } {
   const segments = pathname.split('/').filter(Boolean);
@@ -64,6 +65,11 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // 惰性启动内容审核后台 worker（幂等，仅首个请求真正启动一次；
   // 未配置 OPENMODERATE_URL 时内部直接返回，不产生任何开销）
   startModerationWorker();
+
+  // 惰性补齐默认系统配置（幂等，仅首个请求真正写库一次）。
+  // 生产环境跑不到 seed 脚本，新库 configs 表为空会让站点名/Logo/SEO/注册开关全部落空，
+  // 这里在首个请求时把默认项写进去；已存在的键不会被覆盖。
+  await ensureDefaultConfigsOnce();
 
   const hasToken = Boolean(context.cookies.get('access_token')?.value);
   const authExpired = context.cookies.get('auth_expired')?.value === '1';

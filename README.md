@@ -89,12 +89,15 @@ HOST=0.0.0.0 PORT=4321 node ./dist/server/entry.mjs
 
 ### 独立部署包 standalone（推荐，目标机需 Node）
 
-把构建产物 + 依赖清单打成一个轻量目录（约 4 MB，**不含 node_modules**）。依赖在目标机现场安装，让 `sharp` 等原生模块按目标平台生成，避免跨平台二进制错配：
+把构建产物 + 依赖清单打成一个轻量目录（约 4.5 MB，**不含 node_modules**）。依赖在目标机现场安装，让 `sharp` 等原生模块按目标平台生成，避免跨平台二进制错配：
 
 ```bash
-npm run build              # 1) 先构建 Astro 产物
-npm run build:standalone   # 2) 打包，产出 ./release-standalone/
+npm run build:standalone   # 自动先执行 npm run build，再打包，产出 ./release-standalone/
 ```
+
+> `prebuild:standalone` 会强制跑一次全新 `astro build`，从根上杜绝"打包到构建一半的半成品"。
+> 打包脚本内置两道闸：① 源 `dist/server/entry.mjs` 里若残留 `@@ASTRO_MANIFEST_REPLACE@@` 占位符（astro 注入 manifest 之前的状态）直接中止；② 复制完成后对发行目录再跑一次 `verify:dist`。
+> 需要单独校验某个产物目录：`node scripts/verify-dist.mjs release-standalone/dist`。
 
 `release-standalone/` 目录结构：
 
@@ -118,6 +121,9 @@ release-standalone/
 5. 用 `PORT` / `HOST` 环境变量改监听地址
 
 > 依赖现场安装需要目标机能联网访问 npm；离线环境可先在同平台机器装好 node_modules 再拷贝。
+
+> 传输用现成压缩包：`release-standalone.tar.gz`（Linux/macOS，3.0 MB）与 `release-standalone.zip`（Windows，3.1 MB）。
+> 解压后目录内即为 `release-standalone/` 的内容，直接跑 `install.sh` → `start.sh` 即可。
 
 ### 单文件二进制打包（目标机无需 Node）
 

@@ -29,6 +29,7 @@ import {
   existsSync,
   copyFileSync,
   readdirSync,
+  readFileSync,
   statSync,
 } from 'node:fs';
 import path from 'node:path';
@@ -62,13 +63,27 @@ function dirSize(dir) {
 }
 
 function main() {
-  console.log('[1/5] 检查 Astro 构建产物…');
+  console.log('[1/6] 检查 Astro 构建产物…');
   const distDir = path.join(ROOT, 'dist');
-  if (!existsSync(path.join(distDir, 'server', 'entry.mjs'))) {
+  const entryFile = path.join(distDir, 'server', 'entry.mjs');
+  if (!existsSync(entryFile)) {
     throw new Error('缺少 dist/server/entry.mjs，请先执行 npm run build');
   }
 
-  console.log('[2/5] 组装发行目录 release-standalone/…');
+  // 闸门 1：源产物必须是"构建完成"状态，不能是 astro 写一半的半成品。
+  // astro 分两步写 entry.mjs：先落带 @@ASTRO_MANIFEST_REPLACE@@ 占位符的文件，
+  // 再注入真正的 manifest。若在两步之间打包，服务器启动会直接崩。
+  const srcEntry = readFileSync(entryFile, 'utf8');
+  if (srcEntry.includes('@@ASTRO_MANIFEST_REPLACE@@')) {
+    throw new Error(
+      'dist/server/entry.mjs 仍是未注入 manifest 的半成品（残留 @@ASTRO_MANIFEST_REPLACE@@）。\n' +
+        '  多半是 astro 构建尚未完成就被打包了。请重新执行：\n' +
+        '    rm -rf dist && npm run build && npm run build:standalone',
+    );
+  }
+  console.log('      ✓ manifest 已注入，非半成品');
+
+  console.log('[2/6] 组装发行目录 release-standalone/…');
   cleanDir(RELEASE);
   mkdirSync(RELEASE, { recursive: true });
 
@@ -89,44 +104,70 @@ function main() {
   mkdirSync(path.join(RELEASE, 'uploads'), { recursive: true });
   writeFileSync(path.join(RELEASE, 'uploads', '.gitkeep'), '');
 
-  console.log('[3/5] 生成依赖安装脚本…');
+  // 默认系统配置补齐脚本（生产机上手动预填用，只依赖 pg，不依赖 devDependencies）
+  // 相对路径保持不变：脚本从自身位置往上找 ../src/lib/config/defaults.json
+  mkdirSync(path.join(RELEASE, 'scripts'), { recursive: true });
+  copyFileSync(
+    path.join(ROOT, 'scripts', 'ensure-default-config.mjs'),
+    path.join(RELEASE, 'scripts', 'ensure-default-config.mjs'),
+  );
+  mkdirSync(path.join(RELEASE, 'src', 'lib', 'config'), { recursive: true });
+  copyFileSync(
+    path.join(ROOT, 'src', 'lib', 'config', 'defaults.json'),
+    path.join(RELEASE, 'src', 'lib', 'config', 'defaults.json'),
+  );
+
+  console.log('[3/6] 生成依赖安装脚本…');
   // 依赖树已无 peer 冲突（esbuild 已对齐 vite 的 peer 区间），此处不传 --legacy-peer-deps，
   // 让安装期的真实冲突能暴露出来而不是被静默吞掉。
   const npmCi = 'npm ci --omit=dev';
-  if (IS_WIN) {
-    writeFileSync(
-      path.join(RELEASE, 'install.bat'),
-      `@echo off\r\necho 正在安装生产依赖（按本机平台安装原生模块）...\r\n${npmCi}\r\nif errorlevel 1 (\r\n  echo 依赖安装失败，请检查 Node 版本与网络。\r\n  pause\r\n  exit /b 1\r\n)\r\necho 安装完成。接下来把 .env.example 复制为 .env 并填写配置，然后运行 start.bat。\r\npause\r\n`,
-    );
-    writeFileSync(
-      path.join(RELEASE, 'install.sh'),
-      `#!/bin/sh\nset -e\necho "正在安装生产依赖（按本机平台安装原生模块）..."\n${npmCi}\necho "安装完成。接下来 cp .env.example .env 并填写配置，然后 sh start.sh。"\n`,
-      { mode: 0o755 },
-    );
-  } else {
-    writeFileSync(
-      path.join(RELEASE, 'install.sh'),
-      `#!/bin/sh\nset -e\necho "正在安装生产依赖（按本机平台安装原生模块）..."\n${npmCi}\necho "安装完成。接下来 cp .env.example .env 并填写配置，然后 sh start.sh。"\n`,
-      { mode: 0o755 },
-    );
-  }
+  // .bat 与 .sh 两套都生成：打包机可能是 Windows，而目标机通常是 Linux。
+  // 早前只在 Windows 上生成 start.bat，导致 Linux 服务器解包后没有 start.sh。
+  writeFileSync(
+    path.join(RELEASE, 'install.bat'),
+    `@echo off\r\necho 正在安装生产依赖（按本机平台安装原生模块）...\r\n${npmCi}\r\nif errorlevel 1 (\r\n  echo 依赖安装失败，请检查 Node 版本与网络。\r\n  pause\r\n  exit /b 1\r\n)\r\necho 安装完成。接下来把 .env.example 复制为 .env 并填写配置，然后运行 start.bat。\r\npause\r\n`,
+  );
+  writeFileSync(
+    path.join(RELEASE, 'install.sh'),
+    `#!/bin/sh\nset -e\necho "正在安装生产依赖（按本机平台安装原生模块）..."\n${npmCi}\necho "安装完成。接下来 cp .env.example .env 并填写配置，然后 sh start.sh。"\n`,
+    { mode: 0o755 },
+  );
 
-  console.log('[4/5] 生成启动脚本…');
+  console.log('[4/6] 生成启动脚本…');
   const nodeMin = '22';
-  if (IS_WIN) {
-    writeFileSync(
-      path.join(RELEASE, 'start.bat'),
-      `@echo off\r\nset HOST=0.0.0.0\r\nset PORT=4321\r\nif not exist node_modules (\r\n  echo 未检测到 node_modules，请先运行 install.bat 安装依赖。\r\n  pause\r\n  exit /b 1\r\n)\r\nnode ./dist/server/entry.mjs\r\npause\r\n`,
-    );
-  } else {
-    writeFileSync(
-      path.join(RELEASE, 'start.sh'),
-      `#!/bin/sh\nset -e\nexport HOST=\${HOST:-0.0.0.0}\nexport PORT=\${PORT:-4321}\nif [ ! -d node_modules ]; then\n  echo "未检测到 node_modules，请先运行 sh install.sh 安装依赖。"\n  exit 1\nfi\nexec node ./dist/server/entry.mjs\n`,
-      { mode: 0o755 },
-    );
+  writeFileSync(
+    path.join(RELEASE, 'start.bat'),
+    `@echo off\r\nset HOST=0.0.0.0\r\nset PORT=4321\r\nif not exist node_modules (\r\n  echo 未检测到 node_modules，请先运行 install.bat 安装依赖。\r\n  pause\r\n  exit /b 1\r\n)\r\nnode ./dist/server/entry.mjs\r\npause\r\n`,
+  );
+  writeFileSync(
+    path.join(RELEASE, 'start.sh'),
+    `#!/bin/sh\nset -e\nexport HOST=\${HOST:-0.0.0.0}\nexport PORT=\${PORT:-4321}\nif [ ! -d node_modules ]; then\n  echo "未检测到 node_modules，请先运行 sh install.sh 安装依赖。"\n  exit 1\nfi\nexec node ./dist/server/entry.mjs\n`,
+    { mode: 0o755 },
+  );
+
+  console.log('[5/6] 校验复制后的产物…');
+  // 闸门 2：发行目录必须同时具备 Windows 与 Linux 两套脚本。
+  // 打包机通常是 Windows、目标机通常是 Linux，只生成本机那套会让部署在解包后才发现缺脚本。
+  for (const f of ['install.bat', 'install.sh', 'start.bat', 'start.sh']) {
+    const p = path.join(RELEASE, f);
+    if (!existsSync(p)) {
+      throw new Error(`发行目录缺少 ${f} —— 打包中止`);
+    }
+  }
+  console.log('      ✓ install/start 的 bat 与 sh 两套脚本齐全');
+
+  // 闸门 3：直接复用 verify-dist 对发行目录做一次静态自检，
+  // 确保打进包的 manifest 带 entryModules（astro 7.5.1+ 必需）。
+  const verify = spawnSync(
+    process.execPath,
+    [path.join(ROOT, 'scripts', 'verify-dist.mjs'), path.join(RELEASE, 'dist')],
+    { stdio: 'inherit' },
+  );
+  if (verify.status !== 0) {
+    throw new Error('发行目录内的 dist 未通过自检，打包中止（详见上方输出）');
   }
 
-  console.log('[5/5] 完成，校验产物…');
+  console.log('[6/6] 完成…');
   const totalMB = fmtMB(dirSize(RELEASE));
   console.log('\n✅ Standalone 打包完成！');
   console.log(`   发行目录: release-standalone/ (${totalMB} MB，不含 node_modules)`);

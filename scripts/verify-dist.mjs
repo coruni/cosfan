@@ -2,6 +2,7 @@
  * 部署产物自检：确认 dist/server/entry.mjs 的 manifest 与当前 astro 运行时匹配。
  *
  * 用法：npm run verify:dist
+ *      node scripts/verify-dist.mjs [dist目录]   # 校验任意产物目录，如 release-standalone/dist
  *
  * 背景：astro 7.5.1 在读取 manifest 时会调用 createPortableEntryModules(entryModules)。
  * 若 dist 是用更早版本的 astro 构建的（manifest 里没有 entryModules 字段），
@@ -14,7 +15,9 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const ENTRY = path.join(ROOT, 'dist', 'server', 'entry.mjs');
+// 默认校验项目根 dist；也可传入其它产物目录（如 release-standalone/dist）
+const DIST_DIR = path.resolve(process.argv[2] ?? path.join(ROOT, 'dist'));
+const ENTRY = path.join(DIST_DIR, 'server', 'entry.mjs');
 
 /** 取 manifest 顶层字段（dist 里是构建期静态注入的 JSON 字面量） */
 function readManifestFields() {
@@ -55,6 +58,7 @@ function fail(msg) {
 }
 
 console.log('[verify] 检查 dist 与 astro 运行时的一致性…');
+console.log(`[verify] 产物目录：${DIST_DIR}`);
 
 if (!existsSync(ENTRY)) {
   fail('未找到 dist/server/entry.mjs —— 请先执行 npm run build');
@@ -62,6 +66,19 @@ if (!existsSync(ENTRY)) {
 
 const manifest = readManifestFields();
 if (!manifest) {
+  // 特判：astro 构建分两步写 entry.mjs —— 先落带占位符的文件，再注入 manifest。
+  // 若在两步之间被打包（复制了半成品），产物里会残留 @@ASTRO_MANIFEST_REPLACE@@。
+  const raw = existsSync(ENTRY) ? readFileSync(ENTRY, 'utf8') : '';
+  if (raw.includes('@@ASTRO_MANIFEST_REPLACE@@')) {
+    console.error(
+      '\n❌ dist/server/entry.mjs 里的 manifest 仍是未注入的占位符 ' +
+        '@@ASTRO_MANIFEST_REPLACE@@。\n' +
+        '   说明这份产物是 astro 构建写到一半时被打包/复制的半成品，启动必然崩溃：\n' +
+        '   TypeError: Cannot create proxy with a non-object as target or handler\n',
+    );
+    console.error('   修复：rm -rf dist && npm run build && npm run verify:dist\n');
+    process.exit(1);
+  }
   fail('无法从 dist/server/entry.mjs 解析 manifest —— 产物可能已损坏，请重新 npm run build');
 }
 
@@ -94,7 +111,7 @@ if (!hasEntryModules || entryCount === 0) {
 }
 
 // 顺带检查静态资源是否齐全
-const clientDir = path.join(ROOT, 'dist', 'client');
+const clientDir = path.join(DIST_DIR, 'client');
 if (!existsSync(clientDir)) {
   fail('缺少 dist/client 目录 —— 静态资源未生成，请重新 npm run build');
 }

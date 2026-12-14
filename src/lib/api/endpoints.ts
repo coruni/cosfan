@@ -15,6 +15,7 @@ import { registerMediaAsset, registerMediaBatch, resolveBakedMap, loadBlurThresh
 import { storeImage } from '../storage';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
+import { ensureDefaultConfigsOnce } from '../config/bootstrap';
 import { clean, ensureCategory, ensureCharacter } from '../db/entities';
 import { verifyTurnstileToken } from '../turnstile';
 import * as M from '../db/mappers';
@@ -1104,6 +1105,9 @@ export async function getPublicConfig(force = false): Promise<SiteConfig> {
   if (!db) return {} as SiteConfig;
 
   const loader = async () => {
+    // 读配置前先确保默认项存在：生产空库首次访问时自动补齐，
+    // 否则 site_name / Logo / SEO / 注册开关等全是空值。
+    await ensureDefaultConfigsOnce();
     const rows = await db.config.findMany({ select: { key: true, value: true } });
     const publicRows = rows.filter((row) => !isSensitiveConfigKey(row.key));
     const parsed = siteConfigSchema.safeParse(configRowsToObject(publicRows));
@@ -1120,6 +1124,8 @@ export async function getPublicConfig(force = false): Promise<SiteConfig> {
 export async function getAdvertisementConfig(): Promise<Record<string, unknown>> {
   const db = getDb();
   if (!db) return {};
+
+  await ensureDefaultConfigsOnce();
 
   return cached('config:advertisement', 120, async () => {
     const rows = await db.config.findMany({
@@ -1143,6 +1149,9 @@ export async function getConfigGroup(group: string, auth?: AuthContext): Promise
   void auth;
   const db = getDb();
   if (!db) return [];
+
+  // 后台系统设置页同样要看到完整默认项（生产空库下不至于是一片空白表单）
+  await ensureDefaultConfigsOnce();
 
   const rows = await db.config.findMany({
     where: { group },

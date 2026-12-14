@@ -1,0 +1,392 @@
+[
+  {
+    "key": "site_name",
+    "value": "CosFan",
+    "group": "site",
+    "remark": "站点名称"
+  },
+  {
+    "key": "site_subtitle",
+    "value": "高质量 Coser 图集与同人作品库",
+    "group": "site",
+    "remark": "副标题"
+  },
+  {
+    "key": "site_description",
+    "value": "CosFan 收录优质 Coser 图集、作品角色资料与下载资源，支持按作品与角色检索。",
+    "group": "site",
+    "remark": "站点描述"
+  },
+  {
+    "key": "site_keywords",
+    "value": "cosplay,coser,图集,二次元,同人",
+    "group": "site",
+    "remark": "站点关键词"
+  },
+  {
+    "key": "site_logo",
+    "value": "/favicon.svg",
+    "group": "site",
+    "remark": "站点 Logo"
+  },
+  {
+    "key": "site_favicon",
+    "value": "/favicon.ico",
+    "group": "site",
+    "remark": "站点图标"
+  },
+  {
+    "key": "site_icp",
+    "value": "",
+    "group": "site",
+    "remark": "ICP 备案号"
+  },
+  {
+    "key": "user_registration_enabled",
+    "value": "true",
+    "group": "user",
+    "remark": "是否开放注册"
+  },
+  {
+    "key": "user_email_verification",
+    "value": "false",
+    "group": "user",
+    "remark": "注册是否需邮箱验证"
+  },
+  {
+    "key": "user_default_avatar",
+    "value": "",
+    "group": "user",
+    "remark": "默认头像"
+  },
+  {
+    "key": "membership_price_1m",
+    "value": "9.9",
+    "group": "membership",
+    "remark": "月卡价格"
+  },
+  {
+    "key": "membership_price_3m",
+    "value": "25.9",
+    "group": "membership",
+    "remark": "季卡价格"
+  },
+  {
+    "key": "membership_price_6m",
+    "value": "45.9",
+    "group": "membership",
+    "remark": "半年卡价格"
+  },
+  {
+    "key": "membership_price_12m",
+    "value": "79.9",
+    "group": "membership",
+    "remark": "年卡价格"
+  },
+  {
+    "key": "membership_price_lifetime",
+    "value": "199",
+    "group": "membership",
+    "remark": "永久会员价格"
+  },
+  {
+    "key": "content_list_require_login",
+    "value": "false",
+    "group": "content",
+    "remark": "列表页是否需登录"
+  },
+  {
+    "key": "content_default_nsfw",
+    "value": "false",
+    "group": "content",
+    "remark": "默认标记为 NSFW"
+  },
+  {
+    "key": "content_comment_audit",
+    "value": "false",
+    "group": "content",
+    "remark": "评论是否需审核"
+  },
+  {
+    "key": "content_nsfw_blur_min_exposure",
+    "value": "PARTIAL",
+    "group": "content",
+    "remark": "生成烘焙模糊图的最低暴露等级（OFF 关闭 / PARTIAL 部分暴露以上 / EXPLICIT 仅明确裸露）"
+  },
+  {
+    "key": "payment_alipay_enabled",
+    "value": "true",
+    "group": "payment",
+    "remark": "启用支付宝"
+  },
+  {
+    "key": "payment_wechat_enabled",
+    "value": "true",
+    "group": "payment",
+    "remark": "启用微信支付"
+  },
+  {
+    "key": "payment_epay_enabled",
+    "value": "false",
+    "group": "payment",
+    "remark": "启用易支付"
+  },
+  {
+    "key": "payment_epay_alipay_enabled",
+    "value": "false",
+    "group": "payment",
+    "remark": "易支付-支付宝"
+  },
+  {
+    "key": "payment_epay_wxpay_enabled",
+    "value": "false",
+    "group": "payment",
+    "remark": "易支付-微信"
+  },
+  {
+    "key": "payment_epay_usdt_enabled",
+    "value": "false",
+    "group": "payment",
+    "remark": "易支付-USDT"
+  },
+  {
+    "key": "payment_notify_url",
+    "value": "",
+    "group": "payment",
+    "remark": "支付回调 URL（异步通知）"
+  },
+  {
+    "key": "payment_return_url",
+    "value": "",
+    "group": "payment",
+    "remark": "支付返回 URL（同步跳回）"
+  },
+  {
+    "key": "payment_alipay_app_id",
+    "value": "",
+    "group": "payment",
+    "remark": "支付宝 AppID"
+  },
+  {
+    "key": "payment_alipay_gateway",
+    "value": "https://openapi.alipay.com/gateway.do",
+    "group": "payment",
+    "remark": "支付宝网关"
+  },
+  {
+    "key": "payment_alipay_private_key",
+    "value": "",
+    "group": "payment",
+    "remark": "支付宝应用私钥"
+  },
+  {
+    "key": "payment_alipay_public_key",
+    "value": "",
+    "group": "payment",
+    "remark": "支付宝公钥"
+  },
+  {
+    "key": "payment_wechat_app_id",
+    "value": "",
+    "group": "payment",
+    "remark": "微信 AppID"
+  },
+  {
+    "key": "payment_wechat_mch_id",
+    "value": "",
+    "group": "payment",
+    "remark": "微信商户号"
+  },
+  {
+    "key": "payment_wechat_serial_no",
+    "value": "",
+    "group": "payment",
+    "remark": "微信证书序列号"
+  },
+  {
+    "key": "payment_wechat_api_key",
+    "value": "",
+    "group": "payment",
+    "remark": "微信支付 APIv3 密钥"
+  },
+  {
+    "key": "payment_wechat_private_key",
+    "value": "",
+    "group": "payment",
+    "remark": "微信支付商户私钥"
+  },
+  {
+    "key": "payment_wechat_public_key",
+    "value": "",
+    "group": "payment",
+    "remark": "微信支付平台公钥"
+  },
+  {
+    "key": "payment_epay_gateway",
+    "value": "",
+    "group": "payment",
+    "remark": "易支付网关地址"
+  },
+  {
+    "key": "payment_epay_app_id",
+    "value": "",
+    "group": "payment",
+    "remark": "易支付 AppID（商户号）"
+  },
+  {
+    "key": "payment_epay_app_key",
+    "value": "",
+    "group": "payment",
+    "remark": "易支付 AppKey（商户密钥）"
+  },
+  {
+    "key": "payment_epay_notify_url",
+    "value": "",
+    "group": "payment",
+    "remark": "易支付回调 URL"
+  },
+  {
+    "key": "seo_home_keywords",
+    "value": "coser 图集,cosplay 写真,二次元图库",
+    "group": "seo",
+    "remark": "首页关键词"
+  },
+  {
+    "key": "seo_article_page_keywords",
+    "value": "coser,图集,作品,角色",
+    "group": "seo",
+    "remark": "详情页关键词"
+  },
+  {
+    "key": "seo_long_tail_keywords",
+    "value": "原神 coser 图集,蔚蓝档案 cosplay,星穹铁道 写真",
+    "group": "seo",
+    "remark": "长尾关键词"
+  },
+  {
+    "key": "ad_homepage_content",
+    "value": "",
+    "group": "advertisement",
+    "remark": "首页广告代码"
+  },
+  {
+    "key": "ad_homepage_position",
+    "value": "top",
+    "group": "advertisement",
+    "remark": "首页广告位置"
+  },
+  {
+    "key": "ad_article_top_content",
+    "value": "",
+    "group": "advertisement",
+    "remark": "详情页顶部广告"
+  },
+  {
+    "key": "ad_article_bottom_content",
+    "value": "",
+    "group": "advertisement",
+    "remark": "详情页底部广告"
+  },
+  {
+    "key": "ad_global_content",
+    "value": "",
+    "group": "advertisement",
+    "remark": "全站广告代码"
+  },
+  {
+    "key": "ad_global_position",
+    "value": "bottom",
+    "group": "advertisement",
+    "remark": "全站广告位置"
+  },
+  {
+    "key": "ad_global_style",
+    "value": "",
+    "group": "advertisement",
+    "remark": "全站广告样式"
+  },
+  {
+    "key": "turnstile_enabled",
+    "value": "false",
+    "group": "security",
+    "remark": "启用 Turnstile 人机校验"
+  },
+  {
+    "key": "turnstile_site_key",
+    "value": "",
+    "group": "security",
+    "remark": "Turnstile Site Key"
+  },
+  {
+    "key": "turnstile_secret_key",
+    "value": "",
+    "group": "security",
+    "remark": "Turnstile Secret Key"
+  },
+  {
+    "key": "storage_mode",
+    "value": "local",
+    "group": "storage",
+    "remark": "图片上传存储方式：local 本地 uploads/ / s3 多 S3 轮询"
+  },
+  {
+    "key": "storage_s3_backends",
+    "value": "[]",
+    "group": "storage",
+    "remark": "S3 后端列表 JSON（含密钥，仅管理员可见）"
+  },
+  {
+    "key": "storage_s3_fallback_local",
+    "value": "true",
+    "group": "storage",
+    "remark": "所有 S3 已满或不可用时回退本地 uploads/"
+  },
+  {
+    "key": "invite_code_enabled",
+    "value": "false",
+    "group": "invite",
+    "remark": "启用邀请码"
+  },
+  {
+    "key": "invite_code_required",
+    "value": "false",
+    "group": "invite",
+    "remark": "注册必须填邀请码"
+  },
+  {
+    "key": "audit_article_enabled",
+    "value": "false",
+    "group": "audit",
+    "remark": "文章需审核"
+  },
+  {
+    "key": "audit_comment_enabled",
+    "value": "false",
+    "group": "audit",
+    "remark": "评论需审核"
+  },
+  {
+    "key": "commission_rate",
+    "value": "0",
+    "group": "commission",
+    "remark": "分销比例"
+  },
+  {
+    "key": "favorite_enabled",
+    "value": "true",
+    "group": "favorite",
+    "remark": "启用收藏"
+  },
+  {
+    "key": "app_download_url",
+    "value": "",
+    "group": "app",
+    "remark": "App 下载地址"
+  },
+  {
+    "key": "system_maintenance",
+    "value": "false",
+    "group": "system",
+    "remark": "维护模式"
+  }
+]
