@@ -324,11 +324,16 @@ galleryepic.json          链接缓存 + 已下载清单
 
 | 网盘 | 需要什么 |
 | --- | --- |
-| 百度 | `access_token`（+`refresh_token` 自动续期）；分享链接下载另需含 `BDUSS` 的 Cookie |
+| 百度 | 推荐 `cookie`（含 `BDUSS`，个人账号即可上传/下载/分享）；也可填 `access_token` + `app_key` / `app_secret` 走开放平台 xpan |
 | OneDrive | `refresh_token` + `client_id` / `client_secret`（+`tenant_id`） |
 | SharePoint | 同上，再加 `site_id` |
 | 夸克 | 浏览器里复制含 `__puus` 的 Cookie |
 | 阿里云盘 | `refresh_token` + `client_id` / `client_secret`（`drive_id` 可留空自动获取） |
+
+百度个人账号推荐用 Cookie：浏览器登录 `pan.baidu.com` → F12 → Application/Storage → Cookies，
+复制含 `BDUSS`（最好整段 Cookie 一起复制，可能还带 `STOKEN`）。填进「Cookie」一栏即可
+上传、下载、列目录、建分享，不需要百度开放平台的开发者应用；`access_token` 那套仅作为
+已有开放平台应用的兼容选项。百度分享链接下载也用同一份 Cookie。
 
 凭据只存在本机 `tool/config/settings.json`，不上传、不联网同步。
 填完点「测试连接」验证，成功会显示 `✓ 凭据可用`。

@@ -231,23 +231,24 @@ class BaiduShareDownloader:
                     on_log(f"跳过目录（暂不支持递归下载）: {name}")
                 continue
 
-            # 转存后的新 fs_id 需要重新查；这里按路径查自己网盘里的同名文件
+            # 转存后的新 fs_id 需要重新查；这里按路径查自己网盘里的同名文件。
+            # 传路径而不是 fs_id：Cookie 模式的网页 filemetas 接口按 target 路径取直链。
             local = download_dir / name
-            fs_id = self._locate_transferred(name)
-            if not fs_id:
+            remote = self._locate_transferred(name)
+            if not remote:
                 reports.append(TransferReport(ok=False, path=str(local), message=f"转存后未找到: {name}"))
                 continue
 
             if on_log:
                 on_log(f"下载: {name} ({human_size(int(entry.get('size', 0) or 0))})")
             reports.append(
-                storage.download(fs_id, local, cancel=cancel, on_progress=on_progress, on_log=on_log)
+                storage.download(remote, local, cancel=cancel, on_progress=on_progress, on_log=on_log)
             )
 
         return reports
 
     def _locate_transferred(self, name: str) -> str:
-        """在转存目录里按文件名找 fs_id。"""
+        """在转存目录里按文件名找远端路径；没有路径时退回 fs_id。"""
         response = self.session.get(
             "https://pan.baidu.com/api/list",
             params={"dir": self.save_dir, "num": 1000, "page": 1, "order": "name"},
@@ -256,7 +257,8 @@ class BaiduShareDownloader:
         payload = response.json()
         for item in payload.get("list", []) or []:
             if item.get("server_filename") == name:
-                return str(item.get("fs_id", ""))
+                path = str(item.get("path") or "")
+                return path or str(item.get("fs_id", ""))
         return ""
 
     def close(self) -> None:

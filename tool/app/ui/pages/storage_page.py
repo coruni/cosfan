@@ -21,14 +21,14 @@ if TYPE_CHECKING:
     from ..app import AppController
 
 
-#: 凭据字段的中文说明。第一个是必填，其余为可选项。
+#: 凭据字段的中文说明。百度二选一：Cookie 或 access_token。
 CREDENTIAL_LABELS: dict[str, dict[str, str]] = {
     "baidu": {
-        "access_token": "access_token（OAuth 授权码）",
-        "refresh_token": "refresh_token（自动续期，强烈建议填）",
-        "app_key": "app_key（API Key）",
-        "app_secret": "app_secret（Secret Key）",
-        "cookie": "Cookie（分享链接下载用，需含 BDUSS）",
+        "cookie": "Cookie（含 BDUSS，个人账号上传/下载/分享；推荐）",
+        "access_token": "access_token（OAuth 授权码，开发者应用可选）",
+        "refresh_token": "refresh_token（自动续期，配 token 时建议填）",
+        "app_key": "app_key（API Key，配 token 时用）",
+        "app_secret": "app_secret（Secret Key，配 token 时用）",
     },
     "onedrive": {
         "refresh_token": "refresh_token",
