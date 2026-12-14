@@ -12,10 +12,11 @@
  * 并在 `media_assets` 里登记一条 isBaked=true / bakedFromId=原图 的派生记录。
  * 原图记录保持 isBaked=false，二者通过 bakedFromId 关联。
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { getDb } from '../db/client';
 import { getPublicConfig } from '../api/endpoints';
+import { storeImage } from '../storage';
 import { EXPOSURE_RANK, type ExposureLevel } from './exposure';
 
 /** 烘焙阈值取值的合法集合 */
@@ -96,6 +97,39 @@ export async function ensureBakedBatch(
   return out;
 }
 
+/** 读取原图字节：支持本地 /uploads/* 与远程 http(s)（S3 / CDN）。 */
+async function readOriginal(url: string): Promise<Buffer | null> {
+  if (/^https?:\/\//i.test(url)) {
+    try {
+      const response = await fetch(url, { signal: AbortSignal.timeout(20_000) });
+      if (!response.ok) return null;
+      return Buffer.from(await response.arrayBuffer());
+    } catch {
+      return null;
+    }
+  }
+  const { abs } = resolveUploadPath(url);
+  if (!abs) return null;
+  try {
+    return await readFile(abs);
+  } catch {
+    return null;
+  }
+}
+
+/** 本地文件要校验存在；远程地址直接视为可用（避免每次烘焙都发 HEAD）。 */
+async function bakedExists(url: string): Promise<boolean> {
+  if (/^https?:\/\//i.test(url)) return true;
+  const { abs } = resolveUploadPath(url);
+  if (!abs) return false;
+  try {
+    await readFile(abs);
+    return true;
+  } catch {
+    return false;
+  }
+}
+
 /** 生成/复用单张原图的烘焙图 */
 async function bakeOne(
   db: NonNullable<ReturnType<typeof getDb>>,
@@ -106,32 +140,18 @@ async function bakeOne(
   const original = await db.mediaAsset.findUnique({ where: { url: originalUrl }, select: { id: true } });
   if (!original) return { ok: false, message: '原图未登记' };
 
-  // 2) 已有派生记录 → 复用（且校验文件存在）
+  // 2) 已有派生记录 → 复用（本地文件校验存在；远程地址直接复用）
   const existing = await db.mediaAsset.findFirst({
     where: { bakedFromId: original.id, isBaked: true },
     select: { url: true },
   });
-  if (existing) {
-    try {
-      const { abs } = resolveUploadPath(existing.url);
-      if (abs) {
-        await readFile(abs);
-        return { ok: true, bakedUrl: existing.url, reused: true };
-      }
-    } catch {
-      /* 记录在但文件丢失 → 重新生成 */
-    }
+  if (existing && (await bakedExists(existing.url))) {
+    return { ok: true, bakedUrl: existing.url, reused: true };
   }
 
   // 3) 读原图并模糊
-  const { abs, rel } = resolveUploadPath(originalUrl);
-  if (!abs || !rel) return { ok: false, message: '不支持的图片地址' };
-  let input: Buffer;
-  try {
-    input = await readFile(abs);
-  } catch {
-    return { ok: false, message: '读取原图失败' };
-  }
+  const input = await readOriginal(originalUrl);
+  if (!input) return { ok: false, message: '读取原图失败' };
 
   const sharp = (await import('sharp')).default;
   const blurred = await sharp(input)
@@ -140,12 +160,19 @@ async function bakeOne(
     .webp({ quality: 72 })
     .toBuffer();
 
-  // 4) 落盘 uploads/baked/<原相对目录>/<原名>.webp
-  const bakedRel = path.join('baked', rel).replace(/\.(png|jpe?g|webp|gif|avif|svg)$/i, '').split(path.sep).join('/') + '.webp';
-  const bakedAbs = path.resolve(process.cwd(), 'uploads', bakedRel);
-  await mkdir(path.dirname(bakedAbs), { recursive: true });
-  await writeFile(bakedAbs, blurred);
-  const bakedUrl = `/uploads/${bakedRel}`;
+  // 4) 按站点存储设置保存（本地 uploads/ 或多 S3 轮询）
+  const filename =
+    `${path.basename(originalUrl.split('?')[0] || 'image').replace(/\.[a-z0-9]+$/i, '') || 'baked'}.webp`;
+  const stored = await storeImage({
+    buffer: blurred,
+    ext: 'webp',
+    mime: 'image/webp',
+    filename,
+  });
+  if (!stored.ok || !stored.url) {
+    return { ok: false, message: stored.message ?? '保存烘焙图失败' };
+  }
+  const bakedUrl = stored.url;
 
   // 5) 登记/更新派生记录
   const meta = await sharp(input).metadata().catch(() => ({ width: undefined, height: undefined }));

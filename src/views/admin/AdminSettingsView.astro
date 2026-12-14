@@ -13,6 +13,7 @@ import Button from '@/components/ui/Button.astro';
 import Input from '@/components/ui/Input.astro';
 import Textarea from '@/components/ui/Textarea.astro';
 import Select from '@/components/ui/Select.astro';
+import Switch from '@/components/ui/Switch.astro';
 import Label from '@/components/ui/Label.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Dialog from '@/components/ui/Dialog.astro';
@@ -40,6 +41,7 @@ const GROUPS: Array<{ value: string; icon: IconName }> = [
   { value: 'favorite', icon: 'heart' },
   { value: 'app', icon: 'smartphone' },
   { value: 'security', icon: 'shield' },
+  { value: 'storage', icon: 'layers' },
   { value: 'system', icon: 'settings' },
 ];
 
@@ -54,7 +56,7 @@ const seo = ctx.seo({
   noIndex: true,
 });
 
-type Control = 'switch' | 'image' | 'textarea' | 'secret' | 'text' | 'select';
+type Control = 'switch' | 'image' | 'textarea' | 'secret' | 'text' | 'select' | 's3';
 
 /**
  * 字段类型判定（顺序有意义）：
@@ -67,8 +69,13 @@ type Control = 'switch' | 'image' | 'textarea' | 'secret' | 'text' | 'select';
  * 6. 其余 → 单行。
  */
 function controlOf(item: ConfigItem): Control {
-  // 暴露等级阈值之类需要固定枚举的键，用下拉选择
-  if (item.key === 'content_nsfw_blur_min_exposure') return 'select';
+  // S3 后端列表用结构化表单，不再让管理员手写 JSON
+  if (item.key === 'storage_s3_backends') return 's3';
+
+  // 需要固定枚举的键（暴露等级阈值、存储模式）用下拉选择
+  if (item.key === 'content_nsfw_blur_min_exposure' || item.key === 'storage_mode') {
+    return 'select';
+  }
 
   const value = item.value.toLowerCase();
   if (value === 'true' || value === 'false') return 'switch';
@@ -95,7 +102,48 @@ const CONFIG_SELECT_OPTIONS: Record<string, Array<{ value: string; label: string
     { value: 'PARTIAL', label: locale === 'zh' ? '部分暴露以上（推荐）' : 'Partial and above' },
     { value: 'EXPLICIT', label: locale === 'zh' ? '仅明确裸露' : 'Explicit only' },
   ],
+  storage_mode: [
+    { value: 'local', label: locale === 'zh' ? '本地 uploads/' : 'Local uploads/' },
+    { value: 's3', label: locale === 'zh' ? '多 S3 轮询' : 'Multi-S3 rotation' },
+  ],
 };
+
+const S3_TEXT =
+  locale === 'zh'
+    ? {
+        backend: 'S3 后端',
+        backendCount: '个后端',
+        name: '名称',
+        namePlaceholder: '如 r2-1',
+        id: '标识（可选）',
+        idPlaceholder: '留空则按名称生成',
+        region: '区域',
+        publicBase: '公开访问前缀',
+        publicBasePlaceholder: 'https://cdn.example.com',
+        prefix: '对象前缀',
+        quota: '配额（GB，0 = 不限）',
+        timeout: '超时（毫秒）',
+        pathStyle: 'Force path-style',
+        add: '添加 S3 后端',
+        hint: 'Endpoint / Bucket / Access Key / Secret Key 为必填；多个后端会按配额与失败情况轮询，全部不可用时由上面的「回退本地」开关决定是否落本地 uploads/。',
+      }
+    : {
+        backend: 'S3 backend',
+        backendCount: 'backends',
+        name: 'Name',
+        namePlaceholder: 'e.g. r2-1',
+        id: 'ID (optional)',
+        idPlaceholder: 'Derived from name when empty',
+        region: 'Region',
+        publicBase: 'Public base URL',
+        publicBasePlaceholder: 'https://cdn.example.com',
+        prefix: 'Object prefix',
+        quota: 'Quota (GB, 0 = unlimited)',
+        timeout: 'Timeout (ms)',
+        pathStyle: 'Force path-style',
+        add: 'Add S3 backend',
+        hint: 'Endpoint / bucket / access key / secret key are required. Multiple backends rotate by quota and failures; when all are unavailable, the fallback toggle decides whether to use local uploads/.',
+      };
 
 const itemsJson = JSON.stringify(
   items.map((item) => ({ id: item.id, key: item.key, value: item.value, description: item.description })),
@@ -178,7 +226,140 @@ const itemsJson = JSON.stringify(
                       </Button>
                     </div>
 
-                    {controlOf(item) === 'switch' ? (
+                    {controlOf(item) === 's3' ? (
+                      <div
+                        data-s3-backends
+                        data-count-label={S3_TEXT.backendCount}
+                        data-backend-label={S3_TEXT.backend}
+                        class="space-y-3"
+                      >
+                        <input
+                          type="hidden"
+                          data-config-value={item.key}
+                          value={item.value}
+                          data-s3-value
+                        />
+
+                        <div class="flex flex-wrap items-center justify-between gap-2">
+                          <p class="text-muted-foreground text-xs" data-s3-count>
+                            0 {S3_TEXT.backendCount}
+                          </p>
+                          <Button type="button" variant="outline" size="sm" data-s3-add>
+                            <Icon name="plus" size={14} class="mr-1" />
+                            {S3_TEXT.add}
+                          </Button>
+                        </div>
+
+                        <div data-s3-list class="space-y-3"></div>
+
+                        <template data-s3-template>
+                          <div data-s3-row class="bg-muted/40 space-y-3 rounded-lg p-3">
+                            <div class="flex items-center justify-between gap-2">
+                              <span class="text-sm font-medium" data-s3-title>
+                                {S3_TEXT.backend}
+                              </span>
+                              <Button
+                                type="button"
+                                variant="link"
+                                size="xs"
+                                class="text-destructive"
+                                data-s3-remove
+                              >
+                                {t('admin.delete')}
+                              </Button>
+                            </div>
+
+                            <div class="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">{S3_TEXT.name}</span>
+                                <Input data-field="name" placeholder={S3_TEXT.namePlaceholder} />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">{S3_TEXT.id}</span>
+                                <Input data-field="id" placeholder={S3_TEXT.idPlaceholder} />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">Endpoint *</span>
+                                <Input
+                                  data-field="endpoint"
+                                  placeholder="https://s3.us-east-1.amazonaws.com"
+                                />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">{S3_TEXT.region}</span>
+                                <Input data-field="region" placeholder="us-east-1" />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">Bucket *</span>
+                                <Input data-field="bucket" placeholder="cosfan" />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">Access Key *</span>
+                                <Input data-field="accessKey" autocomplete="off" />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">Secret Key *</span>
+                                <Input
+                                  type="password"
+                                  data-field="secretKey"
+                                  autocomplete="new-password"
+                                />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">Session Token</span>
+                                <Input data-field="sessionToken" autocomplete="off" />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">
+                                  {S3_TEXT.publicBase}
+                                </span>
+                                <Input
+                                  data-field="publicBase"
+                                  placeholder={S3_TEXT.publicBasePlaceholder}
+                                />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">{S3_TEXT.prefix}</span>
+                                <Input data-field="prefix" placeholder="uploads" />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">{S3_TEXT.quota}</span>
+                                <Input
+                                  type="number"
+                                  min="0"
+                                  step="0.1"
+                                  data-field="quotaGb"
+                                  placeholder="0"
+                                />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">{S3_TEXT.timeout}</span>
+                                <Input
+                                  type="number"
+                                  min="3000"
+                                  step="1000"
+                                  data-field="timeoutMs"
+                                  placeholder="30000"
+                                />
+                              </label>
+                              <label class="space-y-1">
+                                <span class="text-muted-foreground text-xs">ACL</span>
+                                <Input data-field="acl" placeholder="public-read" />
+                              </label>
+                              <div class="flex items-center gap-2 pt-5">
+                                <Switch
+                                  data-field="forcePathStyle"
+                                  aria-label={S3_TEXT.pathStyle}
+                                />
+                                <span class="text-sm">{S3_TEXT.pathStyle}</span>
+                              </div>
+                            </div>
+                          </div>
+                        </template>
+
+                        <p class="text-muted-foreground text-xs leading-relaxed">{S3_TEXT.hint}</p>
+                      </div>
+                    ) : controlOf(item) === 'switch' ? (
                       <Select
                         id={`cfg-${item.key}`}
                         data-config-value={item.key}
@@ -288,6 +469,182 @@ const itemsJson = JSON.stringify(
 <script>
   import '@/scripts/admin-form';
 
+  const s3Serializers: Array<() => void> = [];
+
+  /**
+   * S3 后端表单：界面上逐项编辑，提交前把行序列化回 `storage_s3_backends` 的 JSON。
+   * 兼容旧的手写 JSON（camelCase / snake_case / quota_mb / quota_gb）。
+   */
+  function initS3Editor(container: HTMLElement): void {
+    const hidden = container.querySelector<HTMLInputElement>('[data-s3-value]');
+    const list = container.querySelector<HTMLElement>('[data-s3-list]');
+    const template = container.querySelector<HTMLTemplateElement>('[data-s3-template]');
+    const addButton = container.querySelector<HTMLElement>('[data-s3-add]');
+    const count = container.querySelector<HTMLElement>('[data-s3-count]');
+    if (!hidden || !list || !template || !addButton) return;
+
+    const field = (row: HTMLElement, name: string): HTMLInputElement | null =>
+      row.querySelector<HTMLInputElement>(`[data-field="${name}"]`);
+
+    const truthy = (value: unknown, fallback: boolean): boolean => {
+      if (value === undefined || value === null || value === '') return fallback;
+      if (typeof value === 'boolean') return value;
+      if (typeof value === 'number') return value !== 0;
+      return !['false', '0', 'no', 'off'].includes(String(value).trim().toLowerCase());
+    };
+
+    const asNumber = (...values: unknown[]): number => {
+      for (const value of values) {
+        const num = Number(value);
+        if (Number.isFinite(num) && num > 0) return num;
+      }
+      return 0;
+    };
+
+    const addRow = (data: Record<string, unknown> = {}): HTMLElement => {
+      const row = template.content.firstElementChild?.cloneNode(true) as HTMLElement | null;
+      if (!row) return document.createElement('div');
+
+      const quotaBytes =
+        asNumber(data.quotaBytes, data.quota_bytes) ||
+        asNumber(data.quotaGb, data.quota_gb) * 1024 ** 3 ||
+        asNumber(data.quotaMb, data.quota_mb) * 1024 ** 2;
+      const quotaGb = quotaBytes > 0 ? Math.round((quotaBytes / 1024 ** 3) * 100) / 100 : '';
+
+      const values: Record<string, string> = {
+        id: String(data.id ?? ''),
+        name: String(data.name ?? data.label ?? ''),
+        endpoint: String(data.endpoint ?? data.endPoint ?? data.url ?? ''),
+        region: String(data.region ?? ''),
+        bucket: String(data.bucket ?? data.bucket_name ?? data.bucketName ?? ''),
+        accessKey: String(data.accessKey ?? data.access_key ?? data.ak ?? ''),
+        secretKey: String(data.secretKey ?? data.secret_key ?? data.sk ?? ''),
+        sessionToken: String(data.sessionToken ?? data.session_token ?? ''),
+        publicBase: String(data.publicBase ?? data.public_base ?? data.publicUrl ?? ''),
+        prefix: String(data.prefix ?? data.path_prefix ?? ''),
+        quotaGb: quotaGb === '' ? '' : String(quotaGb),
+        timeoutMs: String(data.timeoutMs ?? data.timeout_ms ?? ''),
+        acl: String(data.acl ?? ''),
+      };
+
+      for (const [name, value] of Object.entries(values)) {
+        const input = field(row, name);
+        if (input) input.value = value;
+      }
+
+      const pathStyle = field(row, 'forcePathStyle');
+      if (pathStyle) {
+        pathStyle.checked = truthy(
+          data.forcePathStyle ?? data.force_path_style ?? data.pathStyle ?? data.path_style,
+          true,
+        );
+      }
+
+      const title = row.querySelector<HTMLElement>('[data-s3-title]');
+      if (title) {
+        title.textContent =
+          values.name || values.id || container.dataset.backendLabel || 'S3';
+      }
+
+      list.appendChild(row);
+      return row;
+    };
+
+    const readRow = (row: HTMLElement, index: number) => {
+      const value = (name: string): string => field(row, name)?.value.trim() ?? '';
+      const name = value('name');
+      const id = value('id') || name || `s3-${index + 1}`;
+      const quotaGb = Number(value('quotaGb')) || 0;
+      const timeout = Number(value('timeoutMs')) || 30000;
+
+      return {
+        id,
+        name: name || id,
+        endpoint: value('endpoint').replace(/\/+$/, ''),
+        region: value('region') || 'us-east-1',
+        bucket: value('bucket'),
+        accessKey: value('accessKey'),
+        secretKey: value('secretKey'),
+        sessionToken: value('sessionToken'),
+        publicBase: value('publicBase').replace(/\/+$/, ''),
+        quotaBytes: quotaGb > 0 ? Math.round(quotaGb * 1024 ** 3) : 0,
+        prefix: (value('prefix') || 'uploads').replace(/^\/+|\/+$/g, ''),
+        forcePathStyle: field(row, 'forcePathStyle')?.checked ?? true,
+        acl: value('acl'),
+        timeoutMs: Math.max(3000, timeout),
+      };
+    };
+
+    const serialize = (): void => {
+      const rows = Array.from(list.querySelectorAll<HTMLElement>('[data-s3-row]'));
+      const used = new Set<string>();
+      const out: ReturnType<typeof readRow>[] = [];
+
+      rows.forEach((row, index) => {
+        const item = readRow(row, index);
+        const empty =
+          !item.endpoint &&
+          !item.bucket &&
+          !item.accessKey &&
+          !item.secretKey &&
+          !field(row, 'name')?.value.trim() &&
+          !field(row, 'id')?.value.trim();
+        if (empty) return;
+
+        if (used.has(item.id)) item.id = `${item.id}-${index + 1}`;
+        used.add(item.id);
+        item.name = item.name || item.id;
+        out.push(item);
+
+        const title = row.querySelector<HTMLElement>('[data-s3-title]');
+        if (title) title.textContent = item.name;
+      });
+
+      hidden.value = JSON.stringify(out);
+      if (count) {
+        count.textContent = `${out.length} ${container.dataset.countLabel ?? ''}`.trim();
+      }
+    };
+
+    let initial: unknown[] = [];
+    try {
+      const parsed: unknown = JSON.parse(hidden.value || '[]');
+      if (Array.isArray(parsed)) initial = parsed;
+      else if (
+        parsed &&
+        typeof parsed === 'object' &&
+        Array.isArray((parsed as { backends?: unknown[] }).backends)
+      ) {
+        initial = (parsed as { backends: unknown[] }).backends;
+      }
+    } catch {
+      initial = [];
+    }
+
+    initial.forEach((item) => addRow(item && typeof item === 'object' ? (item as Record<string, unknown>) : {}));
+    if (initial.length === 0) addRow();
+    serialize();
+
+    addButton.addEventListener('click', () => {
+      addRow();
+      serialize();
+    });
+    list.addEventListener('click', (event) => {
+      const remove = (event.target as HTMLElement | null)?.closest('[data-s3-remove]');
+      if (!remove) return;
+      remove.closest('[data-s3-row]')?.remove();
+      serialize();
+    });
+    list.addEventListener('input', serialize);
+    list.addEventListener('change', serialize);
+
+    s3Serializers.push(serialize);
+  }
+
+  document
+    .querySelectorAll<HTMLElement>('[data-s3-backends]')
+    .forEach((container) => initS3Editor(container));
+
   const form = document.querySelector<HTMLFormElement>('[data-config-form]');
 
   /**
@@ -310,6 +667,9 @@ const itemsJson = JSON.stringify(
 
   form?.addEventListener('submit', async (event) => {
     event.preventDefault();
+
+    // 先把 S3 表单行序列化回 hidden input，再统一收集所有配置项
+    s3Serializers.forEach((serialize) => serialize());
 
     const items = Array.from(form.querySelectorAll<HTMLElement>('[data-config-value]')).map(
       (input) => {

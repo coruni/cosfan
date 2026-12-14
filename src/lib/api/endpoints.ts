@@ -7,13 +7,12 @@
  * - 匿名读走缓存，登录态与写操作直连数据库。
  */
 import type { z } from 'zod';
-import { randomBytes } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { cached, cacheKey, cacheDel, cacheInvalidate } from '../cache';
 import { getChannel, loadPaymentConfig } from '../payment';
 import { enqueueArticleModeration } from '../moderation';
 import { registerMediaAsset, registerMediaBatch, resolveBakedMap, loadBlurThreshold, isBakeEligible } from '../media';
+import { storeImage } from '../storage';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
 import { clean, ensureCategory, ensureCharacter } from '../db/entities';
@@ -1075,6 +1074,20 @@ const NUM_CONFIG_KEYS = new Set([
   'membership_price_lifetime',
 ]);
 
+/**
+ * 绝不允许进入 getPublicConfig 的键。
+ *
+ * siteConfigSchema 是 .loose()，未知键不会被过滤；如果直接解析全部 configs，
+ * ingest_token / Turnstile secret / 支付私钥 / S3 访问密钥都会随公开配置
+ * 进入页面上下文。这里按前缀/键名剔除，其余公开键保持原行为。
+ */
+function isSensitiveConfigKey(key: string): boolean {
+  if (key === 'ingest_token' || key === 'turnstile_secret_key') return true;
+  if (key.startsWith('storage_')) return true;
+  if (key.startsWith('payment_') && !key.endsWith('_enabled')) return true;
+  return false;
+}
+
 function configRowsToObject(rows: Array<{ key: string; value: string | null }>) {
   const out: Record<string, unknown> = {};
   for (const row of rows) {
@@ -1092,7 +1105,8 @@ export async function getPublicConfig(force = false): Promise<SiteConfig> {
 
   const loader = async () => {
     const rows = await db.config.findMany({ select: { key: true, value: true } });
-    const parsed = siteConfigSchema.safeParse(configRowsToObject(rows));
+    const publicRows = rows.filter((row) => !isSensitiveConfigKey(row.key));
+    const parsed = siteConfigSchema.safeParse(configRowsToObject(publicRows));
     return parsed.success ? parsed.data : ({} as SiteConfig);
   };
 
@@ -1730,6 +1744,16 @@ const MIME_EXT: Record<string, string> = {
   'image/svg+xml': 'svg',
 };
 
+const EXT_MIME: Record<string, string> = {
+  jpg: 'image/jpeg',
+  jpeg: 'image/jpeg',
+  png: 'image/png',
+  webp: 'image/webp',
+  gif: 'image/gif',
+  avif: 'image/avif',
+  svg: 'image/svg+xml',
+};
+
 export async function uploadFile(file: File, auth: AuthContext) {
   const userId = await userIdOfSession(auth.token);
   if (!userId) return { ok: false, url: undefined as string | undefined, message: '未登录' };
@@ -1737,43 +1761,37 @@ export async function uploadFile(file: File, auth: AuthContext) {
 }
 
 /**
- * 落盘一个上传文件并返回可访问 URL。
- * 与 uploadFile 共用同一套目录结构与大小限制，区别只在于不做会话校验——
+ * 保存一个上传文件并返回可访问 URL。
+ *
+ * 具体存本地 uploads/ 还是多 S3，由站点配置 storage_mode 决定
+ * （见 lib/storage）；这里只负责大小校验与媒体库登记。
+ * 与 uploadFile 共用同一套逻辑，区别只在于不做会话校验——
  * 调用方（如 /api/ingest/upload）需自行完成鉴权。
  */
 export async function saveUpload(file: File) {
   if (file.size > MAX_UPLOAD_BYTES) return { ok: false, url: undefined as string | undefined, message: '文件超过 20MB' };
 
-  const ext = MIME_EXT[file.type] ?? (file.name.split('.').pop() ?? 'bin').toLowerCase();
-  const now = new Date();
-  const dir = path.join(
-    UPLOAD_ROOT,
-    String(now.getFullYear()),
-    String(now.getMonth() + 1).padStart(2, '0'),
-  );
-  await mkdir(dir, { recursive: true });
-
-  const name = `${randomBytes(8).toString('hex')}.${ext}`;
+  const ext = (MIME_EXT[file.type] ?? (file.name.split('.').pop() ?? 'bin')).toLowerCase();
+  const mime = file.type || EXT_MIME[ext] || 'application/octet-stream';
   const buffer = Buffer.from(await file.arrayBuffer());
-  await writeFile(path.join(dir, name), buffer);
 
-  const relative = path
-    .join(String(now.getFullYear()), String(now.getMonth() + 1).padStart(2, '0'), name)
-    .split(path.sep)
-    .join('/');
+  const stored = await storeImage({ buffer, ext, mime, filename: file.name || undefined });
+  if (!stored.ok || !stored.url) {
+    return { ok: false, url: undefined as string | undefined, message: stored.message ?? '上传失败' };
+  }
 
-  const url = `/uploads/${relative}`;
+  const url = stored.url;
 
   // 登记进媒体库（失败不影响上传本身）
   await registerMediaAsset({
     url,
-    filename: file.name || name,
+    filename: file.name || url.split('/').pop() || 'image',
     mime: file.type || undefined,
     size: file.size,
     role: 'OTHER',
   }).catch(() => null);
 
-  return { ok: true, url };
+  return { ok: true, url, storage: stored.storage, backendId: stored.backendId, fallback: stored.fallback };
 }
 
 export const UPLOADS_DIR = UPLOAD_ROOT;

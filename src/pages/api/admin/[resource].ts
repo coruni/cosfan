@@ -6,6 +6,7 @@ import { adminRequest } from '@/lib/api/endpoints';
 import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
 import { cacheInvalidate } from '@/lib/cache';
+import { invalidateStorageConfig } from '@/lib/storage/config';
 
 export const prerender = false;
 
@@ -98,6 +99,10 @@ export async function POST(context: APIContext): Promise<Response> {
     if (body.coserName) prefixes.add('coser');
     if (body.characterName) prefixes.add('character');
     if (body.workName) prefixes.add('work');
+  }
+  if (key === 'config') {
+    prefixes.add('config:');
+    invalidateStorageConfig();
   }
   for (const prefix of prefixes) await cacheInvalidate(prefix);
 

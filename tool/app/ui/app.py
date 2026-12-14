@@ -124,6 +124,8 @@ class AppController(BorderlessWindow):
         self._stage_state: dict[str, tuple[str, str]] = {}
         self._progress_state: tuple[int, str] = (0, "就绪")
         self._status_text = "就绪"
+        #: 流水线页的输入（来源、目录、手填资料），换主题时先抓取再回填
+        self.pipeline_state: dict[str, Any] = {}
 
         self._worker: threading.Thread | None = None
         self._cancel_token = None
@@ -357,6 +359,9 @@ class AppController(BorderlessWindow):
         # 先把已排队的 0 延迟回调跑掉，再拆外壳，能少一批“控件已销毁”的报错
         self.update_idletasks()
 
+        # 换主题会销毁页面；先把流水线页里用户填的内容抓出来，重建后原样放回
+        self.capture_pipeline_state()
+
         current = self._current
         # 页面都挂在旧 body 上，会随 _build_shell() 拆外壳一起销毁。
         # 这里只清引用：若再逐个 destroy，第二次切换就会撞上已拆掉的控件抛 TclError。
@@ -368,6 +373,17 @@ class AppController(BorderlessWindow):
         self._build_body()
         self._select(current)
         self.after(20, self._layout_grips)
+
+    def capture_pipeline_state(self) -> None:
+        """在页面销毁前抓取流水线页的输入，供换主题重建后回填。"""
+        page = self._pages.get("pipeline")
+        capture = getattr(page, "capture_state", None)
+        if page is None or capture is None:
+            return
+        try:
+            self.pipeline_state = dict(capture())
+        except Exception:  # noqa: BLE001 - 抓取失败不应影响换主题
+            pass
 
     # ---------------------------------------------------------------- 设置
 
@@ -519,6 +535,39 @@ class AppController(BorderlessWindow):
 
         threading.Thread(target=worker, name="app-async", daemon=True).start()
 
+    def request_gallery_link(
+        self, gallery_id: int, download_url: str, *, cancel=None
+    ) -> str:
+        """图站下载页过验证后，从界面弹窗读用户粘贴的网盘链接。
+
+        由流水线工作线程调用：通过既有队列把弹窗请求交给 Tk 主线程，
+        等用户确认/取消后返回。
+        """
+        done = threading.Event()
+        holder = {"link": ""}
+
+        def show(_result: Any = None, _error: Exception | None = None) -> None:
+            from .pages.link_dialog import prompt_download_link
+
+            try:
+                holder["link"] = prompt_download_link(
+                    self,
+                    palette=self.palette,
+                    gallery_id=gallery_id,
+                    download_url=download_url,
+                    cancel=cancel,
+                )
+            except Exception:  # noqa: BLE001 - 弹窗异常按跳过处理
+                holder["link"] = ""
+            finally:
+                done.set()
+
+        self._queue.put(("callback", (show, None, None)))
+        while not done.wait(0.25):
+            if cancel is not None and cancel.cancelled:
+                return ""
+        return holder["link"]
+
     def _apply_logs(self, events: list[Event]) -> None:
         """一批日志合并写入。"""
         items: list[tuple[str, str]] = []
@@ -648,6 +697,8 @@ class AppController(BorderlessWindow):
             self.settings,
             self.bus,
             rename_before_flatten=self.settings.rename_before_flatten,
+            request_link=self.request_gallery_link,
+            interactive=True,
         )
         self._cancel_token = pipeline.cancel
 

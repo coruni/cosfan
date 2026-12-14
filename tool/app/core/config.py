@@ -11,6 +11,7 @@ from __future__ import annotations
 
 import json
 import os
+from collections.abc import Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -167,6 +168,25 @@ class AppSettings:
     site_title_template: str = ""
     site_content_template: str = ""
 
+    # ---- galleryepic 图站采集 ----
+    # galleryepic.com 只是域名导航页，真实站点在这些备用域名上
+    galleryepic_base_url: str = "https://galleryepic.xyz"
+    galleryepic_locale: str = "zh"
+    # 每个 coser / 列表输入最多往后翻几页（0 = 一直翻到末页）
+    galleryepic_max_pages: int = 1
+    # 每个输入最多展开几套作品（0 = 不限制）
+    galleryepic_max_items: int = 10
+    # 下载方式：
+    #   auto  有缓存链接用网盘；可交互时要求粘贴链接；无人值守时退回 CDN 预览图
+    #   link  只用 TeraBox/PikPak 链接（原图）
+    #   cdn   只下载公开 CDN 的 1200×800 AVIF 预览图（完全免验证）
+    galleryepic_download_mode: str = "auto"
+    # TeraBox 可选 Cookie（ndus）；匿名下载被拒时填
+    galleryepic_terabox_cookie: str = ""
+    galleryepic_reuse_link_cache: bool = True
+    galleryepic_link_cache_hours: int = 24
+    galleryepic_skip_downloaded: bool = True
+
     # ---- 分享 ----
     # 是否要求永久链接
     share_permanent: bool = True
@@ -258,6 +278,48 @@ class SourceMeta:
             "characterAvatar": self.character_avatar,
         }
         return {key: value.strip() for key, value in mapping.items() if value.strip()}
+
+
+def merge_source_meta(
+    manual: SourceMeta | None, derived: Mapping[str, str] | None
+) -> SourceMeta | None:
+    """把采集器从源站解析出的名称与用户手填资料合并。
+
+    手填优先、逐字段覆盖；采集器只提供 coser / 作品 / 角色三个名称，
+    头像、背景、简介这些资料字段仍然只来自界面，避免把源站的预览图
+    当成正式资料写进站点。两边都没有内容时返回 None。
+    """
+    values = {
+        key: str((derived or {}).get(key, "")).strip()
+        for key in ("coser", "work", "character")
+    }
+    if manual is None and not any(values.values()):
+        return None
+
+    def pick(key: str) -> str:
+        if manual is not None:
+            value = str(getattr(manual, key, "")).strip()
+            if value:
+                return value
+        return values[key]
+
+    merged = SourceMeta(
+        coser=pick("coser"),
+        work=pick("work"),
+        character=pick("character"),
+        coser_avatar=manual.coser_avatar if manual else "",
+        coser_background=manual.coser_background if manual else "",
+        coser_description=manual.coser_description if manual else "",
+        character_description=manual.character_description if manual else "",
+        character_background=manual.character_background if manual else "",
+        character_avatar=manual.character_avatar if manual else "",
+    )
+    if not any(
+        str(getattr(merged, name) or "").strip()
+        for name in merged.__dataclass_fields__
+    ):
+        return None
+    return merged
 
 
 @dataclass

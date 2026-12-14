@@ -4,6 +4,7 @@ import { createTranslator } from '@/lib/i18n';
 import { saveConfigGroup } from '@/lib/api/endpoints';
 import { invalidatePaymentConfig } from '@/lib/payment/config';
 import { invalidateTurnstileConfig } from '@/lib/turnstile';
+import { invalidateStorageConfig } from '@/lib/storage/config';
 import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
 import { cacheInvalidate } from '@/lib/cache';
@@ -52,6 +53,8 @@ export async function POST(context: APIContext): Promise<Response> {
   invalidatePaymentConfig();
   // Turnstile 密钥同样是短缓存读取，保存后立即失效
   invalidateTurnstileConfig();
+  // 存储模式 / S3 后端列表同样是短缓存读取
+  invalidateStorageConfig();
 
   return json({ ok: true, message: t('admin.updateSuccess'), reload: true });
 }

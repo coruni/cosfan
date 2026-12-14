@@ -30,6 +30,13 @@ from ..widgets import (
 if TYPE_CHECKING:
     from ..app import AppController
 
+#: 图站下载方式：(配置值, 界面标签)
+GALLERYEPIC_MODES: list[tuple[str, str]] = [
+    ("auto", "自动（有链接用网盘，否则预览图）"),
+    ("link", "只用网盘链接（原图）"),
+    ("cdn", "只用 CDN 预览图（无人值守）"),
+]
+
 
 def _parse_int(text: str, default: int, low: int, high: int) -> int:
     """容错的整数输入：非法或越界都退回边界值。"""
@@ -105,6 +112,7 @@ class SettingsPage(ctk.CTkFrame):
                 lambda: self._build_avif(scroll),
                 lambda: self._build_site(scroll),
                 lambda: self._build_share(scroll),
+                lambda: self._build_galleryepic(scroll),
                 lambda: self._build_transfer(scroll),
                 lambda: self._build_toolchain(scroll),
             ],
@@ -578,6 +586,158 @@ class SettingsPage(ctk.CTkFrame):
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def _build_galleryepic(self, parent: tk.Misc) -> None:
+        p = self.palette
+        settings = self.controller.settings
+        card = Card(
+            parent,
+            palette=p,
+            title="图站（GalleryEpic）",
+            subtitle="可见浏览器 + 人工人机验证",
+        )
+        card.pack(fill="x", pady=(0, METRICS.gap))
+
+        row = ctk.CTkFrame(card.content, fg_color="transparent")
+        row.pack(fill="x")
+
+        self.ge_base = self._text_field(
+            row,
+            label="站点地址",
+            value=settings.galleryepic_base_url,
+            hint="galleryepic.com 只是导航页，实际站点例如 https://galleryepic.xyz",
+        )
+        self.ge_base.pack(side="left", fill="x", expand=True)
+
+        locale_box = ctk.CTkFrame(row, fg_color="transparent")
+        locale_box.pack(side="left", fill="x", expand=True, padx=(12, 0))
+        ctk.CTkLabel(
+            locale_box,
+            text="页面语言",
+            font=ui_font(12),
+            text_color=p.text_muted,
+            anchor="w",
+        ).pack(fill="x")
+        self.ge_locale = ctk.CTkOptionMenu(
+            locale_box,
+            values=["zh", "en"],
+            height=32,
+            corner_radius=METRICS.radius_sm,
+            fg_color=p.surface_alt,
+            button_color=p.border,
+            button_hover_color=p.hover,
+            text_color=p.text,
+            dropdown_fg_color=p.surface,
+            dropdown_text_color=p.text,
+            dropdown_hover_color=p.hover,
+            font=ui_font(12),
+        )
+        self.ge_locale.pack(fill="x", pady=(4, 0))
+        self.ge_locale.set(settings.galleryepic_locale or "zh")
+
+        numbers = ctk.CTkFrame(card.content, fg_color="transparent")
+        numbers.pack(fill="x", pady=(12, 0))
+
+        self.ge_max_pages = self._number_field(
+            numbers,
+            label="最多翻页",
+            value=settings.galleryepic_max_pages,
+            hint="0 = 翻到末页",
+            low=0,
+            high=200,
+        )
+        self.ge_max_pages.pack(side="left", fill="x", expand=True)
+
+        self.ge_max_items = self._number_field(
+            numbers,
+            label="最多套数",
+            value=settings.galleryepic_max_items,
+            hint="每个输入行",
+            low=0,
+            high=1000,
+        )
+        self.ge_max_items.pack(side="left", fill="x", expand=True, padx=(12, 0))
+
+        mode_box = ctk.CTkFrame(card.content, fg_color="transparent")
+        mode_box.pack(fill="x", pady=(12, 0))
+        ctk.CTkLabel(
+            mode_box,
+            text="下载方式",
+            font=ui_font(12),
+            text_color=p.text_muted,
+            anchor="w",
+        ).pack(fill="x")
+        self.ge_mode = ctk.CTkOptionMenu(
+            mode_box,
+            values=[label for _key, label in GALLERYEPIC_MODES],
+            height=32,
+            corner_radius=METRICS.radius_sm,
+            fg_color=p.surface_alt,
+            button_color=p.border,
+            button_hover_color=p.hover,
+            text_color=p.text,
+            dropdown_fg_color=p.surface,
+            dropdown_text_color=p.text,
+            dropdown_hover_color=p.hover,
+            font=ui_font(12),
+        )
+        self.ge_mode.pack(fill="x", pady=(4, 0))
+        mode_labels = dict(GALLERYEPIC_MODES)
+        self.ge_mode.set(
+            mode_labels.get(
+                str(settings.galleryepic_download_mode or "auto").strip().lower(),
+                GALLERYEPIC_MODES[0][1],
+            )
+        )
+
+        self.ge_cookie = self._text_field(
+            card.content,
+            label="TeraBox Cookie（可选）",
+            value=settings.galleryepic_terabox_cookie,
+            hint="匿名下载被拒时，从浏览器复制含 ndus 的 Cookie；只留在本机",
+        )
+        cookie_entry: ctk.CTkEntry = getattr(self.ge_cookie, "entry")
+        cookie_entry.configure(show="●")
+        self.ge_cookie.pack(fill="x", pady=(12, 0))
+
+        self.ge_reuse = ToggleRow(
+            card.content,
+            palette=p,
+            title="复用已解析的下载链接",
+            hint="同一作品第二次运行不再要求粘贴链接",
+            value=settings.galleryepic_reuse_link_cache,
+        )
+        self.ge_reuse.pack(fill="x", pady=(12, 0))
+
+        cache_row = ctk.CTkFrame(card.content, fg_color="transparent")
+        cache_row.pack(fill="x", pady=(4, 0))
+
+        self.ge_skip = ToggleRow(
+            cache_row,
+            palette=p,
+            title="跳过已下载的作品",
+            hint="本地文件仍在工作目录时不再下载",
+            value=settings.galleryepic_skip_downloaded,
+        )
+        self.ge_skip.pack(side="left", fill="x", expand=True)
+
+        self.ge_cache_hours = self._number_field(
+            cache_row,
+            label="链接有效期（小时）",
+            value=settings.galleryepic_link_cache_hours,
+            low=1,
+            high=720,
+        )
+        self.ge_cache_hours.pack(side="left", fill="x", expand=True, padx=(12, 0))
+
+        Hint(
+            card.content,
+            text="下载页会用系统默认浏览器打开：完成人机验证后点 TeraBox / PikPak 按钮，"
+            "把链接粘贴回弹出的输入框。工具不会自动绕过验证；PikPak 暂不支持自动下载。"
+            "无人值守时可选用 CDN 预览图（1200×800 AVIF，非网盘原图）。",
+            palette=p,
+            wrap=760,
+        ).pack(fill="x", pady=(8, 0))
+
     def _build_transfer(self, parent: tk.Misc) -> None:
         p = self.palette
         settings = self.controller.settings
@@ -710,11 +870,30 @@ class SettingsPage(ctk.CTkFrame):
         platform = self.share_platform.get()
         settings.share_platform = "" if platform == "跟随第一个启用的存储" else platform
 
+        settings.galleryepic_base_url = (
+            self.ge_base.entry.get().strip() or "https://galleryepic.xyz"
+        )
+        settings.galleryepic_locale = self.ge_locale.get().strip() or "zh"
+        settings.galleryepic_max_pages = self._int_of(self.ge_max_pages)
+        settings.galleryepic_max_items = self._int_of(self.ge_max_items)
+        mode_keys = {label: key for key, label in GALLERYEPIC_MODES}
+        settings.galleryepic_download_mode = mode_keys.get(self.ge_mode.get(), "auto")
+        settings.galleryepic_terabox_cookie = self.ge_cookie.entry.get().strip()
+        settings.galleryepic_reuse_link_cache = self.ge_reuse.value
+        settings.galleryepic_skip_downloaded = self.ge_skip.value
+        settings.galleryepic_link_cache_hours = self._int_of(self.ge_cache_hours)
+
     @staticmethod
     def _int_of(box: ctk.CTkFrame) -> int:
         entry: ctk.CTkEntry = getattr(box, "entry")
         low, high, default = getattr(box, "_bounds")
         return _parse_int(entry.get(), default, low, high)
+
+    @staticmethod
+    def _set_int(box: ctk.CTkFrame, value: int) -> None:
+        entry: ctk.CTkEntry = getattr(box, "entry")
+        entry.delete(0, "end")
+        entry.insert(0, str(value))
 
     def set_paths(
         self,
@@ -742,6 +921,7 @@ class SettingsPage(ctk.CTkFrame):
 
     def _on_reset(self) -> None:
         """恢复默认只重置本页可编辑项，不动网盘凭据。"""
+        self.ensure_ready()
         defaults = AppSettings()
         self.work_picker.set(defaults.work_dir)
         self.output_picker.set(defaults.output_dir)
@@ -769,5 +949,16 @@ class SettingsPage(ctk.CTkFrame):
         self.chunk_size_mb.entry.delete(0, "end")  # type: ignore[attr-defined]
         self.chunk_size_mb.entry.insert(0, str(defaults.chunk_size_mb))  # type: ignore[attr-defined]
         self.cleanup_after_pack.set(defaults.cleanup_after_pack)
+
+        self.ge_base.entry.delete(0, "end")  # type: ignore[attr-defined]
+        self.ge_base.entry.insert(0, defaults.galleryepic_base_url)  # type: ignore[attr-defined]
+        self.ge_locale.set(defaults.galleryepic_locale)
+        self._set_int(self.ge_max_pages, defaults.galleryepic_max_pages)
+        self._set_int(self.ge_max_items, defaults.galleryepic_max_items)
+        self._set_int(self.ge_cache_hours, defaults.galleryepic_link_cache_hours)
+        self.ge_mode.set(dict(GALLERYEPIC_MODES)["auto"])
+        self.ge_reuse.set(defaults.galleryepic_reuse_link_cache)
+        self.ge_skip.set(defaults.galleryepic_skip_downloaded)
+        # TeraBox Cookie 属于凭据，和网盘密钥一样不在“恢复默认”里清空
 
         self.controller.log("已恢复本页默认值，记得点保存", "warn")

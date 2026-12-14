@@ -9,8 +9,6 @@ from typing import TYPE_CHECKING
 
 import customtkinter as ctk
 
-from ...core.config import ARCHIVE_EXTENSIONS
-from ...core.process import human_size
 from ...pipeline.runner import STAGES
 from ...site.client import SiteClient
 from ..theme import METRICS, mono_font, ui_font
@@ -37,6 +35,13 @@ NAME_FIELDS: list[tuple[str, str]] = [
     ("character", "角色"),
 ]
 
+#: 输入源类型：(内部 key, 界面标签)
+SOURCE_KIND_OPTIONS: list[tuple[str, str]] = [
+    ("local", "本地文件 / 目录"),
+    ("baidu_share", "百度分享链接"),
+    ("galleryepic", "GalleryEpic 图站"),
+]
+
 
 class MetaRow(ctk.CTkFrame):
     """一个输入源的手动资料：名称下拉 + 可选头像/背景/简介。"""
@@ -48,23 +53,28 @@ class MetaRow(ctk.CTkFrame):
         palette,
         source: str,
         on_enrich: Callable[["MetaRow", str], None] | None = None,
+        on_pick: Callable[["MetaRow", str, str], None] | None = None,
     ) -> None:
         super().__init__(master, fg_color="transparent")
         self.palette = palette
         self.source = source
         self._on_enrich = on_enrich
+        self._on_pick = on_pick
+        self._values: dict[str, list[str]] = {"coser": [], "work": [], "character": []}
+        self._enrich_buttons: dict[str, ctk.CTkButton] = {}
+        self._enrich_text: dict[str, str] = {}
 
         head = ctk.CTkFrame(self, fg_color="transparent")
         head.pack(fill="x")
 
-        label = source if len(source) <= 64 else f"{source[:60]}…"
-        ctk.CTkLabel(
+        self._label = ctk.CTkLabel(
             head,
-            text=label,
+            text=source if len(source) <= 64 else f"{source[:60]}…",
             font=ui_font(11),
             text_color=palette.text_muted,
             anchor="w",
-        ).pack(side="left", fill="x", expand=True)
+        )
+        self._label.pack(side="left", fill="x", expand=True)
 
         self.toggle = ctk.CTkButton(
             head,
@@ -103,14 +113,25 @@ class MetaRow(ctk.CTkFrame):
                 text_color=palette.text,
                 font=ui_font(11),
                 state="normal",
+                command=lambda value, name=key: self._picked(name, value),
             )
             combo.pack(fill="x", pady=(2, 0))
             setattr(self, f"combo_{key}", combo)
+            key_handler = lambda _event, name=key: self._filter_combo(name)
+            focus_handler = lambda _event, name=key: self._reset_combo(name)
+            try:
+                combo.bind("<KeyRelease>", key_handler)
+                combo.bind("<FocusIn>", focus_handler)
+            except Exception:  # noqa: BLE001 - 个别 Tk 构建不支持代理 bind
+                inner = getattr(combo, "_entry", None)
+                if inner is not None:
+                    inner.bind("<KeyRelease>", key_handler)
+                    inner.bind("<FocusIn>", focus_handler)
 
         actions = ctk.CTkFrame(self, fg_color="transparent")
         actions.pack(fill="x", pady=(4, 0))
         for target, text in (("coser", "补全 Coser"), ("character", "补全角色")):
-            ctk.CTkButton(
+            button = ctk.CTkButton(
                 actions,
                 text=text,
                 width=88,
@@ -121,7 +142,20 @@ class MetaRow(ctk.CTkFrame):
                 text_color=palette.text_dim,
                 font=ui_font(10),
                 command=lambda value=target: self._enrich(value),
-            ).pack(side="left", padx=(0, 6))
+            )
+            button.pack(side="left", padx=(0, 6))
+            self._enrich_buttons[target] = button
+            self._enrich_text[target] = text
+
+        self.status = ctk.CTkLabel(
+            self,
+            text="",
+            font=ui_font(10),
+            text_color=palette.text_dim,
+            anchor="w",
+        )
+        # 始终占位，保证补全状态显示在资料区上方，且不会因 pack 时序跑到下面
+        self.status.pack(fill="x", pady=(2, 0))
 
         self.profile_frame = ctk.CTkFrame(self, fg_color="transparent")
         for index, (key, title) in enumerate(PROFILE_FIELDS):
@@ -168,6 +202,58 @@ class MetaRow(ctk.CTkFrame):
         if self._on_enrich is not None:
             self._on_enrich(self, target)
 
+    def _picked(self, key: str, value: str = "") -> None:
+        """下拉选中后通知页面：用站点资料自动回填头像/背景/简介。"""
+        if self._on_pick is not None:
+            self._on_pick(self, key, value)
+
+    # ---------------------------------------------------------------- 名称下拉
+
+    def _filter_combo(self, key: str) -> None:
+        combo = getattr(self, f"combo_{key}")
+        values = self._values.get(key) or []
+        query = combo.get().strip().lower()
+        matched = [value for value in values if not query or query in value.lower()]
+        combo.configure(values=matched or [""])
+
+    def _reset_combo(self, key: str) -> None:
+        combo = getattr(self, f"combo_{key}")
+        combo.configure(values=self._values.get(key) or [""])
+
+    # ---------------------------------------------------------------- 状态
+
+    def set_busy(self, target: str, busy: bool) -> None:
+        for key, button in self._enrich_buttons.items():
+            button.configure(state="disabled" if busy else "normal")
+            button.configure(
+                text="补全中…" if busy and key == target else self._enrich_text[key]
+            )
+
+    def set_status(self, text: str, kind: str = "dim") -> None:
+        colors = {"success": self.palette.success, "error": self.palette.error}
+        self.status.configure(
+            text=text, text_color=colors.get(kind, self.palette.text_dim)
+        )
+
+    def update_source(self, source: str) -> None:
+        """来源行被编辑时只改标签，保留已填的名称与资料。"""
+        self.source = source
+        self._label.configure(
+            text=source if len(source) <= 64 else f"{source[:60]}…"
+        )
+
+    def restore(self, data: dict) -> None:
+        for key, _ in NAME_FIELDS:
+            self.set_name(key, str(data.get(key, "")))
+        has_profile = False
+        for key, _ in PROFILE_FIELDS:
+            value = str(data.get(key, ""))
+            if value:
+                has_profile = True
+                self.set_profile(key, value)
+        if has_profile:
+            self.expand_profile()
+
     def name_of(self, key: str) -> str:
         return getattr(self, f"combo_{key}").get().strip()
 
@@ -188,9 +274,13 @@ class MetaRow(ctk.CTkFrame):
         entry.insert(0, value)
 
     def set_suggestions(self, cosers: list[str], works: list[str], characters: list[str]) -> None:
-        self.combo_coser.configure(values=cosers or [""])
-        self.combo_work.configure(values=works or [""])
-        self.combo_character.configure(values=characters or [""])
+        self._values = {
+            "coser": list(cosers),
+            "work": list(works),
+            "character": list(characters),
+        }
+        for key, _ in NAME_FIELDS:
+            self._filter_combo(key)
 
     def collect(self) -> dict[str, str]:
         data: dict[str, str] = {}
@@ -213,8 +303,13 @@ class PipelinePage(ctk.CTkFrame):
         self.meta_rows: dict[str, MetaRow] = {}
         self._meta_sync_after: str | None = None
         self._suggestions: tuple[list[str], list[str], list[str]] = ([], [], [])
+        #: 站点查询返回的资料，按名称索引；下拉选中时直接回填
+        self._coser_profiles: dict[str, dict] = {}
+        self._character_profiles: dict[str, list[dict]] = {}
 
         self._build()
+        # 换主题重建页面后，把之前填的内容放回去
+        self.restore_state(controller.pipeline_state)
 
     # ---------------------------------------------------------------- 构建
 
@@ -244,7 +339,7 @@ class PipelinePage(ctk.CTkFrame):
 
         self.source_kind = ctk.CTkOptionMenu(
             kind_row,
-            values=["本地文件 / 目录", "百度分享链接"],
+            values=[label for _key, label in SOURCE_KIND_OPTIONS],
             width=200,
             height=32,
             corner_radius=METRICS.radius_sm,
@@ -272,7 +367,8 @@ class PipelinePage(ctk.CTkFrame):
 
         Hint(
             source_card.content,
-            text="本地：粘贴目录或压缩包路径｜分享链接：粘 https://pan.baidu.com/s/xxxx 并填提取码",
+            text="本地：目录或压缩包路径｜分享链接：https://pan.baidu.com/s/xxxx + 提取码"
+            "｜图站：详情/coser/列表页链接或数字 ID（系统浏览器过验证后粘贴网盘链接）",
             palette=p,
             wrap=360,
         ).pack(fill="x", pady=(6, 0))
@@ -442,10 +538,13 @@ class PipelinePage(ctk.CTkFrame):
         self.cancel_button.pack(side="left", padx=(8, 0))
 
         # 输入源变化后延迟同步填写行，避免每敲一个字就重建控件
+        sync_handler = lambda _event: self._schedule_meta_sync()
         try:
-            self.sources.bind("<KeyRelease>", lambda _event: self._schedule_meta_sync())
+            self.sources.bind("<KeyRelease>", sync_handler)
         except Exception:  # noqa: BLE001 - 个别 Tk 构建不支持代理 bind
-            pass
+            inner = getattr(self.sources, "_textbox", None)
+            if inner is not None:
+                inner.bind("<KeyRelease>", sync_handler)
         self._sync_meta_rows()
 
     def _build_right(self) -> None:
@@ -506,7 +605,8 @@ class PipelinePage(ctk.CTkFrame):
 
     @property
     def source_kind_key(self) -> str:
-        return "baidu_share" if self.source_kind.get() == "百度分享链接" else "local"
+        labels = {label: key for key, label in SOURCE_KIND_OPTIONS}
+        return labels.get(self.source_kind.get(), "local")
 
     def collect_sources(self) -> list[str]:
         return [line.strip() for line in self.sources.get("1.0", "end").splitlines() if line.strip()]
@@ -527,23 +627,47 @@ class PipelinePage(ctk.CTkFrame):
         self._sync_meta_rows()
 
     def _sync_meta_rows(self) -> None:
-        """按输入源增删填写行；已有来源保留用户已填内容。"""
-        sources = self.collect_sources()
-        for key in list(self.meta_rows):
-            if key not in sources:
-                self.meta_rows.pop(key).destroy()
+        """按输入源增删填写行。
 
-        for source in sources:
-            if source in self.meta_rows:
+        来源原文完全相同 → 直接复用；同一位置的行被改成另一个路径时，
+        只改标签、不重建控件，避免用户刚填的头像/简介被清空。
+        """
+        sources = list(dict.fromkeys(self.collect_sources()))
+        old_rows = list(self.meta_rows.values())
+        used: set[int] = set()
+        new_rows: dict[str, MetaRow] = {}
+
+        for index, source in enumerate(sources):
+            row = self.meta_rows.get(source)
+            if row is not None and id(row) not in used:
+                new_rows[source] = row
+                used.add(id(row))
                 continue
+
+            # 同位置替换：把旧行改名后继续用，保留已填资料
+            if index < len(old_rows):
+                candidate = old_rows[index]
+                if id(candidate) not in used and candidate.source not in sources:
+                    candidate.update_source(source)
+                    new_rows[source] = candidate
+                    used.add(id(candidate))
+                    continue
+
             row = MetaRow(
                 self.meta_host,
                 palette=self.palette,
                 source=source,
                 on_enrich=self._enrich_row,
+                on_pick=self._picked_profile,
             )
             row.set_suggestions(*self._suggestions)
-            self.meta_rows[source] = row
+            new_rows[source] = row
+            used.add(id(row))
+
+        for row in old_rows:
+            if id(row) not in used:
+                row.destroy()
+        self.meta_rows = new_rows
 
         # 按输入源顺序重排
         for row in self.meta_rows.values():
@@ -558,6 +682,81 @@ class PipelinePage(ctk.CTkFrame):
 
     def collect_overrides(self) -> dict[str, dict[str, str]]:
         return {source: row.collect() for source, row in self.meta_rows.items()}
+
+    # ---------------------------------------------------------------- 状态保存
+
+    def capture_state(self) -> dict:
+        """换主题销毁页面前，把用户填的内容整体抓出来。"""
+        return {
+            "source_kind": self.source_kind_key,
+            "sources": self.sources.get("1.0", "end").rstrip("\n"),
+            "share_password": self.share_password.get(),
+            "work_dir": self.work_picker.value,
+            "output_dir": self.output_picker.value,
+            "archive_password": self.password_field.get(),
+            "site_query": self.site_query.get(),
+            "overrides": self.collect_overrides(),
+            "suggestions": {
+                "cosers": self._suggestions[0],
+                "works": self._suggestions[1],
+                "characters": self._suggestions[2],
+            },
+            "coser_profiles": self._coser_profiles,
+            "character_profiles": self._character_profiles,
+        }
+
+    def restore_state(self, state: dict | None) -> None:
+        if not state:
+            return
+
+        labels = dict(SOURCE_KIND_OPTIONS)
+        saved_kind = str(state.get("source_kind") or "local")
+        if saved_kind in labels:
+            self.source_kind.set(labels[saved_kind])
+
+        sources = str(state.get("sources") or "")
+        if sources:
+            self.sources.delete("1.0", "end")
+            self.sources.insert("1.0", sources)
+
+        for widget, key in (
+            (self.share_password, "share_password"),
+            (self.password_field, "archive_password"),
+            (self.site_query, "site_query"),
+        ):
+            value = str(state.get(key) or "")
+            if value:
+                widget.delete(0, "end")
+                widget.insert(0, value)
+
+        if state.get("work_dir"):
+            self.work_picker.set(str(state["work_dir"]))
+        if state.get("output_dir"):
+            self.output_picker.set(str(state["output_dir"]))
+
+        suggestions = dict(state.get("suggestions") or {})
+        self._suggestions = (
+            list(suggestions.get("cosers") or []),
+            list(suggestions.get("works") or []),
+            list(suggestions.get("characters") or []),
+        )
+        self._coser_profiles = dict(state.get("coser_profiles") or {})
+        self._character_profiles = {
+            str(key): list(value)
+            for key, value in dict(state.get("character_profiles") or {}).items()
+        }
+
+        self._sync_meta_rows()
+        for source, data in dict(state.get("overrides") or {}).items():
+            row = self.meta_rows.get(source)
+            if row is not None:
+                row.restore(dict(data))
+
+        if any(self._suggestions):
+            self.lookup_status.configure(
+                text=f"Coser {len(self._suggestions[0])} / 作品 {len(self._suggestions[1])} / "
+                f"角色 {len(self._suggestions[2])}；选中名称可带入资料"
+            )
 
     def _site_configured(self) -> bool:
         settings = self.controller.settings
@@ -593,32 +792,74 @@ class PipelinePage(ctk.CTkFrame):
             self.controller.log(f"站点查询失败: {error}", "error")
             return
 
-        cosers = [
-            str(item.get("name") or "")
-            for item in (result or {}).get("cosers", [])
-            if item.get("name")
+        coser_items = [
+            item for item in (result or {}).get("cosers", []) if item.get("name")
         ]
-        works = [
-            str(item.get("name") or "")
-            for item in (result or {}).get("works", [])
-            if item.get("name")
+        work_items = [
+            item for item in (result or {}).get("works", []) if item.get("name")
         ]
-        characters = [
-            str(item.get("name") or "")
-            for item in (result or {}).get("characters", [])
-            if item.get("name")
+        character_items = [
+            item for item in (result or {}).get("characters", []) if item.get("name")
         ]
+
+        # 名称 → 资料；下拉选中时直接回填头像/背景/简介
+        self._coser_profiles = {str(item["name"]): item for item in coser_items}
+        self._character_profiles = {}
+        for item in character_items:
+            name = str(item["name"])
+            self._character_profiles.setdefault(name, []).append(item)
+
+        cosers = [str(item["name"]) for item in coser_items]
+        works = [str(item["name"]) for item in work_items]
+        characters = [str(item["name"]) for item in character_items]
 
         self._suggestions = (cosers, works, characters)
         for row in self.meta_rows.values():
             row.set_suggestions(*self._suggestions)
         self.lookup_status.configure(
-            text=f"Coser {len(cosers)} / 作品 {len(works)} / 角色 {len(characters)}"
+            text=f"Coser {len(cosers)} / 作品 {len(works)} / 角色 {len(characters)}；选中名称可带入资料"
         )
         self.controller.log(
             f"站点资料：Coser {len(cosers)}、作品 {len(works)}、角色 {len(characters)}",
             "info",
         )
+
+    def _picked_profile(self, row: MetaRow, key: str, value: str = "") -> None:
+        """从站点查询结果的名称下拉里选中后，自动填入已维护的资料。"""
+        if not self._row_alive(row):
+            return
+
+        name = value.strip() or row.name_of(key)
+
+        if key == "coser":
+            data = self._coser_profiles.get(name)
+            if not data:
+                return
+            row.set_profile("coser_avatar", str(data.get("avatar") or ""))
+            row.set_profile("coser_background", str(data.get("background") or ""))
+            row.set_profile("coser_description", str(data.get("description") or ""))
+            row.expand_profile()
+            row.set_status("已带入站点 Coser 资料", "success")
+            return
+
+        if key == "character":
+            items = self._character_profiles.get(name) or []
+            if not items:
+                return
+            work = row.name_of("work").strip().lower()
+            data = next(
+                (
+                    item
+                    for item in items
+                    if str(item.get("workName") or "").strip().lower() == work
+                ),
+                items[0],
+            )
+            row.set_profile("character_description", str(data.get("description") or ""))
+            row.set_profile("character_avatar", str(data.get("avatar") or ""))
+            row.set_profile("character_background", str(data.get("background") or ""))
+            row.expand_profile()
+            row.set_status("已带入站点角色资料", "success")
 
     # ---------------------------------------------------------------- 自动补全
 
@@ -630,6 +871,7 @@ class PipelinePage(ctk.CTkFrame):
 
     def _enrich_row(self, row: MetaRow, target: str) -> None:
         if not self._site_configured():
+            row.set_status("请先在设置页配置站点", "error")
             self.controller.log("请先在设置页填写站点地址与入库密钥", "warn")
             return
 
@@ -639,8 +881,11 @@ class PipelinePage(ctk.CTkFrame):
         if target == "coser":
             name = row.name_of("coser")
             if not name:
+                row.set_status("先填写 Coser 名称或粘贴 X 链接", "error")
                 self.controller.log("先填写 Coser 名称（或粘贴 X 链接）再补全", "warn")
                 return
+            row.set_busy(target, True)
+            row.set_status("补全中…")
             self.controller.log(f"正在补全 Coser「{name}」…", "info")
             self.controller.run_async(
                 lambda: client.enrich_coser(name),
@@ -651,8 +896,11 @@ class PipelinePage(ctk.CTkFrame):
         work = row.name_of("work")
         character = row.name_of("character")
         if not work or not character:
+            row.set_status("补全角色需要作品名和角色名", "error")
             self.controller.log("补全角色需要先填写作品名和角色名", "warn")
             return
+        row.set_busy(target, True)
+        row.set_status("补全中…")
         self.controller.log(f"正在补全角色「{work} / {character}」…", "info")
         self.controller.run_async(
             lambda: client.enrich_character(work, character),
@@ -662,7 +910,9 @@ class PipelinePage(ctk.CTkFrame):
     def _apply_coser(self, row: MetaRow, requested: str, result, error) -> None:
         if not self._row_alive(row):
             return
+        row.set_busy("coser", False)
         if error is not None:
+            row.set_status("Coser 补全失败", "error")
             self.controller.log(f"Coser 补全失败: {error}", "error")
             return
 
@@ -681,12 +931,15 @@ class PipelinePage(ctk.CTkFrame):
         handle = str(data.get("handle") or "")
         source = str(data.get("source") or "X")
         suffix = f"@{handle} · {source}" if handle else source
+        row.set_status(f"已补全（{source}）", "success")
         self.controller.log(f"Coser 资料已补全：{canonical or requested}（{suffix}）", "success")
 
     def _apply_character(self, row: MetaRow, result, error) -> None:
         if not self._row_alive(row):
             return
+        row.set_busy("character", False)
         if error is not None:
+            row.set_status("角色补全失败", "error")
             self.controller.log(f"角色补全失败: {error}", "error")
             return
 
@@ -698,6 +951,7 @@ class PipelinePage(ctk.CTkFrame):
 
         name = str(data.get("name") or "").strip()
         source = str(data.get("source") or "Bangumi/AniList")
+        row.set_status(f"已补全（{source}）", "success")
         self.controller.log(f"角色资料已补全：{name or '—'}（{source}）", "success")
 
     def _on_start(self) -> None:
@@ -711,6 +965,27 @@ class PipelinePage(ctk.CTkFrame):
             missing = [s for s in sources if not Path(s).expanduser().exists()]
             if missing:
                 self.controller.log(f"以下路径不存在：{', '.join(missing[:3])}", "error")
+                return
+        elif self.source_kind_key == "galleryepic":
+            # 只做纯解析预检，不联网也不开浏览器
+            from ...pipeline.galleryepic import GalleryEpicError, parse_source
+
+            settings = self.controller.settings
+            invalid = []
+            for source in sources:
+                try:
+                    parse_source(
+                        source,
+                        base_url=settings.galleryepic_base_url,
+                        default_locale=settings.galleryepic_locale,
+                    )
+                except GalleryEpicError:
+                    invalid.append(source)
+            if invalid:
+                self.controller.log(
+                    f"以下图站输入无法识别：{', '.join(invalid[:3])}", "warn"
+                )
+            if len(invalid) == len(sources):
                 return
 
         # 把界面上的目录/密码同步回设置（同时回写设置页，避免被旧值覆盖）

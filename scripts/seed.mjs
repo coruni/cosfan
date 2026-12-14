@@ -403,6 +403,10 @@ async function main() {
       ['turnstile_enabled', 'false', 'security', '启用 Turnstile 人机校验'],
       ['turnstile_site_key', '', 'security', 'Turnstile Site Key'],
       ['turnstile_secret_key', '', 'security', 'Turnstile Secret Key'],
+      // storage
+      ['storage_mode', 'local', 'storage', '图片上传存储方式：local 本地 uploads/ / s3 多 S3 轮询'],
+      ['storage_s3_backends', '[]', 'storage', 'S3 后端列表 JSON（含密钥，仅管理员可见）'],
+      ['storage_s3_fallback_local', 'true', 'storage', '所有 S3 已满或不可用时回退本地 uploads/'],
       // invite
       ['invite_code_enabled', 'false', 'invite', '启用邀请码'],
       ['invite_code_required', 'false', 'invite', '注册必须填邀请码'],

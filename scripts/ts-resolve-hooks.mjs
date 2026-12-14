@@ -1,9 +1,17 @@
 /** resolve 钩子：相对导入缺扩展名且目标是 .ts 时自动补上；同时支持 @/ 别名 → src/ */
-import { existsSync } from 'node:fs';
+import { existsSync, statSync } from 'node:fs';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import path from 'node:path';
 
 const SRC = path.resolve(process.cwd(), 'src');
+
+function isFile(target) {
+  try {
+    return statSync(target).isFile();
+  } catch {
+    return false;
+  }
+}
 
 export async function resolve(specifier, context, nextResolve) {
   // @/xxx → src/xxx（依次尝试带 .ts / /index.ts）
@@ -22,9 +30,14 @@ export async function resolve(specifier, context, nextResolve) {
   if ((specifier.startsWith('./') || specifier.startsWith('../')) && !/\.[a-z]+$/i.test(specifier)) {
     try {
       const base = new URL(specifier, context.parentURL);
-      const tsUrl = new URL(`${specifier}.ts`, context.parentURL);
-      if (existsSync(fileURLToPath(tsUrl)) && !existsSync(fileURLToPath(base))) {
-        return nextResolve(tsUrl.href, context);
+      if (!isFile(fileURLToPath(base))) {
+        const candidates = [
+          new URL(`${specifier}.ts`, context.parentURL),
+          new URL(`${specifier}/index.ts`, context.parentURL),
+        ];
+        for (const candidate of candidates) {
+          if (isFile(fileURLToPath(candidate))) return nextResolve(candidate.href, context);
+        }
       }
     } catch {
       /* 落回默认解析 */

@@ -32,6 +32,7 @@ from ..core.config import (
     JobSpec,
     SourceMeta,
     StorageAccount,
+    merge_source_meta,
 )
 from ..core.events import Event, EventBus, Level
 from ..core.process import CancelToken, Cancelled
@@ -144,10 +145,16 @@ class Pipeline:
         bus: EventBus | None = None,
         *,
         rename_before_flatten: bool = False,
+        request_link: Callable[..., str] | None = None,
+        interactive: bool = True,
     ) -> None:
         self.settings = settings
         self.bus = bus or EventBus()
         self.rename_before_flatten = rename_before_flatten
+        #: 图站下载页过验证后，向用户索要网盘链接的回调（CLI 输入 / GUI 弹窗）
+        self.request_link = request_link
+        #: 是否允许交互（无人值守的 CLI 为 False，auto 模式会退回 CDN 预览图）
+        self.interactive = interactive
         self.cancel = CancelToken()
         self._site: SiteClient | None = None
         #: 当前正在处理的输入源（CollectedItem.origin）。
@@ -198,12 +205,18 @@ class Pipeline:
                 download_dir=work_root / "download",
                 cookie=self._credential("baidu", "cookie"),
                 storage=self._make_baidu_storage(),
+                settings=self.settings,
+                request_link=self.request_link,
+                interactive=self.interactive,
             )
             items = source.fetch(
                 spec.sources,
                 password=spec.share_password,
                 cancel=self.cancel,
                 on_log=self._log,
+                on_progress=lambda percent, detail: self._progress(
+                    percent, "collect", detail
+                ),
             )
             self._stage_end("collect", bool(items), f"采集到 {len(items)} 项")
             if not items:
@@ -227,7 +240,11 @@ class Pipeline:
                 # 行 key 用用户填的原文，采集项名字反而是从路径推出来的，
                 # 两者可能不同（如压缩包 xxx.7z 的 name 是 xxx）。
                 self._source = item.origin or item.name
-                meta = spec.overrides.get(item.origin) or spec.overrides.get(item.name)
+                # 手填资料优先；图站采集器解析出的 coser/作品/角色作为兜底
+                meta = merge_source_meta(
+                    spec.overrides.get(item.origin) or spec.overrides.get(item.name),
+                    item.meta,
+                )
                 self._log(f"—— 处理第 {index}/{len(items)} 项: {item.name} ——", Level.INFO)
                 self.bus.emit(Event.item(item.name, "running", source=self._source))
                 try:
@@ -572,12 +589,12 @@ class Pipeline:
             self._skip("write_article", f"草稿：{draft.title}")
             return None
 
-        manual = (
+        provided = (
             sum(1 for value in (meta.coser, meta.work, meta.character) if value.strip())
             if meta
             else 0
         )
-        found = min(3, (draft.parts.filled if draft.parts else 0) + manual)
+        found = min(3, (draft.parts.filled if draft.parts else 0) + provided)
         detail = f"{draft.title}"
         if found < 2:
             detail += "（要素不足，靠兜底分类）"
@@ -597,7 +614,7 @@ class Pipeline:
             f"｜coser「{draft.coser or '—'}」"
             f"｜作品「{draft.work or '—'}」"
             f"｜角色「{draft.character or '—'}」"
-            + (f"（手动填写：{'/'.join(overrides)}）" if overrides else ""),
+            + (f"（覆盖/来源：{'/'.join(overrides)}）" if overrides else ""),
             Level.INFO,
         )
         if draft.profile:

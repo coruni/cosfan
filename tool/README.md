@@ -16,6 +16,8 @@ python main.py            # 打开界面
 python main.py --check    # 只做环境自检
 ```
 
+图站采集使用系统默认浏览器 + 手动粘贴链接，不需要额外依赖。
+
 Linux 上如果报 `No module named tkinter`，装系统包即可：
 
 ```bash
@@ -50,7 +52,7 @@ tool/bin/ffpmeg/windows/ffmpeg.exe   tool/bin/ffpmeg/linux/ffmpeg
 | --- | --- |
 | 流水线 | 填输入源、输出目录、打包密码，看 13 个阶段的实时状态与日志 |
 | 存储 | 各网盘的授权凭据、上传目录、是否启用，可单独「测试连接」 |
-| 设置 | 压缩参数、解压密码本、广告规则、展平规则、AVIF、站点、分享、传输 |
+| 设置 | 压缩参数、解压密码本、广告规则、展平规则、AVIF、站点、图站、分享、传输 |
 | 日志 | 完整历史，按等级过滤 / 关键词搜索 / 导出 |
 
 界面是自绘标题栏的无边框窗口：按住标题栏拖动、双击最大化、四边八角可缩放。
@@ -72,12 +74,33 @@ python main.py --cli -s /data/资源A -s /data/资源B
 # 百度分享链接
 python main.py --cli -k baidu_share -s https://pan.baidu.com/s/xxxx -p 提取码
 
+# GalleryEpic 详情页 / coser 页 / 列表页 / 裸 ID
+python main.py --cli -k galleryepic -s https://galleryepic.xyz/zh/cosplay/11123
+python main.py --cli -k galleryepic -s https://galleryepic.xyz/zh/coser/20/1 \
+    --max-pages 1 --max-items 2
+
+# 无人值守：只下载 CDN 预览图（1200×800 AVIF，免人机验证）
+python main.py --cli -k galleryepic -s 11123 --galleryepic-mode cdn
+
 # 常用参数
 --work-dir DIR        覆盖工作目录
 --output-dir DIR      覆盖成品目录
 --pack-password PWD   本次打包密码
 --save                成功后把参数写回配置
 --verbose             输出更详细的进度
+
+# 图站采集专用
+--galleryepic-base URL --galleryepic-locale zh
+--galleryepic-mode auto|link|cdn
+--galleryepic-links FILE
+--max-pages N --max-items N
+--terabox-cookie COOKIE
+--no-link-cache --no-skip-downloaded
+
+# 所有来源统一覆盖站点资料（可选）
+--coser NAME --work NAME --character NAME
+--coser-avatar URL --coser-background URL --coser-description TEXT
+--character-description TEXT --character-avatar URL --character-background URL
 ```
 
 退出码：`0` 全部成功，`1` 有失败，`2` 界面依赖缺失。
@@ -88,7 +111,7 @@ python main.py --cli -k baidu_share -s https://pan.baidu.com/s/xxxx -p 提取码
 
 | # | 阶段 | 说明 |
 | --- | --- | --- |
-| 1 | 采集 | 本地路径直接收；百度分享链接走「转存 → 下载」 |
+| 1 | 采集 | 本地路径直接收；百度分享链接走「转存 → 下载」；GalleryEpic 链接走「解析 → 人工验证 → TeraBox 下载」 |
 | 2 | 网盘下载 | 分享场景已在此落地，本地场景为占位 |
 | 3 | 解压 | 先试空密码，再按密码本顺序试，命中即停 |
 | 4 | 清理广告 | 按关键词删文件/目录（可自定义），只删真正空掉的目录 |
@@ -120,6 +143,118 @@ python main.py --cli -k baidu_share -s https://pan.baidu.com/s/xxxx -p 提取码
 
 ---
 
+## 图站采集（GalleryEpic）
+
+流水线页把类型切到「GalleryEpic 图站」，每行填一个链接：
+
+| 输入 | 行为 |
+| --- | --- |
+| `/zh/cosplay/<id>` 或裸数字 `<id>` | 只处理这一套 |
+| `/coser/<id>[/<page>]` | 从该页开始展开，最多 `最多翻页` 页、`最多套数` 套 |
+| `/cosplays[/<page>]` | 同上，处理全站列表 |
+
+`galleryepic.com` 只是域名导航页，实际请求会统一改写到设置页的「站点地址」
+（默认 `https://galleryepic.xyz`）。**任意 `galleryepic.*` 域名的链接都能粘**。
+
+### 下载页的人机验证
+
+详情页的原生数据（coser、作品、角色、图片数、大小、图片 UUID）直接从
+Next.js flight 数据解析，不需要浏览器。但下载链接不是：
+它由前端在 **Cloudflare Turnstile** 通过后 `POST /api/downloads` 拿到，
+返回 TeraBox / PikPak 分享页。
+
+所以采集这一套时：
+
+1. 工具用**系统默认浏览器**打开该作品的下载页；
+2. 你在浏览器里完成人机验证；
+3. 点击页面上的 **TeraBox / PikPak** 按钮，把打开后的地址栏链接复制下来；
+4. 粘贴回工具的输入框（GUI 弹窗 / CLI 提示），工具校验后自动下载；
+5. 同一套作品下次运行默认复用缓存链接，不再要求粘贴。
+
+工具**不会**启动受控浏览器、也不会模拟点击或自动绕过验证——这样不会触发
+Cloudflare 对自动化环境的故障判定。粘贴时可以整段分享文案一起粘，
+工具会自动提取 `http(s)` 链接和「提取码 / pwd」；GUI 弹窗还会自动读取
+剪贴板里已有的网盘链接。
+
+### 无人值守
+
+人机验证本身无法无人值守通过，工具提供两种无人值守方式：
+
+1. **CDN 预览图（推荐用于全自动）**：设置页「下载方式」选
+   `只用 CDN 预览图（无人值守）`，或 CLI 加 `--galleryepic-mode cdn`。
+   直接从公开 CDN 按详情页的图片 UUID 下载图片，**不需要任何验证**，
+   但每张只有 **1200×800 AVIF**（约 50 KB），不是 TeraBox/PikPak 里的原图；
+   CDN 不提供原图路径，已确认。
+2. **预先填充链接缓存**：在有人的机器上过一次验证（或从别处拿到分享链接），
+   把链接写入 `tool/config/state/galleryepic.json` 的 `links`：
+
+   ```json
+   {
+     "version": 1,
+     "links": {
+       "11123": {"url": "https://www.terabox.com/s/1xxxx", "platform": "terabox", "saved_at": 1797239000}
+     },
+     "downloads": {}
+   }
+   ```
+
+   然后把缓存文件带到无人值守的机器上；运行 `--galleryepic-mode link`
+   （或默认 `auto`，有缓存链接时优先用网盘）即可全程不交互。
+   缓存里的 `saved_at` 超过「链接有效期」会自动失效，可把有效期调大或
+   定期更新；也可以用 `--no-link-cache` 强制重新获取。
+
+   也可以直接用链接文件批量导入（每行「作品 ID + 链接或整段分享文案」，
+   空行和 `#` 注释忽略）：
+
+   ```text
+   # links.txt
+   11123 https://www.terabox.com/s/1xxxx
+   11124 TeraBox：https://www.terabox.com/s/1yyyy 提取码: ab12
+   ```
+
+   ```bash
+   python main.py --cli -k galleryepic -s 11123 -s 11124 \
+       --galleryepic-links links.txt --galleryepic-mode link
+   ```
+
+`auto` 模式的判定顺序：
+1. 有未过期的缓存链接 → 直接用网盘链接；
+2. 没有缓存链接 + 当前可交互（GUI，或 CLI 的 stdin 是终端）→ 打开系统浏览器要求粘贴链接；
+3. 没有缓存链接 + 无人值守（CLI 的 stdin 不是终端 / 管道）→ 自动退回 CDN 预览图。
+
+### 设置项
+
+| 设置 | 说明 |
+| --- | --- |
+| 站点地址 | 实际站点主域名 |
+| 页面语言 | `zh` / `en`；中文下 coser/角色/作品名优先用中文 |
+| 最多翻页 / 最多套数 | 每个 coser/列表输入行的上限；0 = 不限（有硬上限保护） |
+| 下载方式 | `auto` / `link`（只用网盘原图）/ `cdn`（只用 1200px 预览图） |
+| TeraBox Cookie | 可选；匿名下载被拒绝时，从浏览器复制含 `ndus` 的 Cookie |
+| 复用已解析的下载链接 | 同一作品第二次运行不再要求粘贴链接 |
+| 跳过已下载的作品 | 本地文件仍在工作目录时不再下载 |
+
+状态文件都在 `tool/config/state/` 下：
+
+```
+galleryepic.json          链接缓存 + 已下载清单
+```
+
+没有图形界面 / 不想交互时，可以手动把链接写进 `galleryepic.json` 的
+`links`（键是作品 ID，值是 `{"url": "...", "platform": "terabox", "saved_at": <时间戳>}`），
+后续运行会直接使用。
+
+### 限制
+
+- 下载链接指向 **PikPak** 时暂不自动下载，日志会打印链接，需要手动处理；
+- TeraBox 的网页接口是内部接口，可能变更；匿名下载被拒时填 `ndus` Cookie；
+- 要网盘原图时，每套作品需要手工完成一次人机验证并粘贴链接（之后走缓存）；
+  无人值守请用 `cdn` 模式或预先填好链接缓存；
+- CLI 在无桌面服务器上也能用：工具会打印下载页地址，在别的设备打开后把
+  链接粘贴回终端即可（`cdn` 模式则完全不需要交互）。
+
+---
+
 ## 站点发布
 
 工具通过三个 token 端点跟站点打交道（都属于 CosFan 站点本身）：
@@ -135,6 +270,10 @@ python main.py --cli -k baidu_share -s https://pan.baidu.com/s/xxxx -p 提取码
 **没配置密钥时站点一律拒绝**（fail-closed），避免知道路径的人往站里灌文章。
 
 在设置页填「站点地址」+「入库密钥」，点「测试连接」会真的打一次接口验证。
+
+> 图片最终写本地 `uploads/` 还是上传到多个 S3，由站点后台的「存储设置」决定；
+> `/api/ingest/upload` 返回的 `url` 可能是 `/uploads/...` 或 S3 绝对地址，
+> 工具原样写进图集即可，不需要额外配置。
 
 ### 分类与 coser 是同一张表
 
@@ -163,7 +302,9 @@ python main.py --cli -k baidu_share -s https://pan.baidu.com/s/xxxx -p 提取码
   镜像取昵称/头像/背景/简介；只有名字时会先用搜索引擎找 X 账号；
 - 「补全角色」：按当前作品名 + 角色名查 Bangumi，失败或没匹配到再用 AniList，
   填回简介与角色大图（同时用作头像和背景）；
-- 名称留空仍按资源名自动解析；手填的名称优先。
+- 名称下拉输入即过滤；从站点查询结果里选中已有名称时，会自动带入站点维护的头像/背景/简介；
+- 名称留空仍按资源名自动解析；手填的名称优先；
+- 换主题会保留输入源、密码、目录和所有手填资料，不会因为重建界面丢失。
 
 ### 名字怎么解析
 
@@ -220,6 +361,11 @@ tool/output/                      成品 .7z.lz4
 | `站点密钥无效` | 站点 `configs` 表里补一行 `ingest_token`，值填进设置页 |
 | `图片上传失败` | 站点单文件上限 20MB；确认 avif 已生成、uploads 目录可写 |
 | 创建分享失败 | 阿里云盘未实现分享；百度/夸克需要带分享权限的 token |
+| 图站没有弹出链接输入框 | GUI 里应弹出「图站下载链接」窗口；CLI 会停在提示行等输入；都不可用时看日志里的下载页地址，手动完成验证 |
+| 无人值守直接下了预览图 | `auto` 模式在非终端（cron/管道）下没有缓存链接时会退回 CDN 预览图；要原图请预填链接缓存/`--galleryepic-links`，或把模式设为 `link` |
+| 粘贴后提示没识别到链接 | 粘贴的是 TeraBox / PikPak 打开后的地址栏链接（`http(s)://...`），不是下载页本身的 `/download/cosplay/...` |
+| TeraBox 要求登录 / 直链 403 | 浏览器里打开 terabox.com，复制含 `ndus` 的 Cookie 填进设置页 |
+| 图站链接是 PikPak | 暂不支持自动下载，日志会打印链接，需要手动处理 |
 | 切页卡一下 | 设置/存储页是分帧构建，卡片逐张出现属正常；已建好的不再重建 |
 
 出问题先看 `日志` 页——流水线每步的 7z 完整输出都会记进历史，
@@ -242,6 +388,7 @@ tool/
 │   │   └── process.py      子进程封装（逐字节读 \r 进度、可取消）
 │   ├── pipeline/           各阶段，互相独立、可单独调用
 │   │   ├── collector.py    采集器
+│   │   ├── galleryepic.py  图站原生数据解析 + 展开 + 链接缓存
 │   │   ├── sevenzip.py     解压 / 密码试错 / zstd + lz4 压缩
 │   │   ├── cleaner.py      广告清理、文件名规范化
 │   │   ├── flatten.py      展平与序号重命名
@@ -249,6 +396,7 @@ tool/
 │   │   ├── avif.py         图片转 avif（ffmpeg 并发编码）
 │   │   └── runner.py       编排（唯一知道全部阶段顺序的地方）
 │   ├── netdisk/            网盘适配器，统一 StorageAdapter 接口（含 create_share）
+│   │   ├── terabox.py      TeraBox 分享链接下载（图站原图来源）
 │   ├── site/               站点交互
 │   │   ├── client.py       上传图片 / 提交文章（token 认证）
 │   │   └── article.py      从资源名推断 coser / 作品 / 角色
@@ -256,7 +404,7 @@ tool/
 │       ├── theme.py        配色 / 字体 / 尺寸
 │       ├── widgets.py      可复用组件
 │       ├── window.py       无边框窗口外壳
-│       ├── pages/          四个页面
+│       ├── pages/          四个页面 + link_dialog.py（图站链接输入弹窗）
 │       └── app.py          controller：导航、事件桥、任务调度
 └── bin/                    随包的 7z 与 ffmpeg
 ```

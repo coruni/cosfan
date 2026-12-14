@@ -17,8 +17,8 @@ pnpm-debug.log*
 .env
 .env.production
 
-# runtime uploads (用户上传内容，不入库)
-uploads/
+# runtime uploads (用户上传内容，不入库)；只忽略根目录，避免误伤 src/pages/uploads 路由
+/uploads/
 
 # macOS-specific files
 .DS_Store

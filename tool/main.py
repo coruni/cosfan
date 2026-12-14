@@ -58,7 +58,7 @@ def run_check() -> int:
 
 def run_cli(args: argparse.Namespace) -> int:
     """命令行跑流水线，事件直接打到标准输出。"""
-    from app.core.config import JobSpec, load_settings, save_settings
+    from app.core.config import CONFIG_FILE, JobSpec, SourceMeta, load_settings, save_settings
     from app.core.events import Event, EventBus, EventType
     from app.core.logging_setup import setup_logging
     from app.pipeline.runner import Pipeline
@@ -73,6 +73,33 @@ def run_cli(args: argparse.Namespace) -> int:
     if args.rename_before_flatten:
         settings.rename_before_flatten = True
 
+    # 图站采集参数（只在 galleryepic 模式生效）
+    if args.galleryepic_base:
+        settings.galleryepic_base_url = args.galleryepic_base
+    if args.galleryepic_locale:
+        settings.galleryepic_locale = args.galleryepic_locale
+    if args.max_pages is not None:
+        settings.galleryepic_max_pages = max(0, args.max_pages)
+    if args.max_items is not None:
+        settings.galleryepic_max_items = max(0, args.max_items)
+    if args.terabox_cookie is not None:
+        settings.galleryepic_terabox_cookie = args.terabox_cookie
+    if args.galleryepic_mode:
+        settings.galleryepic_download_mode = args.galleryepic_mode
+    if args.galleryepic_links:
+        from app.pipeline.galleryepic import import_links_file
+
+        try:
+            imported = import_links_file(Path(args.galleryepic_links))
+        except OSError as exc:
+            print(f"读取链接文件失败: {exc}", file=sys.stderr)
+            return 1
+        print(f"已从链接文件导入 {imported} 条图站链接", flush=True)
+    if args.no_link_cache:
+        settings.galleryepic_reuse_link_cache = False
+    if args.no_skip_downloaded:
+        settings.galleryepic_skip_downloaded = False
+
     bus = EventBus()
     setup_logging(bus, level=logging.DEBUG if args.verbose else logging.INFO)
 
@@ -85,7 +112,12 @@ def run_cli(args: argparse.Namespace) -> int:
         "flatten": "展平",
         "rename": "重命名",
         "pack": "打包",
-        "upload": "上传",
+        "avif": "转 AVIF",
+        "upload_site": "上传图片",
+        "write_article": "编写文章",
+        "upload": "上传网盘",
+        "share": "分享链接",
+        "publish": "发布文章",
     }
 
     def on_event(event: Event) -> None:
@@ -107,13 +139,72 @@ def run_cli(args: argparse.Namespace) -> int:
 
     bus.subscribe(on_event)
 
+    overrides = {}
+    if any(
+        [
+            args.coser,
+            args.work,
+            args.character,
+            args.coser_avatar,
+            args.coser_background,
+            args.coser_description,
+            args.character_description,
+            args.character_avatar,
+            args.character_background,
+        ]
+    ):
+        meta = SourceMeta(
+            coser=args.coser or "",
+            coser_avatar=args.coser_avatar or "",
+            coser_background=args.coser_background or "",
+            coser_description=args.coser_description or "",
+            work=args.work or "",
+            character=args.character or "",
+            character_description=args.character_description or "",
+            character_avatar=args.character_avatar or "",
+            character_background=args.character_background or "",
+        )
+        overrides = {source: meta for source in args.source}
+
     spec = JobSpec(
         sources=list(args.source),
         share_password=args.share_password or "",
         archive_password=settings.archive_password,
+        overrides=overrides,
     )
+
+    def request_gallery_link(gallery_id: int, download_url: str, *, cancel=None) -> str:
+        """图站下载页过验证后，从终端读用户粘贴的网盘链接。"""
+        from app.pipeline.galleryepic import extract_link, is_galleryepic_url
+
+        print(f"\n[图站 #{gallery_id}] 下载页: {download_url}", flush=True)
+        while True:
+            if cancel is not None and cancel.cancelled:
+                return ""
+            try:
+                text = input("粘贴 TeraBox/PikPak 链接（留空跳过）: ").strip()
+            except (EOFError, KeyboardInterrupt):
+                print()
+                return ""
+            if not text:
+                return ""
+            link = extract_link(text)
+            if link and is_galleryepic_url(link):
+                print(
+                    "这是图站页面地址，请复制点击 TeraBox / PikPak 后打开的链接",
+                    flush=True,
+                )
+                continue
+            if link:
+                return link
+            print("没识别到链接，请粘贴完整的 http(s) 地址", flush=True)
+
     pipeline = Pipeline(
-        settings, bus, rename_before_flatten=settings.rename_before_flatten
+        settings,
+        bus,
+        rename_before_flatten=settings.rename_before_flatten,
+        request_link=request_gallery_link,
+        interactive=sys.stdin.isatty(),
     )
     result = pipeline.run(spec, source_kind=args.kind)
 
@@ -126,7 +217,7 @@ def run_cli(args: argparse.Namespace) -> int:
 
     if result.ok and args.save:
         save_settings(settings)
-        print(f"配置已保存到 {args.save}")
+        print(f"配置已保存到 {CONFIG_FILE}")
     return 0 if result.ok else 1
 
 
@@ -143,15 +234,40 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-k",
         "--kind",
-        choices=["local", "baidu_share"],
+        choices=["local", "baidu_share", "galleryepic"],
         default="local",
-        help="输入源类型（默认 local）",
+        help="输入源类型：local / baidu_share / galleryepic（默认 local）",
     )
     parser.add_argument("-p", "--share-password", help="网盘分享提取码")
     parser.add_argument("--pack-password", help="覆盖打包密码")
     parser.add_argument("--work-dir", help="覆盖工作目录")
     parser.add_argument("--output-dir", help="覆盖成品目录")
     parser.add_argument("--rename-before-flatten", action="store_true", help="先重命名再展平")
+    parser.add_argument("--coser", help="所有来源统一覆盖 Coser 名")
+    parser.add_argument("--work", help="所有来源统一覆盖作品名")
+    parser.add_argument("--character", help="所有来源统一覆盖角色名")
+    parser.add_argument("--coser-avatar", help="Coser 头像 URL")
+    parser.add_argument("--coser-background", help="Coser 背景 URL")
+    parser.add_argument("--coser-description", help="Coser 简介")
+    parser.add_argument("--character-description", help="角色简介")
+    parser.add_argument("--character-avatar", help="角色头像 URL")
+    parser.add_argument("--character-background", help="角色背景 URL")
+    parser.add_argument("--galleryepic-base", help="图站主域名（默认 https://galleryepic.xyz）")
+    parser.add_argument("--galleryepic-locale", help="图站语言（zh / en，默认 zh）")
+    parser.add_argument("--max-pages", type=int, help="图站列表/coser 最多翻几页（0 = 不限）")
+    parser.add_argument("--max-items", type=int, help="每个图站输入最多展开几套（0 = 不限）")
+    parser.add_argument("--terabox-cookie", help="TeraBox Cookie（ndus=...），匿名下载失败时使用")
+    parser.add_argument(
+        "--galleryepic-mode",
+        choices=["auto", "link", "cdn"],
+        help="图站下载方式：auto（默认，无交互时退回 CDN 预览图）/ link（网盘原图）/ cdn（仅 1200px 预览图）",
+    )
+    parser.add_argument(
+        "--galleryepic-links",
+        help="批量导入链接文件：每行「<作品ID> <TeraBox/PikPak 链接>」，写入链接缓存后运行",
+    )
+    parser.add_argument("--no-link-cache", action="store_true", help="不复用图站下载链接缓存")
+    parser.add_argument("--no-skip-downloaded", action="store_true", help="忽略已下载清单，强制重新下载")
     parser.add_argument("--save", action="store_true", help="成功后把本次参数写回配置文件")
     parser.add_argument("--verbose", action="store_true", help="输出更详细的进度")
     return parser

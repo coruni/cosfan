@@ -50,8 +50,13 @@ class SourceAdapter(abc.ABC):
         password: str = "",
         cancel: CancelToken | None = None,
         on_log: Callable[[str], None] | None = None,
+        on_progress: Callable[[int, str], None] | None = None,
     ) -> list[CollectedItem]:
-        """把源转成 CollectedItem 列表。"""
+        """把源转成 CollectedItem 列表。
+
+        on_progress 是可选的 (百分比, 说明)；本地与网盘分享采集用不上，
+        图站采集在下载大文件时用它回报进度。
+        """
 
 
 class LocalSource(SourceAdapter):
@@ -67,6 +72,7 @@ class LocalSource(SourceAdapter):
         password: str = "",
         cancel: CancelToken | None = None,
         on_log: Callable[[str], None] | None = None,
+        on_progress: Callable[[int, str], None] | None = None,
     ) -> list[CollectedItem]:
         items: list[CollectedItem] = []
         for source in sources:
@@ -98,6 +104,7 @@ class BaiduShareSource(SourceAdapter):
         password: str = "",
         cancel: CancelToken | None = None,
         on_log: Callable[[str], None] | None = None,
+        on_progress: Callable[[int, str], None] | None = None,
     ) -> list[CollectedItem]:
         from ..netdisk.baidu_share import BaiduShareDownloader
 
@@ -150,6 +157,7 @@ class WebSource(SourceAdapter):
         password: str = "",
         cancel: CancelToken | None = None,
         on_log: Callable[[str], None] | None = None,
+        on_progress: Callable[[int, str], None] | None = None,
     ) -> list[CollectedItem]:
         raise NotImplementedError(
             "网页采集尚未接入具体源站。请实现 WebSource.fetch()，"
@@ -163,9 +171,23 @@ SOURCES: dict[str, type[SourceAdapter]] = {
     WebSource.kind: WebSource,
 }
 
+#: 图站采集器等依赖网络模块的采集器延迟导入。
+#: 放在这里而不是模块底部 import，避免 galleryepic 反过来导入
+#: collector 时形成循环。
+_LAZY_SOURCES = {
+    "galleryepic": (".galleryepic", "GalleryEpicSource"),
+}
+
 
 def make_source(kind: str, **options: object) -> SourceAdapter:
-    try:
-        return SOURCES[kind](**options)
-    except KeyError as exc:
-        raise ValueError(f"未知的采集方式: {kind}") from exc
+    adapter = SOURCES.get(kind)
+    if adapter is None and kind in _LAZY_SOURCES:
+        module_name, class_name = _LAZY_SOURCES[kind]
+        import importlib
+
+        module = importlib.import_module(module_name, __package__)
+        adapter = getattr(module, class_name)
+        SOURCES[kind] = adapter
+    if adapter is None:
+        raise ValueError(f"未知的采集方式: {kind}")
+    return adapter(**options)

@@ -79,7 +79,7 @@ HOST=0.0.0.0 PORT=4321 node ./dist/server/entry.mjs
 > Bangumi / 搜索引擎在部分网络下可能超时，失败会回退或返回明确错误，不影响文章正常发布。
 
 > **不再有上游依赖**：原 NestJS 后端已完全移除，页面、接口、后台 CRUD 一律直连本地 PostgreSQL。
-> 上传的图片写入项目根目录 `uploads/YYYY/MM/`，由 `src/pages/uploads/[...path].ts` 读取（带路径穿越防护 + 一年强缓存）。
+> 上传的图片按后台「存储设置」写入本地 `uploads/YYYY/MM/` 或轮询上传到多个 S3 后端，详见下文。
 
 ---
 
@@ -181,6 +181,67 @@ cosfan-astro/
 - **会话**：`sessions` 表存服务端会话，cookie 只放 32 字节 hex 的 sid，30 天 TTL，剩余 <7 天自动续期；密码用 bcryptjs（cost 10）。
 - **无数据时降级**：列表页以空数据渲染（空态、区块隐藏），详情页（文章 / Coser / 作品 / 下载）在**同一 URL** 返回 404 视图，不做跳转。
 - **404 语义**：状态码一律在页面 frontmatter 里设置（`Astro.response.status = 404`）。Astro 组件中 `return Astro.redirect()` 无效，且流式输出后再改状态码会抛 `ResponseSentError`，因此守卫与 404 判断只放在 `pages/` 层。
+
+---
+
+## 图片存储：本地 / 多 S3 轮询
+
+所有图片上传（`/api/upload`、`/api/ingest/upload`、后台文章/头像上传、NSFW 烘焙派生图）
+最终都走 `src/lib/storage/`，由 `configs` 表里的三个键控制（后台「系统设置 → 存储设置」）：
+
+| 配置键 | 默认 | 说明 |
+| :-- | :-- | :-- |
+| `storage_mode` | `local` | `local` 写本地 `uploads/`；`s3` 走多 S3 轮询 |
+| `storage_s3_backends` | `[]` | S3 后端列表 JSON（含访问密钥，仅管理员可见） |
+| `storage_s3_fallback_local` | `true` | 所有 S3 已满/不可用时是否回退本地 `uploads/` |
+
+后端 JSON 示例：
+
+```json
+[
+  {
+    "id": "s3-a",
+    "name": "主存储",
+    "endpoint": "https://s3.us-east-1.amazonaws.com",
+    "region": "us-east-1",
+    "bucket": "cosfan-media",
+    "access_key": "AKIA...",
+    "secret_key": "...",
+    "public_base": "https://cdn.example.com",
+    "quota_mb": 10240,
+    "prefix": "uploads",
+    "force_path_style": true,
+    "acl": "public-read"
+  },
+  {
+    "id": "s3-b",
+    "name": "备用存储",
+    "endpoint": "https://minio.example.com",
+    "region": "us-east-1",
+    "bucket": "media",
+    "access_key": "minioadmin",
+    "secret_key": "minioadmin",
+    "quota_gb": 100,
+    "force_path_style": true
+  }
+]
+```
+
+- **轮询**：每次上传从上次位置的下一个后端开始挑；选中后游标前移，下一次换下一个。
+- **配额**：`quota_mb` / `quota_gb` / `quota_bytes` 任一即可，`0` 或不填 = 不限。
+  首次使用某后端时用 `ListObjectsV2` 校准已有用量，之后按上传字节累计；
+  状态存 `configs` 表保留键 `storage_state_usage`（group=`storage_state`，不显示在设置页）。
+  删除这一行可重置用量统计与 10 分钟“已满”冷却。
+- **满了就换**：上传前发现 `已用 + 本次 > 配额` 直接跳过该后端；上传收到 HTTP 507 或
+  配额/空间不足类错误（`QuotaExceeded` / `StorageFull` 等）时把该后端冷却 10 分钟并换下一个重试。
+- **全部不可用**：按 `storage_s3_fallback_local` 回退本地 `uploads/`（返回 `/uploads/...`），
+  或直接让上传失败（`false`）。
+- **公开访问**：`public_base` 是图片对外访问前缀（如 CDN 域名）；留空则按
+  `endpoint/bucket` 推导。bucket 需要允许公开读，或按服务商要求填 `acl`。
+- **本地读取**：`src/pages/uploads/[...path].ts` 负责读取本地 `uploads/`（路径穿越防护 + 一年强缓存），
+  本地模式和 S3 回退都依赖它。
+- **接口**：`POST /api/ingest/upload`、`POST /api/upload` 返回值不变，仍是 `{ ok, url }`；
+  `url` 可能是 `/uploads/...` 或 S3 绝对地址，工具端无需改动。
 
 ---
 
