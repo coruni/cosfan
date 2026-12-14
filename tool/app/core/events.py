@@ -25,6 +25,11 @@ class EventType(str, Enum):
     ITEM = "item"
     DONE = "done"
     ERROR = "error"
+    #: 一个输入源展开成多条待处理项（图站列表 → 多套作品）。
+    #: 界面据此把「一行来源」替换成「一行一套」，用户才看得到到底采了几条。
+    PLAN = "plan"
+    #: 回填某一条的行资料（coser / 作品 / 角色），采集解析出什么就填什么。
+    META = "meta"
 
 
 class Level(str, Enum):
@@ -120,6 +125,28 @@ class Event:
             {"ok": ok, "summary": summary or {}},
             Level.SUCCESS if ok else Level.ERROR,
             source=source,
+        )
+
+    @classmethod
+    def plan(
+        cls, parent: str, entries: list[dict[str, Any]]
+    ) -> Event:
+        """一个来源展开成多条：告诉界面「这一行要拆成这些行」。
+
+        parent 是原来源原文（界面上那一行的 origin），entries 里每项带
+        key / name / coser / work / character，界面按 key 建行并路由后续事件。
+        """
+        return cls(EventType.PLAN, {"parent": parent, "entries": entries})
+
+    @classmethod
+    def meta(
+        cls, key: str, name: str = "", fields: dict[str, str] | None = None
+    ) -> Event:
+        """回填一条待处理项的资料，界面据此更新该行的 coser / 作品 / 角色。"""
+        return cls(
+            EventType.META,
+            {"name": name, "fields": dict(fields or {})},
+            source=key,
         )
 
 

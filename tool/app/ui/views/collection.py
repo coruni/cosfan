@@ -13,9 +13,6 @@ import pyzed as pz
 from pyzed import ui
 
 from ..model import (
-    KIND_ICON,
-    KIND_LABEL,
-    KIND_SHORT,
     NAME_FIELDS,
     PROFILE_FIELDS,
     SOURCE_KINDS,
@@ -25,24 +22,30 @@ from ..model import (
 from . import common
 
 #: 表格列定义（key 可以是字段名，也可以是取值的函数）
+#:
+#: 列序按「先看是什么，再看谁做的，最后看进度结果」排：
+#: 标题 → coser / 作品 / 角色 → 来源 → 进度 → 状态 → 说明。
+#: 类型不再单列一格（占地方且信息少），来源列已经能看出本地还是图站。
 COLUMNS: list[Any] = [
-    ui.Column("#", lambda row: row.id, width=36, align="end", sortable=False),
-    ui.Column("来源", lambda row: row.short_origin(28), width="fill:3"),
-    ui.Column("类型", lambda row: row.kind, width=84, render=lambda v: _kind_cell(v)),
-    ui.Column("Coser", "coser", width=104),
-    ui.Column("作品", "work", width=118),
-    ui.Column("状态", lambda row: row.status, width=88, render=lambda v: common.status_badge(v)),
+    # 序号用「第几行」而不是内部 id：图站展开会替换掉原行，id 会跳号
+    ui.Column("#", lambda row: row.seq, width=34, align="end", sortable=False),
+    ui.Column("标题", lambda row: row.heading(20), width="fill:3"),
+    ui.Column("coser", "coser", width=100),
+    ui.Column("作品", "work", width=112),
+    ui.Column("角色", "character", width=96),
+    ui.Column("来源", lambda row: row.short_origin(20), width="fill:2"),
     ui.Column(
         "进度",
         lambda row: row.progress_percent(),
-        width=96,
+        width=92,
         align="end",
         render=lambda v: _progress_cell(v),
         sortable=False,
     ),
+    ui.Column("状态", lambda row: row.status, width=76, render=lambda v: common.status_badge(v)),
     ui.Column(
         "说明",
-        lambda row: _clip(row.detail, 22),
+        lambda row: _clip(row.detail, 18),
         width="fill:2",
         render=lambda v: ui.label(v or "", size="sm", color="text_muted", wrap=False),
     ),
@@ -53,22 +56,6 @@ def _clip(text: str, limit: int) -> str:
     """表格单元格不会自己加省略号，窄列先按字数截断。"""
     value = str(text or "")
     return value if len(value) <= limit else value[: limit - 1] + "…"
-
-
-def _kind_cell(kind: str) -> Any:
-    return pz.flex(
-        [
-            pz.icon(KIND_ICON.get(kind, "file"), size=13),
-            ui.label(
-                KIND_SHORT.get(kind, KIND_LABEL.get(kind, kind)),
-                size="sm",
-                color="text_muted",
-                wrap=False,
-            ),
-        ],
-        align="center",
-        gap=6,
-    )
 
 
 def _progress_cell(percent: int) -> Any:
@@ -125,11 +112,15 @@ def _command_bar(app: Any) -> Any:
     rows: list[SourceRow] = app.rows
     done = sum(1 for row in rows if row.status == "完成")
     failed = sum(1 for row in rows if row.status in ("失败", "未产出"))
+    active = sum(1 for row in rows if row.status in ("采集中", "处理中"))
 
     start = [
         ui.heading("采集", level=3),
-        ui.badge(f"{len(rows)} 行", tint="hint"),
+        # 图站展开后一行就是一套作品，「条」比「行」贴切
+        ui.badge(f"{len(rows) - active - done - failed} 待处理", tint="hint"),
     ]
+    if active:
+        start.append(ui.badge(f"进行中 {active}", tint="info", icon="loader"))
     if done:
         start.append(ui.badge(f"完成 {done}", tint="success", icon="circle-check"))
     if failed:
@@ -156,7 +147,8 @@ def _command_bar(app: Any) -> Any:
             icon="play",
             variant="solid",
             size="sm",
-            disabled=app.running or not rows,
+            # 图站不需要预先加行：留空点下去就是「采最新」
+            disabled=app.running or (not rows and app.kind != "galleryepic"),
             on_press=app.start_job,
         ),
         ui.button(
@@ -210,6 +202,17 @@ def _source_bar(app: Any) -> Any:
             ),
             pz.flex_item(add_input, grow=1),
             ui.button("添加", icon="plus", size="sm", on_press=app.add_source),
+            *(
+                [
+                    ui.label(
+                        "空队列点「开始处理」= 从图站最新一页开始",
+                        size="sm",
+                        color="text_placeholder",
+                    )
+                ]
+                if app.kind == "galleryepic" and not app.rows
+                else []
+            ),
             ui.divider(vertical=True),
             ui.input(
                 app.share_password,
@@ -269,10 +272,15 @@ def _source_bar(app: Any) -> Any:
 def _table_pane(app: Any) -> Any:
     count = len(app.rows)
     selected = app.selected
+    listing = app.running and not count
     head = pz.flex(
         [
             ui.label(
-                f"采集队列{' · 已选 1 行' if selected else ''}",
+                (
+                    "正在读取图站列表…"
+                    if listing
+                    else f"采集队列{' · 已选 1 行' if selected else ''}"
+                ),
                 size="sm",
                 color="text_muted",
             ),
@@ -312,9 +320,17 @@ def _table_pane(app: Any) -> Any:
         on_row_press=app.select_row,
         selected=selected,
         empty=ui.empty_state(
-            "还没有来源",
-            "把路径 / 链接粘到上面的输入框，或直接把文件拖进窗口",
-            icon="inbox",
+            "正在读取图站列表" if listing else "还没有来源",
+            (
+                "取到列表后会自动按作品列成行，一行一套"
+                if listing
+                else (
+                    "图站不用填 ID：直接点「开始处理」就从最新一页开始采"
+                    if app.kind == "galleryepic"
+                    else "把路径 / 链接粘到上面的输入框，或直接把文件拖进窗口"
+                )
+            ),
+            icon="globe" if listing else "inbox",
             height="shrink",
         ),
     )
@@ -342,10 +358,12 @@ def _inspector(app: Any) -> Any:
                     ui.divider(),
                     common.form_row(
                         "来源",
+                        # 图站展开的行里 origin 是内部行 key（auto::11123），
+                        # 直接把作品名当输入框的值显示，别把内部标识露给用户
                         ui.input(
-                            row.origin,
-                            partial(app.update_row, row.id, "origin"),
-                            mono=True,
+                            row.display or row.origin,
+                            partial(app.update_row, row.id, "display" if row.display else "origin"),
+                            mono=not row.display,
                             size="sm",
                             id=f"origin-{row.id}",
                         ),

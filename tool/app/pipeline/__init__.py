@@ -4,8 +4,10 @@
     sevenzip   7z 解压 / 密码试错 / zstd+lz4 压缩
     cleaner    广告文件清理与文件名规范化
     flatten    目录展平、类别分组、序号重命名
+    exif       EXIF 读取 / 定位清除 / 方向纠正（字节级手术，不重编码）
     packer     双段打包（.7z.lz4）
     collector  采集器（本地 / 百度分享 / 网页占位）
+    galleryepic 图站采集（留空即从最新列表开始）
     runner     编排器
 """
 

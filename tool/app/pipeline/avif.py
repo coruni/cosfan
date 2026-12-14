@@ -10,6 +10,11 @@
     -b:v 0                             交给 CRF 做恒定质量，避免码率干扰
     scale=...:force_original_aspect_ratio=decrease
                                        等比缩到不超过 MAX_SIZE，绝不放大
+    -map_metadata -1                   预览图不携带任何元数据（GPS / 机型 /
+                                       软件串都不该出现在公开站点上）
+    transpose=...                      手机竖拍靠 EXIF 方向标记，不纠正会横躺
+
+元数据与方向都交给 `pipeline/exif.py`，这里只负责把结论翻成 ffmpeg 参数。
 """
 
 from __future__ import annotations
@@ -22,6 +27,7 @@ from typing import Callable
 
 from ..core.binaries import require_ffmpeg
 from ..core.process import CancelToken, Cancelled, run
+from . import exif
 
 #: 能安全转 avif 的静态图格式
 CONVERTIBLE = {".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic"}
@@ -59,15 +65,17 @@ class AvifResult:
         return "，".join(parts)
 
 
-def _filter_chain(max_size: int) -> str:
-    """等比缩放表达式。
+def _filter_chain(max_size: int, orientation: int = 1) -> str:
+    """等比缩放表达式（必要时前面先按 EXIF 方向转正）。
 
     逗号要转义：filtergraph 用逗号分隔滤镜，函数参数里的逗号不转义会被截断。
     """
-    return (
+    scale = (
         f"scale=min({max_size}\\,iw):min({max_size}\\,ih)"
         ":force_original_aspect_ratio=decrease"
     )
+    transpose = exif.transpose_filter(orientation)
+    return f"{transpose},{scale}" if transpose else scale
 
 
 def _encode_one(
@@ -79,6 +87,8 @@ def _encode_one(
     crf: int,
     speed: int,
     cancel: CancelToken | None,
+    orientation: int = 1,
+    strip_metadata: bool = True,
 ) -> tuple[bool, str]:
     """编码单张图。返回 (成功, 失败原因)。"""
     if cancel is not None:
@@ -93,7 +103,10 @@ def _encode_one(
         "-i",
         str(source),
         "-vf",
-        _filter_chain(max_size),
+        _filter_chain(max_size, orientation),
+        # 预览图对外公开：元数据一律不带到输出里
+        "-map_metadata",
+        "-1" if strip_metadata else "0",
         "-c:v",
         "libaom-av1",
         "-still-picture",
@@ -146,6 +159,8 @@ def compress_to_avif(
     crf: int = 30,
     speed: int = 6,
     workers: int = 4,
+    rotate: bool = True,
+    strip_metadata: bool = True,
     cancel: CancelToken | None = None,
     on_progress: Callable[[int, int], None] | None = None,
     on_log: Callable[[str], None] | None = None,
@@ -178,7 +193,11 @@ def compress_to_avif(
     workers = max(1, min(int(workers), 8))
 
     if on_log:
-        on_log(f"开始转 avif：{total} 张，长边上限 {max_size}px，CRF {crf}，{workers} 线程")
+        on_log(
+            f"开始转 avif：{total} 张，长边上限 {max_size}px，CRF {crf}，{workers} 线程"
+            + ("，按 EXIF 方向纠正" if rotate else "")
+            + ("，清除元数据" if strip_metadata else "")
+        )
 
     def handle(path: Path) -> tuple[Path, int, int, bool, str]:
         relative = path.relative_to(source_dir)
@@ -200,6 +219,8 @@ def compress_to_avif(
             crf=crf,
             speed=speed,
             cancel=cancel,
+            orientation=exif.orientation_of(path) if rotate else 1,
+            strip_metadata=strip_metadata,
         )
         after = target.stat().st_size if ok and target.exists() else 0
         return target, before, after, ok, reason

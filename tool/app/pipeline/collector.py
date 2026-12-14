@@ -31,6 +31,14 @@ class CollectedItem:
     origin: str = ""
     #: 采集阶段附加的元信息（标题、来源站等）
     meta: dict[str, str] = field(default_factory=dict)
+    #: 界面行标识：一个来源展开成多条时（图站列表 → 多套作品），
+    #: 用它把事件路由到各自的表格行。空表示与 origin 共用一行。
+    row_key: str = ""
+
+
+#: 展开预告的回调：(原来源原文, entries)。
+#: entries 每项含 key / name / id / detail_url，界面按 key 建行并路由后续事件。
+PlanCallback = Callable[[str, "list[dict[str, str]]"], None]
 
 
 class SourceAdapter(abc.ABC):
@@ -51,11 +59,15 @@ class SourceAdapter(abc.ABC):
         cancel: CancelToken | None = None,
         on_log: Callable[[str], None] | None = None,
         on_progress: Callable[[int, str], None] | None = None,
+        on_plan: PlanCallback | None = None,
     ) -> list[CollectedItem]:
         """把源转成 CollectedItem 列表。
 
         on_progress 是可选的 (百分比, 说明)；本地与网盘分享采集用不上，
         图站采集在下载大文件时用它回报进度。
+
+        on_plan 是可选的展开预告：一个来源会分出多条时，先把这个清单交出去，
+        界面才能立刻显示「一共几条」，而不是等全部采完才看到结果。
         """
 
 
@@ -73,6 +85,7 @@ class LocalSource(SourceAdapter):
         cancel: CancelToken | None = None,
         on_log: Callable[[str], None] | None = None,
         on_progress: Callable[[int, str], None] | None = None,
+        on_plan: PlanCallback | None = None,
     ) -> list[CollectedItem]:
         items: list[CollectedItem] = []
         for source in sources:
@@ -105,6 +118,7 @@ class BaiduShareSource(SourceAdapter):
         cancel: CancelToken | None = None,
         on_log: Callable[[str], None] | None = None,
         on_progress: Callable[[int, str], None] | None = None,
+        on_plan: PlanCallback | None = None,
     ) -> list[CollectedItem]:
         from ..netdisk.baidu_share import BaiduShareDownloader
 
@@ -158,6 +172,7 @@ class WebSource(SourceAdapter):
         cancel: CancelToken | None = None,
         on_log: Callable[[str], None] | None = None,
         on_progress: Callable[[int, str], None] | None = None,
+        on_plan: PlanCallback | None = None,
     ) -> list[CollectedItem]:
         raise NotImplementedError(
             "网页采集尚未接入具体源站。请实现 WebSource.fetch()，"

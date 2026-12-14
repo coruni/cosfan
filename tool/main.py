@@ -86,6 +86,12 @@ def run_cli(args: argparse.Namespace) -> int:
         settings.galleryepic_terabox_cookie = args.terabox_cookie
     if args.galleryepic_mode:
         settings.galleryepic_download_mode = args.galleryepic_mode
+    if args.galleryepic_order:
+        settings.galleryepic_order = args.galleryepic_order
+    if args.galleryepic_cookie:
+        settings.galleryepic_cookie = args.galleryepic_cookie
+    if args.no_cdp:
+        settings.galleryepic_cdp_enabled = False
     if args.galleryepic_links:
         from app.pipeline.galleryepic import import_links_file
 
@@ -111,6 +117,7 @@ def run_cli(args: argparse.Namespace) -> int:
         "clean": "清广告",
         "flatten": "展平",
         "rename": "重命名",
+        "exif": "EXIF",
         "pack": "打包",
         "avif": "转 AVIF",
         "upload_site": "上传图片",
@@ -263,6 +270,13 @@ def build_parser() -> argparse.ArgumentParser:
         help="图站下载方式：auto（默认，无交互时退回 CDN 预览图）/ link（网盘原图）/ cdn（仅 1200px 预览图）",
     )
     parser.add_argument(
+        "--galleryepic-order",
+        choices=["reverse", "oldest", "forward"],
+        help="采集与发布顺序：reverse（默认，最近 N 套 旧→新）/ oldest（从最大页数开始，旧→新）/ forward（新→旧）",
+    )
+    parser.add_argument("--galleryepic-cookie", help="站点 Cookie（含 cf_clearance），填了就不用开浏览器")
+    parser.add_argument("--no-cdp", action="store_true", help="被 Cloudflare 拦住时不自动开浏览器过验证")
+    parser.add_argument(
         "--galleryepic-links",
         help="批量导入链接文件：每行「<作品ID> <TeraBox/PikPak 链接>」，写入链接缓存后运行",
     )
@@ -283,7 +297,10 @@ def main(argv: list[str] | None = None) -> int:
 
     if args.cli or args.source:
         if not args.source:
-            parser.error("命令行模式需要至少一个 -s/--source")
+            # 图站可以不填来源：留空就是「从网站最新列表开始」
+            if args.kind != "galleryepic":
+                parser.error("命令行模式需要至少一个 -s/--source")
+            print("未指定来源：将从图站最新列表开始采集", flush=True)
         return run_cli(args)
 
     try:

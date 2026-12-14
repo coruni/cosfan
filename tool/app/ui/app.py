@@ -45,11 +45,13 @@ from ..core.events import Event, EventBus, EventType
 from ..core.logging_setup import setup_logging
 from ..netdisk import available_kinds
 from ..netdisk import create as create_storage
+from ..pipeline.galleryepic import AUTO_SOURCE
 from ..pipeline.runner import STAGES, Pipeline
 from ..site.client import SiteClient
 from .bridge import WAKE, EventBridge
 from .model import (
     COLLECTING,
+    INHERIT_FIELDS,
     DONE,
     FAILED,
     KIND_LABEL,
@@ -157,6 +159,11 @@ class CollectionApp(pz.App):
         self.storage_tint: dict[str, str] = {}
         self.storage_busy: dict[str, bool] = {}
         self.toolchain_text = ""
+        #: 浏览器验证（CDP）的状态：正在开浏览器 / 最近一次结果
+        self.cdp_busy = False
+        self.cdp_status = ""
+        #: 设置页当前分段（太长的一页切成几段，进来只看一段）
+        self.settings_section = "basic"
 
         # --- 事件通路：日志要在建界面之前接好，启动阶段的记录才不会丢
         self.bus = EventBus()
@@ -170,6 +177,10 @@ class CollectionApp(pz.App):
     # ---------------------------------------------------------------- 视图
 
     def view(self) -> Any:
+        # 序号按「表格里的第几行」算，不用内部 id：图站展开会替换原行，
+        # 直接显示 id 会从 2 开始跳号，看着像丢了数据。
+        for index, row in enumerate(self.rows, start=1):
+            row.seq = index
         body = self._page_view(self.page)
         shell = pz.column(
             [
@@ -325,7 +336,7 @@ class CollectionApp(pz.App):
         return {
             "local": "粘贴目录 / 压缩包路径，回车添加",
             "baidu_share": "粘贴 https://pan.baidu.com/s/xxxx 链接，回车添加",
-            "galleryepic": "粘贴图站详情 / coser / 列表页链接或数字 ID",
+            "galleryepic": "图站链接 / 数字 ID；留空直接点「开始处理」即采最新",
         }.get(self.kind, "粘贴地址，回车添加")
 
     def set_add_text(self, text: str) -> None:
@@ -333,6 +344,21 @@ class CollectionApp(pz.App):
 
     def set_kind(self, label: str) -> None:
         self.kind = KIND_OF_LABEL.get(label, self.kind)
+
+    def _purge_auto_rows(self) -> None:
+        """清掉「图站最新列表（自动）」占位行。
+
+        「从最新一页开始」是个执行方式，不是一件作品，表格里不该占一行：
+        采到列表就直接按套列出，采不到就在状态栏报错。旧会话留下的占位
+        行（或从别处灌进来的）在这里顺手抹掉。
+        """
+        stale = [row for row in self.rows if row.origin.strip() == AUTO_SOURCE]
+        if not stale:
+            return
+        self.rows = [row for row in self.rows if row.origin.strip() != AUTO_SOURCE]
+        if any(self.selected is row for row in stale):
+            self.selected = None
+        self._reindex()
 
     def set_share_password(self, text: str) -> None:
         self.share_password = text
@@ -602,10 +628,16 @@ class CollectionApp(pz.App):
             self._push_log("已有任务在运行，请等待或先取消", "warn")
             return
 
+        # 「最新列表」不该在表格里留痕：开始前先清掉占位行
+        self._purge_auto_rows()
+
         rows = [row for row in self.rows if row.origin.strip()]
-        if not rows:
+        # 图站采集不需要填 ID：空队列直接按「最新列表」跑，不建任何占位行
+        auto = not rows and self.kind == "galleryepic"
+        if not rows and not auto:
             self._push_log("请先添加来源（目录 / 压缩包 / 分享链接）", "warn")
             return
+        sources = [row.origin for row in rows] or [AUTO_SOURCE]
 
         if self.kind == "local":
             missing = [row.origin for row in rows if not Path(row.origin).expanduser().exists()]
@@ -650,10 +682,13 @@ class CollectionApp(pz.App):
             )
 
         spec = JobSpec(
-            sources=[row.origin for row in rows],
+            sources=sources,
             share_password=self.share_password.strip(),
             archive_password=self.settings.archive_password,
             overrides=overrides,
+            # 图站展开出来的行只在运行时才有，overrides 那份快照拿不到它们，
+            # 这里补一个现查：每行单独补的 coser / 作品 / 角色也能生效。
+            override_of=self._live_meta,
         )
 
         pipeline = Pipeline(
@@ -679,8 +714,9 @@ class CollectionApp(pz.App):
 
         self.stages = {key: StageState() for key, _ in STAGES}
         self.progress = 0.0
-        self.progress_label = "启动中…"
-        self.status_text = "运行中…"
+        # 空队列跑图站时，表格里一行都没有，进度只能靠状态栏说清楚
+        self.progress_label = "正在读取图站列表…" if auto else "启动中…"
+        self.status_text = "正在读取图站列表…" if auto else "运行中…"
         self.running = True
         self._cancel = pipeline.cancel
 
@@ -691,7 +727,33 @@ class CollectionApp(pz.App):
             daemon=True,
         )
         self._worker.start()
-        self._push_log(f"开始处理 {len(rows)} 行（{KIND_LABEL.get(self.kind, self.kind)}）", "info")
+        if auto:
+            self._push_log("开始采集图站最新列表：取到列表后按作品列成行", "info")
+        else:
+            self._push_log(
+                f"开始处理 {len(rows)} 行（{KIND_LABEL.get(self.kind, self.kind)}）", "info"
+            )
+
+    def _live_meta(self, key: str) -> SourceMeta | None:
+        """按行标识现查手填资料，供流水线在 worker 线程里读。
+
+        只读不写：UI 线程可能同时在改表格，读到旧值也不影响正确性
+        （下游拿到的仍是「用户填过的东西」，只是可能晚一拍生效）。
+        """
+        row = self._by_origin.get(key) or self._find_by_origin(key)
+        if row is None or row.is_blank():
+            return None
+        return SourceMeta(
+            coser=row.coser,
+            coser_avatar=row.coser_avatar,
+            coser_background=row.coser_background,
+            coser_description=row.coser_description,
+            work=row.work,
+            character=row.character,
+            character_description=row.character_description,
+            character_background=row.character_background,
+            character_avatar=row.character_avatar,
+        )
 
     def _run_pipeline(self, pipeline: Pipeline, spec: JobSpec, kind: str) -> None:
         try:
@@ -858,6 +920,14 @@ class CollectionApp(pz.App):
                 row.detail = detail or "处理失败"
             return
 
+        if kind is EventType.PLAN:
+            self._apply_plan(payload)
+            return
+
+        if kind is EventType.META:
+            self._apply_meta(event.source, payload)
+            return
+
         if kind is EventType.ERROR:
             self._push_log(f"错误：{payload.get('message', '')}", "error")
             return
@@ -869,7 +939,13 @@ class CollectionApp(pz.App):
             ok = bool(payload.get("ok", False))
             summary = payload.get("summary") or {}
             if isinstance(summary, dict):
-                text = str(summary.get("summary") or summary.get("error") or "")
+                # DONE 有三种载荷：summary（跑完）/ error（异常）/ reason（提前终止）
+                text = str(
+                    summary.get("summary")
+                    or summary.get("error")
+                    or summary.get("reason")
+                    or ""
+                )
             else:
                 text = str(summary)
             self.progress = 1.0 if ok else self.progress
@@ -907,6 +983,93 @@ class CollectionApp(pz.App):
             row.percent = max(row.percent, min(1.0, index / total))
         elif status == "skip":
             row.stage = stage
+
+    # ---------------------------------------------------------------- 展开
+
+    def _apply_plan(self, payload: dict[str, Any]) -> None:
+        """一行来源展开成多行：图站列表 → 一套一行。
+
+        用户不用等采集跑完才知道总条数，也不会只看到一个总来源。
+        原行上手动填过的 coser / 作品 / 角色会带到每一行，
+        保证「手填资料优先」这条规则在拆分后仍然成立。
+        """
+        entries = payload.get("entries")
+        if not isinstance(entries, list) or not entries:
+            return
+
+        parent_text = str(payload.get("parent") or "").strip()
+        parent = self._by_origin.get(parent_text) or self._find_by_origin(parent_text)
+
+        fresh: list[SourceRow] = []
+        for entry in entries:
+            if not isinstance(entry, dict):
+                continue
+            key = str(entry.get("key") or "").strip()
+            if not key:
+                continue
+            if key in self._by_origin or self._find_by_origin(key) is not None:
+                continue
+            row = SourceRow(
+                id=self._take_id(),
+                origin=key,
+                kind="galleryepic",
+                display=str(entry.get("name") or "").strip(),
+            )
+            if parent is not None:
+                for field in INHERIT_FIELDS:
+                    setattr(row, field, getattr(parent, field, ""))
+            fresh.append(row)
+
+        if not fresh:
+            return
+
+        index = self.rows.index(parent) if parent in self.rows else len(self.rows)
+        if parent is not None and parent in self.rows:
+            self.rows.remove(parent)
+            if self.selected is parent:
+                self.selected = fresh[0]
+        for offset, row in enumerate(fresh):
+            self.rows.insert(index + offset, row)
+        if self.selected is None:
+            self.selected = fresh[0]
+
+        self._reindex()
+        self._push_log(
+            f"已把 1 行来源展开成 {len(fresh)} 套：一行一套，可逐条看采集与发布状态",
+            "event",
+        )
+
+    def _apply_meta(self, key: str, payload: dict[str, Any]) -> None:
+        """回填某一套的 coser / 作品 / 角色（用户手填过的字段不覆盖）。"""
+        if not key:
+            return
+        row = self._by_origin.get(key) or self._find_by_origin(key)
+        if row is None:
+            return
+        # 展开时只写了「作品 #id」占位，详情页解析完才拿到真名
+        name = str(payload.get("name") or "").strip()
+        if name:
+            row.display = name
+            self._by_name.setdefault(name, row)
+        fields = payload.get("fields")
+        if not isinstance(fields, dict):
+            return
+        for field in ("coser", "work", "character"):
+            value = str(fields.get(field) or "").strip()
+            if value and not getattr(row, field, "").strip():
+                setattr(row, field, value)
+                self._by_name.setdefault(value, row)
+
+    def _reindex(self) -> None:
+        """重建 origin / name 索引：展开、删除后都要调。"""
+        self._by_origin = {}
+        self._by_name = {}
+        for row in self.rows:
+            if row.origin:
+                self._by_origin.setdefault(row.origin, row)
+            for key in (guess_name(row.origin), row.display, row.coser):
+                if key:
+                    self._by_name.setdefault(key, row)
 
     def _row_of(self, source: str, name: str) -> SourceRow | None:
         """事件里的 source / name → 表格行。
@@ -1029,6 +1192,7 @@ class CollectionApp(pz.App):
             "avif_crf": str(s.avif_crf),
             "avif_speed": str(s.avif_speed),
             "avif_workers": str(s.avif_workers),
+            "exif_mode": s.exif_mode or "strip",
             "site_base_url": s.site_base_url,
             "site_token": s.site_token,
             "site_default_category": s.site_default_category,
@@ -1042,7 +1206,11 @@ class CollectionApp(pz.App):
             "galleryepic_max_pages": str(s.galleryepic_max_pages),
             "galleryepic_max_items": str(s.galleryepic_max_items),
             "galleryepic_download_mode": s.galleryepic_download_mode or "auto",
+            "galleryepic_order": s.galleryepic_order or "reverse",
             "galleryepic_terabox_cookie": s.galleryepic_terabox_cookie,
+            "galleryepic_cookie": s.galleryepic_cookie,
+            "galleryepic_cdp_port": str(s.galleryepic_cdp_port),
+            "galleryepic_cdp_browser": s.galleryepic_cdp_browser or "auto",
             "galleryepic_link_cache_hours": str(s.galleryepic_link_cache_hours),
             "download_retries": str(s.download_retries),
             "upload_retries": str(s.upload_retries),
@@ -1055,10 +1223,13 @@ class CollectionApp(pz.App):
                 "prune_empty_dirs",
                 "rename_before_flatten",
                 "avif_enabled",
+                "exif_rotate",
+                "exif_strip_preview",
                 "site_enabled",
                 "site_auto_publish",
                 "site_nsfw",
                 "share_permanent",
+                "galleryepic_cdp_enabled",
                 "galleryepic_reuse_link_cache",
                 "galleryepic_skip_downloaded",
                 "cleanup_after_pack",
@@ -1138,6 +1309,12 @@ class CollectionApp(pz.App):
             s.avif_speed = int_of(f.get("avif_speed", ""), s.avif_speed, 0, 8)
             s.avif_workers = int_of(f.get("avif_workers", ""), s.avif_workers, 1, 8)
 
+            s.exif_mode = f.get("exif_mode", "strip") or "strip"
+            s.exif_rotate = self.flags.get("exif_rotate", s.exif_rotate)
+            s.exif_strip_preview = self.flags.get(
+                "exif_strip_preview", s.exif_strip_preview
+            )
+
             s.site_enabled = self.flags.get("site_enabled", s.site_enabled)
             s.site_base_url = f.get("site_base_url", "").strip()
             s.site_token = f.get("site_token", "").strip()
@@ -1165,7 +1342,13 @@ class CollectionApp(pz.App):
                 f.get("galleryepic_max_items", ""), s.galleryepic_max_items, 0, 1000
             )
             s.galleryepic_download_mode = f.get("galleryepic_download_mode", "auto") or "auto"
+            s.galleryepic_order = f.get("galleryepic_order", "reverse") or "reverse"
             s.galleryepic_terabox_cookie = f.get("galleryepic_terabox_cookie", "").strip()
+            s.galleryepic_cookie = f.get("galleryepic_cookie", "").strip()
+            s.galleryepic_cdp_port = int_of(
+                f.get("galleryepic_cdp_port", ""), s.galleryepic_cdp_port, 1024, 65535
+            )
+            s.galleryepic_cdp_browser = f.get("galleryepic_cdp_browser", "auto") or "auto"
             s.galleryepic_reuse_link_cache = self.flags.get(
                 "galleryepic_reuse_link_cache", s.galleryepic_reuse_link_cache
             )
@@ -1229,6 +1412,56 @@ class CollectionApp(pz.App):
         self.toolchain_text = "\n".join(lines)
         if not status.ready:
             self.status_text = "⚠ 未找到 7z，无法打包"
+
+    # ---------------------------------------------------------------- 浏览器验证
+
+    def set_settings_section(self, key: str) -> None:
+        self.settings_section = key
+
+    def test_galleryepic_cdp(self, *_args: Any) -> None:
+        """手动跑一次 CDP 验证：打开浏览器、拿到 cf_clearance 就记进表单。"""
+        if self.cdp_busy:
+            return
+        self.cdp_busy = True
+        self.cdp_status = "正在打开浏览器…"
+
+        base = self.form.get("galleryepic_base_url", "").strip() or "https://galleryepic.xyz"
+        locale = self.form.get("galleryepic_locale", "").strip() or "zh"
+        port = self.form.get("galleryepic_cdp_port", "").strip() or "9222"
+        browser = self.form.get("galleryepic_cdp_browser", "").strip() or "auto"
+        url = f"{base.rstrip('/')}/{locale}"
+
+        from ..core.config import STATE_DIR
+
+        def work() -> str:
+            from ..pipeline import cdp
+
+            try:
+                result = cdp.obtain(
+                    url,
+                    port=max(1024, int(port)),
+                    prefer_browser=browser,
+                    profile_dir=STATE_DIR / "cdp-profile",
+                    timeout=120.0,
+                    on_log=lambda line: pz.post(lambda: self._push_log(line, "info")),
+                )
+            except Exception as exc:  # noqa: BLE001 - 交给回调展示
+                raise RuntimeError(str(exc)) from exc
+            cookies = result.cookie_header()
+            return cookies
+
+        def done(result: Any, error: Exception | None) -> None:
+            self.cdp_busy = False
+            if error is not None:
+                self.cdp_status = f"✗ {error}"
+                self._push_log(f"浏览器验证失败: {error}", "error")
+                return
+            cookies = str(result or "")
+            self.cdp_status = "✓ 已拿到验证 Cookie，可点「保存设置」固化"
+            self.set_form("galleryepic_cookie", cookies)
+            self._push_log("浏览器验证通过，cookie 已填入设置（记得保存）", "success")
+
+        self._run_async(work, done)
 
     # ---------------------------------------------------------------- 存储 / 站点探测
 

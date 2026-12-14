@@ -100,6 +100,78 @@ class UiStateTest(unittest.TestCase):
         self.assertEqual(self.app.rows[1].status, "未产出")
         self.assertFalse(self.app.running)
 
+    # ---------------------------------------------------------------- 展开
+
+    def test_plan_splits_one_source_into_rows(self) -> None:
+        """图站「最新列表」一行 → 展开成多行，每套作品自己一行。"""
+        self.app.add_auto_source()
+        self.app._by_origin = {row.origin: row for row in self.app.rows}
+
+        entries = [
+            {"key": f"auto::{cid}", "name": f"作品 #{cid}", "id": str(cid)}
+            for cid in (11, 12, 13)
+        ]
+        self.app.bridge.push(Event.plan("auto", entries))
+        self.app.update(("__bridge__",))
+
+        self.assertEqual([row.origin for row in self.app.rows], [e["key"] for e in entries])
+        self.assertEqual([row.display for row in self.app.rows], ["作品 #11", "作品 #12", "作品 #13"])
+        self.assertNotIn("auto", self.app._by_origin, "总来源行应该被替换掉")
+        self.assertIn("auto::12", self.app._by_origin)
+        self.assertEqual(self.app.selected.origin, "auto::11")
+
+    def test_plan_keeps_handwritten_profile(self) -> None:
+        self.app.add_auto_source()
+        parent = self.app.rows[0]
+        parent.coser = "手填Coser"
+        parent.coser_description = "手填简介"
+        self.app._by_origin = {row.origin: row for row in self.app.rows}
+
+        self.app.bridge.push(
+            Event.plan("auto", [{"key": "auto::7", "name": "作品 #7", "id": "7"}])
+        )
+        self.app.update(("__bridge__",))
+
+        row = self.app.rows[0]
+        self.assertEqual(row.coser, "手填Coser")
+        self.assertEqual(row.coser_description, "手填简介")
+
+    def test_meta_fills_parsed_fields_but_not_over_user_input(self) -> None:
+        self.app.add_auto_source()
+        self.app._by_origin = {row.origin: row for row in self.app.rows}
+        self.app.bridge.push(
+            Event.plan("auto", [{"key": "auto::7", "name": "作品 #7", "id": "7"}])
+        )
+        self.app.update(("__bridge__",))
+        self.app.rows[0].work = "手填作品"
+
+        self.app.bridge.push(
+            Event.meta("auto::7", "xxx", {"coser": "某某", "work": "解析出的作品", "character": "角色"})
+        )
+        self.app.update(("__bridge__",))
+
+        row = self.app.rows[0]
+        self.assertEqual(row.coser, "某某")
+        self.assertEqual(row.work, "手填作品", "手填优先，不能被解析结果覆盖")
+        self.assertEqual(row.character, "角色")
+
+    def test_item_events_route_to_expanded_rows(self) -> None:
+        self.app.add_auto_source()
+        self.app._by_origin = {row.origin: row for row in self.app.rows}
+        self.app.bridge.push(
+            Event.plan("auto", [{"key": "auto::1", "name": "作品 #1", "id": "1"},
+                                {"key": "auto::2", "name": "作品 #2", "id": "2"}])
+        )
+        self.app.update(("__bridge__",))
+
+        self.app.bridge.push(Event.item("作品 #1", "ok", "包.7z", source="auto::1"))
+        self.app.bridge.push(Event.item("作品 #2", "fail", "下载失败", source="auto::2"))
+        self.app.update(("__bridge__",))
+
+        self.assertEqual(self.app.rows[0].status, "完成")
+        self.assertEqual(self.app.rows[0].detail, "包.7z")
+        self.assertEqual(self.app.rows[1].status, "失败")
+
     # ---------------------------------------------------------------- 设置
 
     def test_save_settings_clamps_and_writes_object(self) -> None:

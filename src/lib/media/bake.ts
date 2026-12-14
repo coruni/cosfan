@@ -11,6 +11,9 @@
  * 产物：用 sharp 对原图做高斯模糊，转 webp 落到 `uploads/baked/<原相对路径>.webp`，
  * 并在 `media_assets` 里登记一条 isBaked=true / bakedFromId=原图 的派生记录。
  * 原图记录保持 isBaked=false，二者通过 bakedFromId 关联。
+ *
+ * 生成时机有三处：审核 worker（判定完按暴露等级）、后台上传（`ensureBakedIfNeeded`，
+ * 只给已判定敏感的图补烘焙，UNREVIEWED 一律跳过）、后台「补齐烘焙图」手动操作。
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -39,13 +42,22 @@ export async function loadBlurThreshold(): Promise<BlurThreshold> {
   return 'PARTIAL';
 }
 
+/**
+ * 暴露等级是否已被审核判定（UNREVIEWED = 还没判）。
+ * 烘焙生成只认已判定的图：未判定的图既不知道风险、也不该先烤一份可能没人用的模糊图，
+ * 等审核 worker 判出等级后再生成。
+ */
+export function isExposureJudged(exposure: string): boolean {
+  return exposure !== 'UNREVIEWED' && exposure in EXPOSURE_RANK;
+}
+
 /** 某个暴露等级在给定阈值下是否应生成模糊图 */
 export function isBakeEligible(exposure: string, threshold: BlurThreshold): boolean {
   if (threshold === 'OFF') return false;
   if (!(exposure in EXPOSURE_RANK)) return false;
   const rank = EXPOSURE_RANK[exposure as ExposureLevel];
-  // UNREVIEWED(-1)：未审核的图默认按高风险处理，只要开启烘焙就生成，
-  // 避免未审核的敏感图在详情页直接露出原图。
+  // UNREVIEWED(-1)：未审核的图在「展示」侧仍按高风险处理（有派生图就用模糊图），
+  // 但「生成」侧已改为只烤已判定的图（见 isExposureJudged）。
   if (rank < 0) return true;
   return rank >= EXPOSURE_RANK[threshold];
 }
@@ -202,6 +214,98 @@ async function bakeOne(
   return { ok: true, bakedUrl };
 }
 
+/** 上传后烘焙的跳过原因 */
+export type BakeSkipReason = 'not-registered' | 'already-baked' | 'threshold-off' | 'unreviewed' | 'below-threshold';
+
+export interface BakeOnDemandResult extends BakeResult {
+  skipped?: BakeSkipReason;
+}
+
+/**
+ * 按需烘焙单张图（后台上传落地后调用）。
+ *
+ * 只给「已判定敏感」的图生成烘焙图，且库里还没有这张图的派生图时才真正处理：
+ * - 原图未登记进媒体库        → 跳过（not-registered）
+ * - 本身就是派生图 / 已有可用派生图 → 跳过（already-baked / reused）
+ * - 站点烘焙阈值 OFF          → 跳过（threshold-off）
+ * - 暴露等级仍是 UNREVIEWED    → 跳过（unreviewed）：等审核判定后再烘焙，
+ *                               避免给每张上传图都烤一份没人会用的模糊图
+ * - 暴露等级未达阈值          → 跳过（below-threshold）
+ *
+ * 幂等：已存在的派生图文件还在就直接复用，不会重复跑 sharp。
+ */
+export async function ensureBakedIfNeeded(
+  url: string,
+  articleId: number | null = null,
+): Promise<BakeOnDemandResult> {
+  const db = getDb();
+  if (!db) return { ok: false, message: '数据库不可用' };
+  if (!url) return { ok: false, message: '缺少图片地址' };
+
+  const asset = await db.mediaAsset.findUnique({
+    where: { url },
+    select: { id: true, exposure: true, isBaked: true },
+  });
+  if (!asset) return { ok: false, skipped: 'not-registered', message: '原图未登记' };
+  if (asset.isBaked) return { ok: true, skipped: 'already-baked' };
+
+  const threshold = await loadBlurThreshold();
+  if (threshold === 'OFF') return { ok: false, skipped: 'threshold-off', message: '烘焙已关闭' };
+  // 未审核：暴露等级未知，交回审核流程判定后再生成（审核 worker 判完会直接烘焙）
+  if (!isExposureJudged(asset.exposure)) {
+    return { ok: false, skipped: 'unreviewed', message: '暴露等级未判定，等审核后再烘焙' };
+  }
+  if (!isBakeEligible(asset.exposure, threshold)) {
+    return { ok: false, skipped: 'below-threshold', message: `暴露等级 ${asset.exposure} 未达 ${threshold}` };
+  }
+
+  // bakeOne 内部会先查派生记录（存在且文件可用则复用），再决定是否重新生成
+  const result = await bakeOne(db, url, articleId);
+  return result.reused ? { ...result, skipped: 'already-baked' } : result;
+}
+
+/** 烘焙队列：同 url 并发调用复用同一任务 */
+const bakingTasks = new Map<string, Promise<BakeOnDemandResult>>();
+/** 串行链：批量上传时不并行跑 sharp，避免 CPU 打满拖慢整站 */
+let bakeChain: Promise<unknown> = Promise.resolve();
+
+/**
+ * 把「按需烘焙」排进后台队列并立即返回。
+ *
+ * 上传接口 await 这个 Promise 会把响应时间拉长（读原图 + 模糊 + 可能再传一次 S3），
+ * 所以调用方一般 `void enqueueBake(url)`，让请求先返回；失败只写日志，
+ * 后续还有审核流程（worker）与后台「补齐烘焙图」兜底。
+ */
+export function enqueueBake(url: string, articleId: number | null = null): Promise<BakeOnDemandResult> {
+  const running = bakingTasks.get(url);
+  if (running) return running;
+
+  const task = bakeChain
+    .then(() => ensureBakedIfNeeded(url, articleId))
+    .catch((error): BakeOnDemandResult => {
+      const message = error instanceof Error ? error.message : String(error);
+      console.warn('[media] 上传后烘焙失败', url, message);
+      return { ok: false, message };
+    });
+
+  bakeChain = task.catch(() => undefined);
+  bakingTasks.set(url, task);
+  void task.finally(() => {
+    if (bakingTasks.get(url) === task) bakingTasks.delete(url);
+  });
+  return task;
+}
+
+/** 当前排队/执行中的烘焙数量（后台重置、测试等待用） */
+export function bakeQueueSize(): number {
+  return bakingTasks.size;
+}
+
+/** 等待队列清空（测试 / 脚本用） */
+export async function waitBakeIdle(): Promise<void> {
+  await bakeChain;
+}
+
 /**
  * 批量查询：给定一批原图 url，返回「原图 url → { 烘焙图 url, 原图暴露等级 }」映射。
  * 仅返回已生成派生图的。详情页据此按当前阈值决定是否替换为模糊图。
@@ -250,7 +354,8 @@ export async function bakeCoverageStats(): Promise<{
     });
     let eligible = 0;
     for (const g of grouped) {
-      if (isBakeEligible(g.exposure, threshold)) eligible += g._count._all;
+      // 未判定的图不计入「待烘焙」：生成侧只烤已判定的图，算进去会让待烘焙永远清不到 0
+      if (isExposureJudged(g.exposure) && isBakeEligible(g.exposure, threshold)) eligible += g._count._all;
     }
     // 每个派生的 bakedFromId 视为一张已烘焙的原图（去重）
     const bakedRows = await db.mediaAsset.findMany({

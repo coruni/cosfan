@@ -8,6 +8,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 
+from ..core.config import ROW_KEY_SEPARATOR
 from ..pipeline.runner import STAGES
 
 #: 输入源类型：(内部 key, 界面标签)
@@ -37,6 +38,11 @@ RUNNING = "处理中"
 DONE = "完成"
 FAILED = "失败"
 MISSING = "未产出"
+
+#: 「不用填 ID」的图站来源占位值（与 pipeline.galleryepic.AUTO_SOURCE 一致）。
+#: 表格里不该让用户看到光秃秃的 "auto"。
+AUTO_ORIGIN = "auto"
+AUTO_LABEL = "图站最新列表（自动）"
 
 #: 状态 → 徽章配色（Pyzed 的 tint 名）
 STATUS_TINT: dict[str, str] = {
@@ -77,6 +83,11 @@ PROFILE_FIELDS: list[tuple[str, str]] = [
 STAGE_KEYS: list[str] = [key for key, _label in STAGES]
 STAGE_LABEL: dict[str, str] = dict(STAGES)
 
+#: 一行拆成多行时要带下去的字段（用户手填的 coser / 作品 / 角色与头像背景）
+INHERIT_FIELDS: list[str] = [key for key, _ in NAME_FIELDS] + [
+    key for key, _ in PROFILE_FIELDS
+]
+
 #: 日志等级 → ui.console 认的等级名
 LOG_LEVEL: dict[str, str] = {
     "debug": "debug",
@@ -94,6 +105,12 @@ class SourceRow:
     id: int
     origin: str
     kind: str = "local"
+    #: 表格里的序号（1-based，按当前行序刷新）。与 id 区分开：
+    #: 图站展开会替换原行，id 会跳号，序号不会。
+    seq: int = 0
+    #: 「来源」列的替代显示。图站展开成多行后 origin 是内部行 key（auto::11123），
+    #: 显示作品名更可读；空则回退到 origin 的省略形式。
+    display: str = ""
     coser: str = ""
     work: str = ""
     character: str = ""
@@ -114,9 +131,32 @@ class SourceRow:
 
     # ---------------------------------------------------------------- 展示
 
+    def heading(self, limit: int = 44) -> str:
+        """表格「标题」列：这一条到底是什么作品。
+
+        图站展开的行在详情页解析完之前只有占位名（作品 #id），解析完
+        `display` 会换成真实标题；本地文件则退回文件名。
+        """
+        text = (self.display or self.coser or guess_name(self.origin)).strip()
+        return self._ellipsis(text, limit)
+
     def short_origin(self, limit: int = 72) -> str:
-        """表格列里的来源：太长就中段省略，保留头尾更有辨识度。"""
+        """表格「来源」列：这条是从哪儿来的。
+
+        展开行（`原来源::作品ID`）要回到原来源，不然九行都显示内部标识。
+        """
         text = self.origin.strip()
+        if ROW_KEY_SEPARATOR in text:
+            text = text.rsplit(ROW_KEY_SEPARATOR, 1)[0]
+        if text == AUTO_ORIGIN:
+            return AUTO_LABEL
+        if not text:
+            return ""
+        return self._ellipsis(text, limit)
+
+    @staticmethod
+    def _ellipsis(text: str, limit: int) -> str:
+        """太长就中段省略，保留头尾更有辨识度。"""
         if len(text) <= limit:
             return text
         head = max(8, limit // 2 - 2)
@@ -125,7 +165,7 @@ class SourceRow:
 
     def title(self) -> str:
         """日志里指代这一行用的短名。"""
-        name = self.coser or self.work or guess_name(self.origin)
+        name = self.coser or self.work or self.display or guess_name(self.origin)
         return name or f"#{self.id}"
 
     def fields(self) -> dict[str, str]:
@@ -147,6 +187,8 @@ def guess_name(origin: str) -> str:
     text = origin.strip().rstrip("\\/")
     if not text:
         return ""
+    if text == AUTO_ORIGIN:
+        return "图站最新"
     for sep in ("\\", "/"):
         if sep in text:
             text = text.rsplit(sep, 1)[-1]
@@ -185,9 +227,12 @@ class SiteCatalog:
 
 
 __all__ = [
+    "AUTO_LABEL",
+    "AUTO_ORIGIN",
     "COLLECTING",
     "DONE",
     "FAILED",
+    "INHERIT_FIELDS",
     "KIND_ICON",
     "KIND_LABEL",
     "KIND_SHORT",

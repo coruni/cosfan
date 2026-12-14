@@ -9,6 +9,12 @@ import { enqueueArticleModeration } from '../moderation';
  * 站点里的「coser」页面查的就是 categories 表（getCoser → category），
  * 所以 coser 与分类是同一个实体，重复入库只会把同一张表挤出一堆同名行。
  * 文章同样按「标题 + 分类」判重，重复提交是更新而不是再建一篇。
+ *
+ * 顺序与覆盖约定（工具端倒序采集 → 旧→新 依次发布）：
+ *   - 判重取 id 最大的那篇，重复采集只更新最近一条，不会去改写老文章；
+ *   - createdAt 不动，文章在列表（createdAt desc）里的位置由首次发布决定；
+ *   - 已发布的不降级为草稿，空图集/空下载/空标签不覆盖已有内容。
+ * 这样后发布的新内容永远比先发布的旧内容"更新"，旧的盖不住新的。
  */
 
 export interface IngestDownload {
@@ -175,12 +181,15 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     imageCount: images.length,
   };
 
+  // 判重命中「最新」的那一条，而不是最早的那一条。
+  // 早先取 id asc：同一 coser 有两篇同名文章时，重复采集会去改写最老的
+  // 一篇，把它的图片/下载/标签换成新内容——看起来就是「旧的覆盖了新的」。
   const existing = await db.article.findFirst({
     where: {
       title: { equals: title, mode: 'insensitive' },
       ...(coserId ? { coserId } : {}),
     },
-    orderBy: { id: 'asc' },
+    orderBy: { id: 'desc' },
   });
 
   const relImages = images.map((url, index) => ({ url, sort: index }));
@@ -195,19 +204,32 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
 
   let articleId: bigint;
   let created: boolean;
+  // 实际生效的状态：更新已发布文章时不会被降到草稿
+  let finalStatus = status;
 
   if (existing) {
+    // 更新时的三条「不让旧数据覆盖新数据」规则：
+    //   1. 已发布的不降级——旧批次重跑不该把线上文章打回草稿
+    //   2. 空图集 / 空下载 / 空标签不覆盖已有内容（缺数据不等于要清空）
+    //   3. createdAt 不动，文章在列表里的位置由首次发布决定
+    const mergedStatus = existing.status === 'PUBLISHED' ? 'PUBLISHED' : data.status;
+    const keepImages = relImages.length > 0;
+    const keepDownloads = relDownloads.length > 0;
+    const keepTags = tagIds.length > 0;
     const row = await db.article.update({
       where: { id: existing.id },
       data: {
         ...data,
-        images: { deleteMany: {}, create: relImages },
-        downloads: { deleteMany: {}, create: relDownloads },
-        tags: { deleteMany: {}, create: tagIds.map((tagId) => ({ tagId })) },
+        status: mergedStatus,
+        imageCount: keepImages ? relImages.length : existing.imageCount,
+        ...(keepImages ? { images: { deleteMany: {}, create: relImages } } : {}),
+        ...(keepDownloads ? { downloads: { deleteMany: {}, create: relDownloads } } : {}),
+        ...(keepTags ? { tags: { deleteMany: {}, create: tagIds.map((tagId) => ({ tagId })) } } : {}),
       },
     });
     articleId = row.id;
     created = false;
+    finalStatus = mergedStatus;
   } else {
     const row = await db.article.create({
       data: {
@@ -222,7 +244,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   }
 
   // 发布后才入审核队列；入队本身失败不影响发布
-  if (status === 'PUBLISHED') {
+  if (finalStatus === 'PUBLISHED') {
     void enqueueArticleModeration(Number(articleId)).catch(() => {});
   }
 

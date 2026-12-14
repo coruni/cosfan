@@ -1,8 +1,8 @@
 """流水线编排：把各阶段串起来，统一发事件、处理取消与错误。
 
 阶段顺序：
-    采集 → 下载 → 解压 → 清广告 → 展平 → 重命名 → 打包
-        → 转 AVIF → 上传图片 → 编写文章 → 上传网盘 → 分享链接 → 发布文章
+    采集 → 下载 → 解压 → 清广告 → 展平 → 重命名 → EXIF
+        → 打包 → 转 AVIF → 上传图片 → 编写文章 → 上传网盘 → 分享链接 → 发布文章
 
 关于「展平」与「重命名」的先后：
     用户描述里是「先重命名再展平」，但直接照做会产生大量重名——
@@ -10,10 +10,20 @@
     所以默认先展平（按类别归位），再在每个类别内重命名，
     这样序号天然连续。需要严格按原顺序时可设 rename_before_flatten=True。
 
+关于 EXIF 为什么放在打包之前：
+    打包用的是原图，原图会直接分发给下载者。定位信息、设备型号、软件串
+    没有任何作品价值，却会连带泄露拍摄者隐私，所以要在打包前清掉；
+    预览图那一侧由 AVIF 阶段单独保证（``-map_metadata -1`` + 方向纠正）。
+
 关于站点三个阶段为什么分开：
     「编写文章」只负责生成标题/摘要/分类角色，此时还没有分享链接；
     「分享链接」拿到永久链接后，由「发布文章」把链接填进下载项再提交。
     这样即使分享失败，文章仍能发出去（只是暂时没有下载入口）。
+
+关于发布顺序：
+    单项处理是严格串行的，处理顺序就是发布顺序。图站采集默认按
+    旧→新 排列，于是最新的作品最后写入站点；站点按 createdAt 倒序
+    展示，最新的才会排在前面，不会被先发布的旧作品盖住。
 """
 
 from __future__ import annotations
@@ -39,6 +49,7 @@ from ..core.process import CancelToken, Cancelled
 from ..netdisk import ShareLink, StorageAuthError, StorageError, create as create_storage
 from ..site.article import ArticleDraft, build_draft
 from ..site.client import SiteAuthError, SiteClient, SiteError
+from . import exif as exif_meta
 from . import packer
 from .avif import compress_to_avif
 from .cleaner import clean_ads, normalize_names
@@ -54,6 +65,7 @@ STAGES: list[tuple[str, str]] = [
     ("clean", "清理广告"),
     ("flatten", "展平目录"),
     ("rename", "重命名"),
+    ("exif", "EXIF 信息"),
     ("pack", "打包"),
     ("avif", "转换 AVIF"),
     ("upload_site", "上传图片"),
@@ -160,6 +172,12 @@ class Pipeline:
         #: 当前正在处理的输入源（CollectedItem.origin）。
         #: 所有阶段/进度/日志事件都会带上它，界面据此把状态落到表格对应行。
         self._source: str = ""
+        #: 采集阶段展开出来的待处理清单（一行来源 → 多套作品），
+        #: 收尾时用来给「列了但没采到」的条目补失败终态。
+        self._planned: list[dict[str, str]] = []
+        #: 已经展开成多行的来源原文。这些来源不再按整行报错，
+        #: 失败会落到具体那一套作品的行上。
+        self._expanded: set[str] = set()
 
     # ---------------------------------------------------------------- 事件
 
@@ -184,6 +202,19 @@ class Pipeline:
         """跳过某个阶段：不算失败，界面上打空心点。"""
         self._stage_end(key, True, reason, skipped=True)
 
+    def _on_plan(self, parent: str, entries: list[dict[str, str]]) -> None:
+        """采集器把「一行来源展开成多条」的清单交过来。
+
+        界面据此把那一行拆成一行一套——用户不用等全部采完才知道有几条，
+        也不会只看到一个「图站最新列表（自动）」的黑盒。
+        """
+        entries = [dict(entry) for entry in entries if entry.get("key")]
+        if not entries:
+            return
+        self._planned.extend(entries)
+        self._expanded.add(parent)
+        self.bus.emit(Event.plan(parent, entries))
+
     def _progress(self, percent: int, stage: str = "", detail: str = "") -> None:
         self.bus.emit(Event.progress(percent, stage, detail, source=self._source))
 
@@ -192,6 +223,8 @@ class Pipeline:
     def run(self, spec: JobSpec, *, source_kind: str = "local") -> JobResult:
         """执行完整流水线。"""
         result = JobResult(ok=False)
+        self._planned = []
+        self._expanded = set()
         work_root = Path(self.settings.work_dir).expanduser()
         output_root = Path(self.settings.output_dir).expanduser()
         work_root.mkdir(parents=True, exist_ok=True)
@@ -217,10 +250,15 @@ class Pipeline:
                 on_progress=lambda percent, detail: self._progress(
                     percent, "collect", detail
                 ),
+                on_plan=self._on_plan,
             )
             self._stage_end("collect", bool(items), f"采集到 {len(items)} 项")
             if not items:
-                result.error = "没有可处理的内容（检查路径或链接）"
+                result.error = (
+                    "图站没有取到作品：列表页可能被人机验证拦住（详见日志）"
+                    if source_kind == "galleryepic"
+                    else "没有可处理的内容（检查路径或链接）"
+                )
                 self._report_missing_sources(spec.sources, items)
                 self.bus.emit(Event.done(False, {"reason": result.error}))
                 return result
@@ -239,12 +277,24 @@ class Pipeline:
                 self.cancel.raise_if_cancelled()
                 # 行 key 用用户填的原文，采集项名字反而是从路径推出来的，
                 # 两者可能不同（如压缩包 xxx.7z 的 name 是 xxx）。
-                self._source = item.origin or item.name
+                # 图站展开出的每套作品有自己的 row_key，事件才能落到各自那一行。
+                self._source = item.row_key or item.origin or item.name
                 # 手填资料优先；图站采集器解析出的 coser/作品/角色作为兜底
+                # 手填优先：图站展开出来的行是运行中才有的，只能现查
                 meta = merge_source_meta(
-                    spec.overrides.get(item.origin) or spec.overrides.get(item.name),
+                    spec.meta_for(item.row_key, item.origin, item.name),
                     item.meta,
                 )
+                if item.row_key:
+                    # 展开时只有「作品 #id」占位名，详情页解析完才拿到真名，
+                    # 先把资料回填到表格，用户就知道这一行是哪一套。
+                    self.bus.emit(
+                        Event.meta(
+                            item.row_key,
+                            item.name,
+                            {key: value for key, value in (item.meta or {}).items() if value},
+                        )
+                    )
                 self._log(f"—— 处理第 {index}/{len(items)} 项: {item.name} ——", Level.INFO)
                 self.bus.emit(Event.item(item.name, "running", source=self._source))
                 try:
@@ -301,14 +351,43 @@ class Pipeline:
 
         采集器对无效路径/失效链接只会写一行日志然后跳过，不发事件。
         表格里这些行会一直停在「采集中」，必须在这里补齐终态。
+
+        展开成多条的来源（图站）另算：清单里列了、items 里没有的，
+        说明这一套在采集阶段就失败了，同样要落到它自己那一行。
         """
         seen = {item.origin for item in items if item.origin}
         for source in requested:
             text = source.strip()
             if not text or text in seen:
                 continue
+            if text in self._expanded:
+                # 这一行已经被拆成多行，整体上报会指向一个不存在的行
+                continue
+            if _is_auto_source(text):
+                # 「最新列表」不是一件作品，表格里根本没有它那一行；
+                # 失败原因只能写到状态与日志里，不能再造一行假来源。
+                self._log(
+                    "图站最新列表没取到作品：列表页可能被人机验证拦住，"
+                    "到 设置 → 图站 点「打开浏览器验证」后再试一次",
+                    Level.WARN,
+                )
+                continue
             self.bus.emit(
                 Event.item(text, "fail", "采集未产出内容（路径或链接无效）", source=text)
+            )
+
+        collected = {item.row_key for item in items if item.row_key}
+        for entry in self._planned:
+            key = str(entry.get("key") or "")
+            if not key or key in collected:
+                continue
+            self.bus.emit(
+                Event.item(
+                    str(entry.get("name") or ""),
+                    "fail",
+                    "采集失败（详情页或下载出错，详见日志）",
+                    source=key,
+                )
             )
 
     def _process_item(
@@ -373,6 +452,9 @@ class Pipeline:
 
         image_count, video_count = self._count_media(content_root)
 
+        # ---------------- EXIF：清掉定位/设备信息，顺带报告拍摄信息
+        self._exif_stage(content_root)
+
         # ---------------- 打包
         self._stage_start("pack")
         password = item.meta.get("password") or self._archive_password()
@@ -430,7 +512,12 @@ class Pipeline:
             shutil.rmtree(work_dir, ignore_errors=True)
 
         outcome.ok = True
-        outcome.note = packed.archive.name
+        # 说明列要能直接回答「这条发出去了没有」：只写包名看不出发布结果
+        outcome.note = (
+            f"{packed.archive.name} · 已发布"
+            if outcome.article_url
+            else packed.archive.name
+        )
         return outcome
 
     # ---------------------------------------------------------------- 子阶段
@@ -472,6 +559,38 @@ class Pipeline:
                 videos += 1
         return images, videos
 
+    def _exif_stage(self, content_root: Path) -> None:
+        """处理原图的 EXIF：清定位/元数据，并把拍摄信息记进日志。
+
+        默认「全部清除」——下载包里带着拍摄者 GPS 和机型没有意义，
+        只增加泄露面。偏好留存机型/时间的，可以在设置里改成「只清定位」
+        或「原样保留」。
+        """
+        self._stage_start("exif")
+        mode = str(getattr(self.settings, "exif_mode", "strip") or "strip").strip().lower()
+        if mode not in exif_meta.MODE_KEYS:
+            mode = "strip"
+
+        report = exif_meta.process_tree(
+            content_root,
+            mode=mode,
+            cancel=self.cancel,
+            on_log=self._log,
+            on_progress=lambda done, total: self._progress(
+                int(done / max(1, total) * 100), "exif", f"{done}/{total} 张"
+            ),
+        )
+
+        if mode == "keep":
+            self._skip("exif", report.summary())
+        else:
+            self._stage_end("exif", True, report.summary())
+        if report.gps and mode != "keep":
+            self._log(f"已移除 {report.gps} 张图的定位信息", Level.SUCCESS)
+        dates = sorted(value for value in report.taken if value)
+        if dates:
+            self._log(f"拍摄时间 {dates[0]} → {dates[-1]}")
+
     def _avif_stage(self, content_root: Path, work_root: Path, name: str) -> Path | None:
         """把图片压成 avif，输出到 work/avif/<名字>。"""
         self._stage_start("avif")
@@ -491,6 +610,8 @@ class Pipeline:
             crf=self.settings.avif_crf,
             speed=self.settings.avif_speed,
             workers=self.settings.avif_workers,
+            rotate=bool(getattr(self.settings, "exif_rotate", True)),
+            strip_metadata=bool(getattr(self.settings, "exif_strip_preview", True)),
             cancel=self.cancel,
             on_progress=lambda done, total: self._progress(
                 int(done / max(1, total) * 100), "avif", f"{done}/{total} 张"

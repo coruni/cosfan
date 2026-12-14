@@ -25,9 +25,16 @@ export {
 } from './library';
 export {
   loadBlurThreshold,
+  isExposureJudged,
   isBakeEligible,
   ensureBakedBatch,
+  ensureBakedIfNeeded,
+  enqueueBake,
+  bakeQueueSize,
+  waitBakeIdle,
   resolveBakedMap,
   bakeCoverageStats,
+  type BakeOnDemandResult,
+  type BakeSkipReason,
   type BlurThreshold,
 } from './bake';

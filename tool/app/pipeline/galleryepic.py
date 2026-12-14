@@ -31,13 +31,14 @@ import requests
 
 from ..core.config import (
     ARCHIVE_EXTENSIONS,
+    ROW_KEY_SEPARATOR,
     STATE_DIR,
     AppSettings,
 )
 from ..core.natsort import sanitize_filename
 from ..core.process import CancelToken, Cancelled, human_size
 from ..netdisk.terabox import is_pikpak
-from .collector import CollectedItem, SourceAdapter
+from .collector import CollectedItem, PlanCallback, SourceAdapter
 
 #: galleryepic.com 301 到导航页，真实站点在这些域名上
 DEFAULT_BASE = "https://galleryepic.xyz"
@@ -66,6 +67,11 @@ _IMAGE_ID_RE = re.compile(r"/cosplay/(\d+)")
 MAX_PAGE_HARD_CAP = 200
 MAX_ITEM_HARD_CAP = 1000
 
+#: 「不用填 ID」的占位来源：从网站最新列表开始采集。
+#: 界面上留空一行等价于填这个；命令行也可以直接写 auto。
+AUTO_SOURCE = "auto"
+AUTO_TOKENS = {"auto", "latest", "最新", "全部", "all"}
+
 
 class GalleryEpicError(RuntimeError):
     """图站解析或请求失败。"""
@@ -82,6 +88,8 @@ class SourceRef:
     locale: str = DEFAULT_LOCALE
     base_url: str = DEFAULT_BASE
     list_url: str = ""
+    #: 由「留空 / auto」推出来的：从网站最新列表开始，不需要用户给 ID
+    latest: bool = False
 
     @property
     def detail_url(self) -> str:
@@ -124,6 +132,7 @@ def parse_source(
     """把用户输入解析成 SourceRef。
 
     支持：
+        - 留空 / auto / 最新：从网站最新列表开始（不需要任何 ID）
         - 裸数字 ID
         - /cosplay/<id>、/download/cosplay/<id>
         - /coser/<id>[/<page>]
@@ -132,8 +141,15 @@ def parse_source(
     避免 galleryepic.com 这种导航页域名把路径吃掉。
     """
     raw = (text or "").strip()
-    if not raw:
-        raise GalleryEpicError("图站输入为空")
+    if not raw or raw.lower() in AUTO_TOKENS:
+        return SourceRef(
+            kind="list",
+            page=1,
+            locale=default_locale,
+            base_url=base_url,
+            list_url=f"{base_url}/{default_locale}/cosplays/1",
+            latest=True,
+        )
     if raw.isdigit():
         return SourceRef(
             kind="detail",
@@ -387,6 +403,47 @@ def names_of(cosplay: dict[str, Any]) -> tuple[str, str, str]:
     )
 
 
+def _is_challenge(response: "requests.Response") -> bool:
+    """这个响应是不是 Cloudflare 的验证页（而不是真正的正文）。"""
+    from . import cdp
+
+    content_type = (response.headers.get("content-type") or "").lower()
+    if content_type and "html" not in content_type:
+        return False
+    try:
+        body = response.content[:4000].decode("utf-8", "ignore")
+    except Exception:  # noqa: BLE001
+        return False
+    return cdp.is_challenge_response(response.status_code, body)
+
+
+def _parse_cookie_header(raw: str) -> dict[str, str]:
+    """把浏览器里复制的 `a=1; b=2` 解析成字典。"""
+    jar: dict[str, str] = {}
+    for part in str(raw or "").replace("\n", ";").split(";"):
+        chunk = part.strip()
+        if not chunk or "=" not in chunk:
+            continue
+        name, _, value = chunk.partition("=")
+        name = name.strip()
+        if name:
+            jar[name] = value.strip().strip('"')
+    return jar
+
+
+def detail_url_of(base_url: str, locale: str, cosplay_id: int) -> str:
+    """作品详情页地址。"""
+    return f"{base_url}/{locale}/cosplay/{cosplay_id}"
+
+
+def row_key_of(source: str, cosplay_id: int) -> str:
+    """一行来源展开成多条时，每套作品在界面表格里的行标识。
+
+    只用于事件路由，不用于显示（表格里显示的是作品名）。
+    """
+    return f"{source}{ROW_KEY_SEPARATOR}{cosplay_id}"
+
+
 def build_display_name(cosplay: dict[str, Any]) -> str:
     """生成 ``[coser] 作品 - 角色 [35P]`` 形式的作品名。"""
     coser, work, character = names_of(cosplay)
@@ -552,6 +609,7 @@ class GalleryEpicSource(SourceAdapter):
         cancel: CancelToken | None = None,
         on_log: Callable[[str], None] | None = None,
         on_progress: Callable[[int, str], None] | None = None,
+        on_plan: PlanCallback | None = None,
     ) -> list[CollectedItem]:
         settings = self.options.get("settings")
         if not isinstance(settings, AppSettings):
@@ -564,6 +622,12 @@ class GalleryEpicSource(SourceAdapter):
         max_pages = max(0, int(settings.galleryepic_max_pages))
         max_items = max(0, int(settings.galleryepic_max_items))
         max_age = max(0, int(settings.galleryepic_link_cache_hours))
+        # reverse  先按网站顺序（新→旧）圈定范围，再反过来（旧→新）采集与发布
+        # oldest   从最大页数开始往前翻，天然 旧→新，适合把全站补齐
+        # forward  完全按网站顺序（新→旧）
+        order = str(getattr(settings, "galleryepic_order", "reverse") or "").strip().lower()
+        if order not in {"reverse", "oldest", "forward"}:
+            order = "reverse"
         download_mode = str(
             getattr(settings, "galleryepic_download_mode", "auto") or "auto"
         ).strip().lower()
@@ -578,6 +642,20 @@ class GalleryEpicSource(SourceAdapter):
                 "Accept-Language": "zh-CN,zh;q=0.9,en;q=0.6",
             }
         )
+        #: 手动配置里带的站点 Cookie（含 cf_clearance）先注入，
+        #: 这样压根不会触发浏览器验证这一步
+        manual_cookie = str(getattr(settings, "galleryepic_cookie", "") or "").strip()
+        if manual_cookie:
+            try:
+                session.cookies.update(_parse_cookie_header(manual_cookie))
+            except Exception:  # noqa: BLE001 - 格式不对就让验证兜底
+                pass
+        #: CDP 取到的 (UA, cookie) 只在本次任务里复用
+        self._clearance_ua = ""
+        self._cdp_tried = False
+        self._settings = settings
+        self._cancel = cancel
+        self._on_log = on_log
 
         # 由 CLI / GUI 注入的「打开系统浏览器并让用户粘贴链接」回调
         request_link = self.options.get("request_link")
@@ -612,10 +690,14 @@ class GalleryEpicSource(SourceAdapter):
             return downloader
 
         try:
-            for raw in sources:
-                text = (raw or "").strip()
-                if not text:
-                    continue
+            # 一行都不填 = 从网站最新列表开始，用户不需要知道任何 ID
+            requested = [str(raw or "").strip() for raw in sources]
+            requested = [text for text in requested if text] or [AUTO_SOURCE]
+            if requested == [AUTO_SOURCE]:
+                log("未指定作品，直接从图站最新列表开始采集")
+
+            for raw in requested:
+                text = raw
                 if cancel is not None:
                     cancel.raise_if_cancelled()
 
@@ -624,7 +706,7 @@ class GalleryEpicSource(SourceAdapter):
                     ref = parse_source(text, base_url=base_url, default_locale=locale)
                     ids = self._expand(
                         ref, session, cancel=cancel, on_log=on_log,
-                        max_pages=max_pages, max_items=max_items,
+                        max_pages=max_pages, max_items=max_items, order=order,
                     )
                 except GalleryEpicError as exc:
                     log(f"图站输入无效: {exc}")
@@ -635,6 +717,23 @@ class GalleryEpicSource(SourceAdapter):
                     continue
 
                 total = len(ids)
+                # 一个来源展开成多套时，先把清单交给界面：表格立刻从
+                # 「一行来源」变成「一套一行」，用户随时看得到总数与逐条状态。
+                if on_plan is not None and total > 1:
+                    on_plan(
+                        text,
+                        [
+                            {
+                                "key": row_key_of(text, cosplay_id),
+                                "name": f"作品 #{cosplay_id}",
+                                "id": str(cosplay_id),
+                                "detail_url": detail_url_of(ref.base_url, ref.locale, cosplay_id),
+                            }
+                            for cosplay_id in ids
+                        ],
+                    )
+                    log(f"本次共 {total} 套，已按顺序列入表格")
+
                 for position, cosplay_id in enumerate(ids, start=1):
                     if cancel is not None:
                         cancel.raise_if_cancelled()
@@ -691,7 +790,28 @@ class GalleryEpicSource(SourceAdapter):
         on_log: Callable[[str], None] | None,
         max_pages: int,
         max_items: int,
+        order: str = "reverse",
     ) -> list[int]:
+        """把来源展开成按采集顺序排好的作品 ID 列表。
+
+        三种顺序（设置页「采集与发布顺序」）：
+
+        reverse（默认）
+            从第 1 页（最新）往后翻，`最多套数` 截掉的是更早的作品，
+            拿到「最近 N 套」；翻完整体反转 → 旧→新 采集发布。
+            发布是后写生效，最新的一套必须最后写。
+
+        oldest（从最大页数开始）
+            先探到末页，从末页逐页往前翻、页内也倒着取 → 天然 旧→新。
+            适合「把整个站补全」：从头开始，不受「最近 N 套」限制。
+
+        forward
+            完全按网站顺序（新→旧），最新的一套先处理。
+
+        翻页方向与最终顺序是两件事：reverse / forward 都是「第 1 页在前」
+        翻，只有终序不同；oldest 连翻页方向也倒过来。
+        """
+
         def log(message: str) -> None:
             if on_log is not None:
                 on_log(message)
@@ -706,14 +826,33 @@ class GalleryEpicSource(SourceAdapter):
         else:
             return []
 
+        def page_url(number: int) -> str:
+            if ref.kind == "coser":
+                return f"{ref.base_url}/{ref.locale}/coser/{ref.coser_id}/{number}"
+            return f"{ref.base_url}/{ref.locale}/cosplays/{number}"
+
         page_cap = max_pages or MAX_PAGE_HARD_CAP
         page_cap = min(page_cap, MAX_PAGE_HARD_CAP)
         item_cap = max_items or MAX_ITEM_HARD_CAP
         item_cap = min(item_cap, MAX_ITEM_HARD_CAP)
 
+        start = max(1, ref.page)
+        if order == "oldest":
+            return self._expand_from_last(
+                ref,
+                session,
+                route_pattern=route_pattern,
+                page_url=page_url,
+                start=start,
+                page_cap=page_cap,
+                item_cap=item_cap,
+                cancel=cancel,
+                log=log,
+            )
+
         ids: list[int] = []
         seen: set[int] = set()
-        page = max(1, ref.page)
+        page = start
         last_page = page
         for _ in range(page_cap):
             if cancel is not None:
@@ -721,11 +860,7 @@ class GalleryEpicSource(SourceAdapter):
             if page > last_page:
                 break
 
-            if ref.kind == "coser":
-                url = f"{ref.base_url}/{ref.locale}/coser/{ref.coser_id}/{page}"
-            else:
-                url = f"{ref.base_url}/{ref.locale}/cosplays/{page}"
-
+            url = page_url(page)
             log(f"读取图站第 {page} 页: {url}")
             html = self._get(session, url, cancel=cancel)
             page_ids = extract_cosplay_ids(html)
@@ -748,6 +883,81 @@ class GalleryEpicSource(SourceAdapter):
                 break
             page += 1
 
+        if order == "forward":
+            if len(ids) > 1:
+                log(f"正序采集：按新→旧 排列 {len(ids)} 套，最新的一套先发布")
+            return ids
+
+        if len(ids) > 1:
+            ids.reverse()
+            log(f"倒序采集：按旧→新 排列 {len(ids)} 套，最新的一套最后发布")
+        return ids
+
+    def _expand_from_last(
+        self,
+        ref: SourceRef,
+        session: requests.Session,
+        *,
+        route_pattern: str,
+        page_url: Callable[[int], str],
+        start: int,
+        page_cap: int,
+        item_cap: int,
+        cancel: CancelToken | None,
+        log: Callable[[str], None],
+    ) -> list[int]:
+        """从最大页数开始，逐页往前翻。
+
+        第 1 页只用来探末页；接着从末页（最老）往回走，页内也从后往前取，
+        结果天然是 旧→新，不用再反转。`最多套数` 截掉的是最新的那几套，
+        与 reverse 正好相反——那个要「最近 N 套」，这个要「从最早开始补」。
+        """
+        first_url = page_url(start)
+        log(f"读取图站第 {start} 页探测总页数: {first_url}")
+        first_html = self._get(session, first_url, cancel=cancel)
+        first_ids = extract_cosplay_ids(first_html)
+        if not first_ids:
+            log(f"第 {start} 页没有作品，停止展开")
+            return []
+
+        last_page = max_page_of(first_html, route_pattern, start)
+        pages = [number for number in range(last_page, start - 1, -1)][:page_cap]
+        log(f"共 {last_page} 页：从第 {pages[0]} 页（最旧）开始往前翻，共 {len(pages)} 页")
+
+        cache: dict[int, list[int]] = {start: first_ids}
+        ids: list[int] = []
+        seen: set[int] = set()
+        for position, page in enumerate(pages, start=1):
+            if cancel is not None:
+                cancel.raise_if_cancelled()
+            if page in cache:
+                page_ids = cache[page]
+            else:
+                url = page_url(page)
+                log(f"读取图站第 {page} 页: {url}")
+                html = self._get(session, url, cancel=cancel)
+                page_ids = extract_cosplay_ids(html)
+                if not page_ids:
+                    log(f"第 {page} 页没有作品，跳过")
+                    continue
+                cache[page] = page_ids
+
+            # 页内也是新→旧排列，倒着取才是「从最老的开始」
+            for value in reversed(page_ids):
+                if value in seen:
+                    continue
+                seen.add(value)
+                ids.append(value)
+                if len(ids) >= item_cap:
+                    break
+
+            log(f"第 {page} 页（{position}/{len(pages)}）：{len(page_ids)} 套")
+            if len(ids) >= item_cap:
+                log(f"已到上限 {item_cap} 套，停止展开")
+                break
+
+        if len(ids) > 1:
+            log(f"从最大页数开始：按旧→新 排好 {len(ids)} 套，最新的一套最后发布")
         return ids
 
     # ---------------------------------------------------------------- 单套
@@ -773,7 +983,7 @@ class GalleryEpicSource(SourceAdapter):
         download_mode: str = "auto",
         interactive: bool = True,
     ) -> CollectedItem | None:
-        detail_url = f"{ref.base_url}/{ref.locale}/cosplay/{cosplay_id}"
+        detail_url = detail_url_of(ref.base_url, ref.locale, cosplay_id)
         download_url = f"{ref.base_url}/{ref.locale}/download/cosplay/{cosplay_id}"
 
         on_log(f"读取作品详情: {detail_url}")
@@ -810,6 +1020,7 @@ class GalleryEpicSource(SourceAdapter):
                     name=name,
                     local_path=self._content_root(cached_path),
                     origin=raw,
+                    row_key=row_key_of(raw, cosplay_id),
                     meta=item_meta(
                         cosplay, detail_url=detail_url, download_url=download_url
                     ),
@@ -943,6 +1154,7 @@ class GalleryEpicSource(SourceAdapter):
             name=name,
             local_path=self._content_root(target),
             origin=raw,
+            row_key=row_key_of(raw, cosplay_id),
             meta=item_meta(cosplay, detail_url=detail_url, download_url=download_url),
         )
 
@@ -1012,6 +1224,7 @@ class GalleryEpicSource(SourceAdapter):
             name=name,
             local_path=self._content_root(target),
             origin=raw,
+            row_key=row_key_of(raw, cosplay_id),
             meta=item_meta(
                 cosplay,
                 detail_url=detail_url,
@@ -1140,20 +1353,92 @@ class GalleryEpicSource(SourceAdapter):
                     time.sleep(1.0 * (attempt + 1))
         raise GalleryEpicError(f"预览图下载失败: {url}（{last_error}）")
 
-    @staticmethod
+    # ---------------------------------------------------------------- 人机验证
+
+    def _log_line(self, message: str) -> None:
+        handler = getattr(self, "_on_log", None)
+        if handler is not None:
+            handler(message)
+        elif message:
+            sys.stdout.write(message + "\n")
+
+    def _ensure_clearance(self, session: requests.Session, url: str) -> bool:
+        """开真浏览器过一次 Cloudflare，把 cf_clearance 灌进 session。
+
+        只试一次：每个页面都弹一次浏览器会把人逼疯。失败就带着原 cookie
+        继续（可能仍然被拦，最终由调用方报错）。
+        """
+        settings = getattr(self, "_settings", None)
+        if not isinstance(settings, AppSettings):
+            settings = AppSettings()
+        if not bool(getattr(settings, "galleryepic_cdp_enabled", True)):
+            self._log_line(
+                "站点要求人机验证，但「自动过验证」是关的；"
+                "可在设置里打开，或手动填 Cookie"
+            )
+            return False
+        if getattr(self, "_cdp_tried", False):
+            return False
+        self._cdp_tried = True
+
+        from . import cdp
+
+        try:
+            result = cdp.obtain(
+                url,
+                port=max(1024, int(getattr(settings, "galleryepic_cdp_port", 9222) or 9222)),
+                prefer_browser=str(getattr(settings, "galleryepic_cdp_browser", "auto") or "auto"),
+                profile_dir=STATE_DIR / "cdp-profile",
+                timeout=90.0,
+                cancel=getattr(self, "_cancel", None),
+                on_log=self._log_line,
+            )
+        except cdp.CdpError as exc:
+            self._log_line(f"浏览器验证未通过: {exc}")
+            return False
+        except Cancelled:
+            raise
+        except Exception as exc:  # noqa: BLE001 - 验证失败不该毁掉整次采集
+            self._log_line(f"浏览器验证出错: {exc}")
+            return False
+
+        if not result.cookies and not result.user_agent:
+            return False
+        if result.cookies:
+            session.cookies.update(result.cookies)
+        if result.user_agent:
+            # cf_clearance 与 UA 绑定，换成浏览器那一个才不会白拿；
+            # 就算这次没种 cookie，浏览器 UA 也比裸 UA 更不容易被判定为脚本
+            session.headers["User-Agent"] = result.user_agent
+        has_clearance = bool(result.cookies.get("cf_clearance"))
+        self._log_line(
+            f"浏览器已打开过页面（{len(result.cookies)} 个 cookie"
+            f"{'，含 cf_clearance' if has_clearance else '，站点未下发 cf_clearance'}），重试请求"
+        )
+        return True
+
     def _get(
+        self,
         session: requests.Session,
         url: str,
         *,
         cancel: CancelToken | None = None,
         retries: int = 2,
     ) -> str:
+        """取页面：撞上 Cloudflare 验证就先开浏览器过一次，再重试。"""
         last_error: Exception | None = None
         for attempt in range(retries + 1):
             if cancel is not None:
                 cancel.raise_if_cancelled()
             try:
                 response = session.get(url, timeout=30)
+                if _is_challenge(response):
+                    self._log_line(
+                        f"被 Cloudflare 拦下（HTTP {response.status_code}），准备用浏览器过验证"
+                    )
+                    if self._ensure_clearance(session, url):
+                        # 带上新 cookie 重来一次，不消耗重试次数
+                        continue
                 response.raise_for_status()
                 return response.text
             except requests.RequestException as exc:

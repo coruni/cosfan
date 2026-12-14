@@ -4,7 +4,7 @@ import { createTranslator } from '@/lib/i18n';
 import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
 import { listMedia, updateMedia, deleteMedia, getMedia, mediaStats, EXPOSURE_LEVELS } from '@/lib/media';
-import { ensureBakedBatch, bakeCoverageStats, isBakeEligible, loadBlurThreshold } from '@/lib/media';
+import { ensureBakedBatch, bakeCoverageStats, isBakeEligible, isExposureJudged, loadBlurThreshold } from '@/lib/media';
 import { getDb } from '@/lib/db/client';
 
 export const prerender = false;
@@ -47,39 +47,52 @@ export async function POST(context: APIContext): Promise<Response> {
   }
 
   // 重建/补齐烘焙模糊图：{ _action:'rebake', ids?: number[], onlyPending?: boolean }
+  // 只烤「已判定暴露等级」的图：UNREVIEWED 不知道该模糊到什么程度，一律跳过，
+  // 等审核判完再补（审核 worker 会直接生成）。
   if (action === 'rebake') {
     const db = getDb();
     if (!db) return json({ ok: false, message: '数据库不可用' }, 400);
     const threshold = await loadBlurThreshold();
     if (threshold === 'OFF') return json({ ok: false, message: '烘焙模糊已关闭' }, 400);
 
-    let targets: Array<{ url: string; articleId: number | null; exposure: string }> = [];
+    const rowSelect = { url: true, articleId: true, exposure: true } as const;
+    let targets: Array<{ url: string; articleId: number | null }> = [];
+    let unreviewed = 0;
+
     if (Array.isArray(body.ids) && body.ids.length > 0) {
       const ids = (body.ids as unknown[]).map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0);
       const rows = await db.mediaAsset.findMany({
         where: { id: { in: ids.map((n) => BigInt(n)) }, isBaked: false },
-        select: { url: true, articleId: true, exposure: true },
+        select: rowSelect,
       });
-      targets = rows.map((r) => ({ url: r.url, articleId: r.articleId ? Number(r.articleId) : null, exposure: r.exposure }));
+      // 指定 id = 强制烘焙（不要求达到当前阈值），但仍必须已有判定等级
+      const judged = rows.filter((r) => isExposureJudged(r.exposure));
+      unreviewed = rows.length - judged.length;
+      targets = judged.map((r) => ({ url: r.url, articleId: r.articleId ? Number(r.articleId) : null }));
     } else {
-      // 全量补齐：所有未烘焙、且达到阈值的原图
-      const rows = await db.mediaAsset.findMany({
-        where: { isBaked: false },
-        select: { url: true, articleId: true, exposure: true },
-      });
-      targets = rows
+      // 全量补齐：所有未烘焙、已判定且达到阈值的原图
+      const rows = await db.mediaAsset.findMany({ where: { isBaked: false }, select: rowSelect });
+      const judged = rows.filter((r) => isExposureJudged(r.exposure));
+      unreviewed = rows.length - judged.length;
+      targets = judged
         .filter((r) => isBakeEligible(r.exposure, threshold))
-        .map((r) => ({ url: r.url, articleId: r.articleId ? Number(r.articleId) : null, exposure: r.exposure }));
+        .map((r) => ({ url: r.url, articleId: r.articleId ? Number(r.articleId) : null }));
     }
 
-    if (targets.length === 0) return json({ ok: true, message: '没有需要烘焙的图片', baked: 0 });
-    const result = await ensureBakedBatch(
-      targets.map((t) => ({ url: t.url, articleId: t.articleId })),
-      threshold,
-    );
+    const skippedNote = unreviewed > 0 ? `（跳过 ${unreviewed} 张未判定图）` : '';
+    if (targets.length === 0) {
+      return json({ ok: true, message: `没有需要烘焙的图片${skippedNote}`, baked: 0, skippedUnreviewed: unreviewed });
+    }
+    const result = await ensureBakedBatch(targets, threshold);
     let baked = 0;
     for (const r of result.values()) if (r.ok) baked += 1;
-    return json({ ok: true, message: `已烘焙 ${baked}/${targets.length} 张`, baked, total: targets.length });
+    return json({
+      ok: true,
+      message: `已烘焙 ${baked}/${targets.length} 张${skippedNote}`,
+      baked,
+      total: targets.length,
+      skippedUnreviewed: unreviewed,
+    });
   }
 
   const id = Number(body.id);

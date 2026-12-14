@@ -11,7 +11,7 @@ from __future__ import annotations
 
 import json
 import os
-from collections.abc import Mapping
+from collections.abc import Callable, Mapping
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
 from typing import Any
@@ -39,6 +39,10 @@ def _config_dir() -> Path:
 CONFIG_DIR = _config_dir()
 CONFIG_FILE = CONFIG_DIR / "settings.json"
 STATE_DIR = CONFIG_DIR / "state"
+
+#: 「一行来源展开成多条」时，行标识的拼法：`原来源::编号`。
+#: pipeline 造 key、界面拆 key，两边必须用同一个分隔符。
+ROW_KEY_SEPARATOR = "::"
 
 #: 打包产物的默认类型文件夹名。展平时这些目录作为「类别」保留，不再继续压平。
 DEFAULT_KEEP_DIRS = ["视频", "自拍", "套图", "写真", "图片", "动图", "GIF", "视频合集"]
@@ -168,6 +172,15 @@ class AppSettings:
     site_title_template: str = ""
     site_content_template: str = ""
 
+    # ---- EXIF 元数据 ----
+    # strip 全部清除 / gps 只清定位 / keep 原样保留（只统计）
+    # 原图走字节级手术，不重新编码，画质不变
+    exif_mode: str = "strip"
+    # 站点预览图一律清除元数据（公开图片不该带 GPS 与设备指纹）
+    exif_strip_preview: bool = True
+    # 按 EXIF 方向纠正预览图，否则手机竖拍会在站点上横躺
+    exif_rotate: bool = True
+
     # ---- galleryepic 图站采集 ----
     # galleryepic.com 只是域名导航页，真实站点在这些备用域名上
     galleryepic_base_url: str = "https://galleryepic.xyz"
@@ -176,6 +189,13 @@ class AppSettings:
     galleryepic_max_pages: int = 1
     # 每个输入最多展开几套作品（0 = 不限制）
     galleryepic_max_items: int = 10
+    # 采集与发布顺序：
+    #   reverse 先圈定范围（网站顺序，新→旧），再按旧→新 依次采集发布，
+    #           最新的一套最后写入站点——旧的不会盖住新的（默认）
+    #   oldest  从最大页数开始，逐页往前翻（页内也倒着取），天然 旧→新，
+    #           适合把全站补齐（条数上限截掉的是最新那几套）
+    #   forward 完全按网站顺序（新→旧）
+    galleryepic_order: str = "reverse"
     # 下载方式：
     #   auto  有缓存链接用网盘；可交互时要求粘贴链接；无人值守时退回 CDN 预览图
     #   link  只用 TeraBox/PikPak 链接（原图）
@@ -183,6 +203,14 @@ class AppSettings:
     galleryepic_download_mode: str = "auto"
     # TeraBox 可选 Cookie（ndus）；匿名下载被拒时填
     galleryepic_terabox_cookie: str = ""
+    # 手填的站点 Cookie（含 cf_clearance）。留着可跳过开浏览器这一步
+    galleryepic_cookie: str = ""
+    # 遇到 Cloudflare 人机验证时，用真实浏览器（CDP）过一遍再采集
+    galleryepic_cdp_enabled: bool = True
+    # 调试端口：已有开了调试端口的浏览器会直接复用
+    galleryepic_cdp_port: int = 9222
+    # auto 优先 Chrome、其次 Edge；也可以固定成 chrome / edge
+    galleryepic_cdp_browser: str = "auto"
     galleryepic_reuse_link_cache: bool = True
     galleryepic_link_cache_hours: int = 24
     galleryepic_skip_downloaded: bool = True
@@ -337,6 +365,26 @@ class JobSpec:
     archive_password: str = ""
     # 按来源原文（CollectedItem.origin）索引的手动填写资料
     overrides: dict[str, SourceMeta] = field(default_factory=dict)
+    # 运行中按行标识现查资料（图站展开成多行后，每行只有运行时才存在）。
+    # 返回 None 表示这一行没填，回退到 overrides / 采集结果。
+    override_of: Callable[[str], "SourceMeta | None"] | None = None
+
+    def meta_for(self, *keys: str) -> SourceMeta | None:
+        """按「行标识 → 来源原文 → 采集名」顺序取手填资料。"""
+        for key in keys:
+            if not key:
+                continue
+            if self.override_of is not None:
+                try:
+                    found = self.override_of(key)
+                except Exception:  # noqa: BLE001 - 查资料失败不能拖垮流水线
+                    found = None
+                if found is not None:
+                    return found
+            found = self.overrides.get(key)
+            if found is not None:
+                return found
+        return None
 
     @property
     def is_empty(self) -> bool:
