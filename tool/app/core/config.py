@@ -181,39 +181,16 @@ class AppSettings:
     # 按 EXIF 方向纠正预览图，否则手机竖拍会在站点上横躺
     exif_rotate: bool = True
 
-    # ---- galleryepic 图站采集 ----
-    # galleryepic.com 只是域名导航页，真实站点在这些备用域名上
-    galleryepic_base_url: str = "https://galleryepic.xyz"
-    galleryepic_locale: str = "zh"
-    # 每个 coser / 列表输入最多往后翻几页（0 = 一直翻到末页）
-    galleryepic_max_pages: int = 1
-    # 每个输入最多展开几套作品（0 = 不限制）
-    galleryepic_max_items: int = 10
-    # 采集与发布顺序：
-    #   reverse 先圈定范围（网站顺序，新→旧），再按旧→新 依次采集发布，
-    #           最新的一套最后写入站点——旧的不会盖住新的（默认）
-    #   oldest  从最大页数开始，逐页往前翻（页内也倒着取），天然 旧→新，
-    #           适合把全站补齐（条数上限截掉的是最新那几套）
-    #   forward 完全按网站顺序（新→旧）
-    galleryepic_order: str = "reverse"
-    # 下载方式：
-    #   auto  有缓存链接用网盘；可交互时要求粘贴链接；无人值守时退回 CDN 预览图
-    #   link  只用 TeraBox/PikPak 链接（原图）
-    #   cdn   只下载公开 CDN 的 1200×800 AVIF 预览图（完全免验证）
-    galleryepic_download_mode: str = "auto"
-    # TeraBox 可选 Cookie（ndus）；匿名下载被拒时填
-    galleryepic_terabox_cookie: str = ""
-    # 手填的站点 Cookie（含 cf_clearance）。留着可跳过开浏览器这一步
-    galleryepic_cookie: str = ""
-    # 遇到 Cloudflare 人机验证时，用真实浏览器（CDP）过一遍再采集
-    galleryepic_cdp_enabled: bool = True
-    # 调试端口：已有开了调试端口的浏览器会直接复用
-    galleryepic_cdp_port: int = 9222
-    # auto 优先 Chrome、其次 Edge；也可以固定成 chrome / edge
-    galleryepic_cdp_browser: str = "auto"
-    galleryepic_reuse_link_cache: bool = True
-    galleryepic_link_cache_hours: int = 24
-    galleryepic_skip_downloaded: bool = True
+    # ---- Telegram 文件采集 ----
+    # 从 https://my.telegram.org/apps 申请；api_id 是数字，api_hash 是字符串
+    telegram_api_id: str = ""
+    telegram_api_hash: str = ""
+    # 手机号（带国家区号，如 +8613800138000），首次登录收验证码用
+    telegram_phone: str = ""
+    # 频道链接一次最多翻几条消息（1-500），防止一次拉太多
+    telegram_channel_limit: int = 50
+    # 已下载过的消息文件跳过（按消息 ID + 文件序号缓存）
+    telegram_skip_downloaded: bool = True
 
     # ---- 分享 ----
     # 是否要求永久链接
@@ -365,7 +342,7 @@ class JobSpec:
     archive_password: str = ""
     # 按来源原文（CollectedItem.origin）索引的手动填写资料
     overrides: dict[str, SourceMeta] = field(default_factory=dict)
-    # 运行中按行标识现查资料（图站展开成多行后，每行只有运行时才存在）。
+    # 运行中按行标识现查资料（频道展开成多行后，每行只有运行时才存在）。
     # 返回 None 表示这一行没填，回退到 overrides / 采集结果。
     override_of: Callable[[str], "SourceMeta | None"] | None = None
 

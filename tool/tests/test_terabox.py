@@ -81,7 +81,10 @@ class EntryTest(unittest.TestCase):
         self.assertEqual(extract_dlink({"data": [{"url": "nope"}]}), "")
 
     def test_safe_relative_path(self) -> None:
-        self.assertEqual(str(safe_relative_path("/a/../b:c.jpg")), "a/b_c.jpg")
+        # Path 在 Windows 上用反斜杠，比较时统一分隔符
+        self.assertEqual(
+            str(safe_relative_path("/a/../b:c.jpg")).replace("\\", "/"), "a/b_c.jpg"
+        )
         with self.assertRaises(Exception):
             safe_relative_path("../")
 

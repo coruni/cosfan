@@ -73,38 +73,17 @@ def run_cli(args: argparse.Namespace) -> int:
     if args.rename_before_flatten:
         settings.rename_before_flatten = True
 
-    # 图站采集参数（只在 galleryepic 模式生效）
-    if args.galleryepic_base:
-        settings.galleryepic_base_url = args.galleryepic_base
-    if args.galleryepic_locale:
-        settings.galleryepic_locale = args.galleryepic_locale
-    if args.max_pages is not None:
-        settings.galleryepic_max_pages = max(0, args.max_pages)
-    if args.max_items is not None:
-        settings.galleryepic_max_items = max(0, args.max_items)
-    if args.terabox_cookie is not None:
-        settings.galleryepic_terabox_cookie = args.terabox_cookie
-    if args.galleryepic_mode:
-        settings.galleryepic_download_mode = args.galleryepic_mode
-    if args.galleryepic_order:
-        settings.galleryepic_order = args.galleryepic_order
-    if args.galleryepic_cookie:
-        settings.galleryepic_cookie = args.galleryepic_cookie
-    if args.no_cdp:
-        settings.galleryepic_cdp_enabled = False
-    if args.galleryepic_links:
-        from app.pipeline.galleryepic import import_links_file
-
-        try:
-            imported = import_links_file(Path(args.galleryepic_links))
-        except OSError as exc:
-            print(f"读取链接文件失败: {exc}", file=sys.stderr)
-            return 1
-        print(f"已从链接文件导入 {imported} 条图站链接", flush=True)
-    if args.no_link_cache:
-        settings.galleryepic_reuse_link_cache = False
+    # Telegram 采集参数
+    if args.telegram_api_id:
+        settings.telegram_api_id = args.telegram_api_id
+    if args.telegram_api_hash:
+        settings.telegram_api_hash = args.telegram_api_hash
+    if args.telegram_phone:
+        settings.telegram_phone = args.telegram_phone
+    if args.telegram_limit is not None:
+        settings.telegram_channel_limit = max(1, min(args.telegram_limit, 500))
     if args.no_skip_downloaded:
-        settings.galleryepic_skip_downloaded = False
+        settings.telegram_skip_downloaded = False
 
     bus = EventBus()
     setup_logging(bus, level=logging.DEBUG if args.verbose else logging.INFO)
@@ -119,12 +98,6 @@ def run_cli(args: argparse.Namespace) -> int:
         "rename": "重命名",
         "exif": "EXIF",
         "pack": "打包",
-        "avif": "转 AVIF",
-        "upload_site": "上传图片",
-        "write_article": "编写文章",
-        "upload": "上传网盘",
-        "share": "分享链接",
-        "publish": "发布文章",
     }
 
     def on_event(event: Event) -> None:
@@ -180,38 +153,28 @@ def run_cli(args: argparse.Namespace) -> int:
         overrides=overrides,
     )
 
-    def request_gallery_link(gallery_id: int, download_url: str, *, cancel=None) -> str:
-        """图站下载页过验证后，从终端读用户粘贴的网盘链接。"""
-        from app.pipeline.galleryepic import extract_link, is_galleryepic_url
+    def request_code() -> str:
+        """Telegram 登录验证码：从终端读。"""
+        try:
+            return input("Telegram 验证码: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return ""
 
-        print(f"\n[图站 #{gallery_id}] 下载页: {download_url}", flush=True)
-        while True:
-            if cancel is not None and cancel.cancelled:
-                return ""
-            try:
-                text = input("粘贴 TeraBox/PikPak 链接（留空跳过）: ").strip()
-            except (EOFError, KeyboardInterrupt):
-                print()
-                return ""
-            if not text:
-                return ""
-            link = extract_link(text)
-            if link and is_galleryepic_url(link):
-                print(
-                    "这是图站页面地址，请复制点击 TeraBox / PikPak 后打开的链接",
-                    flush=True,
-                )
-                continue
-            if link:
-                return link
-            print("没识别到链接，请粘贴完整的 http(s) 地址", flush=True)
+    def request_password() -> str:
+        """两步验证密码：从终端读。"""
+        try:
+            return input("两步验证密码: ").strip()
+        except (EOFError, KeyboardInterrupt):
+            print()
+            return ""
 
     pipeline = Pipeline(
         settings,
         bus,
         rename_before_flatten=settings.rename_before_flatten,
-        request_link=request_gallery_link,
-        interactive=sys.stdin.isatty(),
+        request_code=request_code,
+        request_password=request_password,
     )
     result = pipeline.run(spec, source_kind=args.kind)
 
@@ -241,9 +204,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-k",
         "--kind",
-        choices=["local", "baidu_share", "galleryepic"],
+        choices=["local", "baidu_share", "telegram"],
         default="local",
-        help="输入源类型：local / baidu_share / galleryepic（默认 local）",
+        help="输入源类型：local / baidu_share / telegram（默认 local）",
     )
     parser.add_argument("-p", "--share-password", help="网盘分享提取码")
     parser.add_argument("--pack-password", help="覆盖打包密码")
@@ -259,28 +222,10 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--character-description", help="角色简介")
     parser.add_argument("--character-avatar", help="角色头像 URL")
     parser.add_argument("--character-background", help="角色背景 URL")
-    parser.add_argument("--galleryepic-base", help="图站主域名（默认 https://galleryepic.xyz）")
-    parser.add_argument("--galleryepic-locale", help="图站语言（zh / en，默认 zh）")
-    parser.add_argument("--max-pages", type=int, help="图站列表/coser 最多翻几页（0 = 不限）")
-    parser.add_argument("--max-items", type=int, help="每个图站输入最多展开几套（0 = 不限）")
-    parser.add_argument("--terabox-cookie", help="TeraBox Cookie（ndus=...），匿名下载失败时使用")
-    parser.add_argument(
-        "--galleryepic-mode",
-        choices=["auto", "link", "cdn"],
-        help="图站下载方式：auto（默认，无交互时退回 CDN 预览图）/ link（网盘原图）/ cdn（仅 1200px 预览图）",
-    )
-    parser.add_argument(
-        "--galleryepic-order",
-        choices=["reverse", "oldest", "forward"],
-        help="采集与发布顺序：reverse（默认，最近 N 套 旧→新）/ oldest（从最大页数开始，旧→新）/ forward（新→旧）",
-    )
-    parser.add_argument("--galleryepic-cookie", help="站点 Cookie（含 cf_clearance），填了就不用开浏览器")
-    parser.add_argument("--no-cdp", action="store_true", help="被 Cloudflare 拦住时不自动开浏览器过验证")
-    parser.add_argument(
-        "--galleryepic-links",
-        help="批量导入链接文件：每行「<作品ID> <TeraBox/PikPak 链接>」，写入链接缓存后运行",
-    )
-    parser.add_argument("--no-link-cache", action="store_true", help="不复用图站下载链接缓存")
+    parser.add_argument("--telegram-api-id", help="Telegram api_id（https://my.telegram.org/apps）")
+    parser.add_argument("--telegram-api-hash", help="Telegram api_hash")
+    parser.add_argument("--telegram-phone", help="Telegram 手机号（带区号，如 +8613800138000）")
+    parser.add_argument("--telegram-limit", type=int, help="频道一次最多翻几条消息（1-500，默认 50）")
     parser.add_argument("--no-skip-downloaded", action="store_true", help="忽略已下载清单，强制重新下载")
     parser.add_argument("--save", action="store_true", help="成功后把本次参数写回配置文件")
     parser.add_argument("--verbose", action="store_true", help="输出更详细的进度")
@@ -296,11 +241,9 @@ def main(argv: list[str] | None = None) -> int:
         return run_check()
 
     if args.cli or args.source:
+        # 本地文件与 Telegram 都必须给出来源
         if not args.source:
-            # 图站可以不填来源：留空就是「从网站最新列表开始」
-            if args.kind != "galleryepic":
-                parser.error("命令行模式需要至少一个 -s/--source")
-            print("未指定来源：将从图站最新列表开始采集", flush=True)
+            parser.error("命令行模式需要至少一个 -s/--source")
         return run_cli(args)
 
     try:

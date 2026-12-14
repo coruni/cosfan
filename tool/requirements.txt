@@ -6,9 +6,8 @@ pyzed-ui>=1.16.0
 # HTTP（网盘 API / 下载）
 requests>=2.32.0
 
-# 过 Cloudflare 人机验证：用 CDP 连真实浏览器（很小，纯 Python）
-# 缺了它就只能手填 Cookie，采集被拦会直接报错
-websocket-client>=1.7.0
+# Telegram 文件采集（Telethon：手机号 + api_id/api_hash 登录，session 本地保存）
+telethon>=1.46.0
 
 # 读 EXIF（方向、机型、定位）——只解析文件头，清理本身是字节级手术，
 # 不依赖 Pillow 重新编码；缺了它仍然能跑，只是方向纠正与「只清定位」失效

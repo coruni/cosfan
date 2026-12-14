@@ -25,9 +25,9 @@ from . import common
 #:
 #: 列序按「先看是什么，再看谁做的，最后看进度结果」排：
 #: 标题 → coser / 作品 / 角色 → 来源 → 进度 → 状态 → 说明。
-#: 类型不再单列一格（占地方且信息少），来源列已经能看出本地还是图站。
+#: 类型不再单列一格（占地方且信息少），来源列已经能看出本地还是 Telegram。
 COLUMNS: list[Any] = [
-    # 序号用「第几行」而不是内部 id：图站展开会替换掉原行，id 会跳号
+    # 序号用「第几行」而不是内部 id：频道展开会替换掉原行，id 会跳号
     ui.Column("#", lambda row: row.seq, width=34, align="end", sortable=False),
     ui.Column("标题", lambda row: row.heading(20), width="fill:3"),
     ui.Column("coser", "coser", width=100),
@@ -116,7 +116,6 @@ def _command_bar(app: Any) -> Any:
 
     start = [
         ui.heading("采集", level=3),
-        # 图站展开后一行就是一套作品，「条」比「行」贴切
         ui.badge(f"{len(rows) - active - done - failed} 待处理", tint="hint"),
     ]
     if active:
@@ -147,8 +146,7 @@ def _command_bar(app: Any) -> Any:
             icon="play",
             variant="solid",
             size="sm",
-            # 图站不需要预先加行：留空点下去就是「采最新」
-            disabled=app.running or (not rows and app.kind != "galleryepic"),
+            disabled=app.running or not rows,
             on_press=app.start_job,
         ),
         ui.button(
@@ -202,17 +200,6 @@ def _source_bar(app: Any) -> Any:
             ),
             pz.flex_item(add_input, grow=1),
             ui.button("添加", icon="plus", size="sm", on_press=app.add_source),
-            *(
-                [
-                    ui.label(
-                        "空队列点「开始处理」= 从图站最新一页开始",
-                        size="sm",
-                        color="text_placeholder",
-                    )
-                ]
-                if app.kind == "galleryepic" and not app.rows
-                else []
-            ),
             ui.divider(vertical=True),
             ui.input(
                 app.share_password,
@@ -272,15 +259,10 @@ def _source_bar(app: Any) -> Any:
 def _table_pane(app: Any) -> Any:
     count = len(app.rows)
     selected = app.selected
-    listing = app.running and not count
     head = pz.flex(
         [
             ui.label(
-                (
-                    "正在读取图站列表…"
-                    if listing
-                    else f"采集队列{' · 已选 1 行' if selected else ''}"
-                ),
+                f"采集队列{' · 已选 1 行' if selected else ''}",
                 size="sm",
                 color="text_muted",
             ),
@@ -320,17 +302,9 @@ def _table_pane(app: Any) -> Any:
         on_row_press=app.select_row,
         selected=selected,
         empty=ui.empty_state(
-            "正在读取图站列表" if listing else "还没有来源",
-            (
-                "取到列表后会自动按作品列成行，一行一套"
-                if listing
-                else (
-                    "图站不用填 ID：直接点「开始处理」就从最新一页开始采"
-                    if app.kind == "galleryepic"
-                    else "把路径 / 链接粘到上面的输入框，或直接把文件拖进窗口"
-                )
-            ),
-            icon="globe" if listing else "inbox",
+            "还没有来源",
+            "把路径 / t.me 链接粘到上面的输入框，或直接把文件拖进窗口",
+            icon="inbox",
             height="shrink",
         ),
     )
@@ -358,8 +332,8 @@ def _inspector(app: Any) -> Any:
                     ui.divider(),
                     common.form_row(
                         "来源",
-                        # 图站展开的行里 origin 是内部行 key（auto::11123），
-                        # 直接把作品名当输入框的值显示，别把内部标识露给用户
+                        # 频道展开的行里 origin 是内部行 key（链接::tg:...），
+                        # 直接把文件名当输入框的值显示，别把内部标识露给用户
                         ui.input(
                             row.display or row.origin,
                             partial(app.update_row, row.id, "display" if row.display else "origin"),
@@ -578,7 +552,7 @@ def bulk_modal(app: Any) -> Any:
         active_line=False,
         wrap=True,
         height="fill",
-        placeholder="一行一个：本地路径 / 网盘分享链接 / 图站链接或 ID",
+        placeholder="一行一个：本地路径 / 网盘分享链接 / t.me 文件链接",
     )
     body = pz.column(
         [
@@ -610,64 +584,40 @@ def bulk_modal(app: Any) -> Any:
     )
 
 
-def link_modal(app: Any) -> Any:
-    """图站下载页 → 用户粘贴网盘链接（流水线在工作线程里等这个结果）。"""
-    request = app.link_request or {}
+def auth_modal(app: Any) -> Any:
+    """Telegram 登录：验证码 / 两步验证密码输入（工作线程在等这个结果）。"""
+    request = app.auth_request or {}
+    label = str(request.get("label") or "验证码")
     body = pz.column(
         [
             ui.label(
-                f"作品 #{request.get('gallery_id', '?')} 需要网盘原图链接",
+                str(request.get("hint") or ""),
                 size="sm",
                 color="text_muted",
-            ),
-            ui.label(
-                str(request.get("download_url", "")),
-                size="sm",
-                mono=True,
-                color="text_muted",
-            ),
-            pz.flex(
-                [
-                    ui.button(
-                        "打开下载页",
-                        icon="external-link",
-                        variant="ghost",
-                        size="sm",
-                        on_press=app.open_download_page,
-                    ),
-                    ui.button(
-                        "读剪贴板",
-                        icon="clipboard-paste",
-                        variant="ghost",
-                        size="sm",
-                        on_press=app.paste_link,
-                    ),
-                ],
-                gap=6,
             ),
             ui.input(
-                app.link_text,
-                app.set_link_text,
-                placeholder="粘贴 TeraBox / PikPak 链接",
-                on_submit=app.confirm_link,
-                id="link-answer",
+                app.auth_text,
+                app.set_auth_text,
+                placeholder=f"输入{label}",
+                secure=True,
+                on_submit=app.confirm_auth,
+                id="auth-answer",
             ),
-            ui.label(app.link_status, size="sm", color="text_muted"),
         ],
         spacing=10,
         width="fill",
     )
     return ui.modal(
         body,
-        title="图站下载链接",
-        icon="link",
-        width=560,
-        on_close=app.skip_link,
+        title=f"Telegram {label}",
+        icon="key-round",
+        width=520,
+        on_close=app.cancel_auth,
         footer=[
-            ui.button("跳过这一项", variant="ghost", size="sm", on_press=app.skip_link),
-            ui.button("确定", icon="check", variant="solid", size="sm", on_press=app.confirm_link),
+            ui.button("取消", variant="ghost", size="sm", on_press=app.cancel_auth),
+            ui.button("确定", icon="check", variant="solid", size="sm", on_press=app.confirm_auth),
         ],
     )
 
 
-__all__ = ["COLUMNS", "build", "bulk_modal", "link_modal"]
+__all__ = ["COLUMNS", "build", "bulk_modal", "auth_modal"]

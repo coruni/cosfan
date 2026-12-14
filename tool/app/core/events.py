@@ -25,7 +25,7 @@ class EventType(str, Enum):
     ITEM = "item"
     DONE = "done"
     ERROR = "error"
-    #: 一个输入源展开成多条待处理项（图站列表 → 多套作品）。
+    #: 一个输入源展开成多条待处理项（Telegram 频道 → 多个文件）。
     #: 界面据此把「一行来源」替换成「一行一套」，用户才看得到到底采了几条。
     PLAN = "plan"
     #: 回填某一条的行资料（coser / 作品 / 角色），采集解析出什么就填什么。

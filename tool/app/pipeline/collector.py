@@ -31,7 +31,7 @@ class CollectedItem:
     origin: str = ""
     #: 采集阶段附加的元信息（标题、来源站等）
     meta: dict[str, str] = field(default_factory=dict)
-    #: 界面行标识：一个来源展开成多条时（图站列表 → 多套作品），
+    #: 界面行标识：一个来源展开成多条时（频道 → 多个文件），
     #: 用它把事件路由到各自的表格行。空表示与 origin 共用一行。
     row_key: str = ""
 
@@ -64,7 +64,7 @@ class SourceAdapter(abc.ABC):
         """把源转成 CollectedItem 列表。
 
         on_progress 是可选的 (百分比, 说明)；本地与网盘分享采集用不上，
-        图站采集在下载大文件时用它回报进度。
+        Telegram 采集在下载大文件时用它回报进度。
 
         on_plan 是可选的展开预告：一个来源会分出多条时，先把这个清单交出去，
         界面才能立刻显示「一共几条」，而不是等全部采完才看到结果。
@@ -186,11 +186,10 @@ SOURCES: dict[str, type[SourceAdapter]] = {
     WebSource.kind: WebSource,
 }
 
-#: 图站采集器等依赖网络模块的采集器延迟导入。
-#: 放在这里而不是模块底部 import，避免 galleryepic 反过来导入
-#: collector 时形成循环。
+#: Telegram 采集器依赖 telethon（可选安装），延迟导入避免没装依赖时
+#: 连本地采集也用不了，同时规避反向 import 形成循环。
 _LAZY_SOURCES = {
-    "galleryepic": (".galleryepic", "GalleryEpicSource"),
+    "telegram": (".telegram", "TelegramSource"),
 }
 
 

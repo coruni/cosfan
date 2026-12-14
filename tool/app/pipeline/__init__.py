@@ -6,8 +6,8 @@
     flatten    目录展平、类别分组、序号重命名
     exif       EXIF 读取 / 定位清除 / 方向纠正（字节级手术，不重编码）
     packer     双段打包（.7z.lz4）
-    collector  采集器（本地 / 百度分享 / 网页占位）
-    galleryepic 图站采集（留空即从最新列表开始）
+    collector  采集器（本地 / 百度分享 / Telegram / 网页占位）
+    telegram   Telegram 文件采集（消息链接 / 频道批量）
     runner     编排器
 """
 

@@ -23,7 +23,6 @@ from __future__ import annotations
 import threading
 import time
 import traceback
-import webbrowser
 from functools import partial
 from pathlib import Path
 from typing import Any
@@ -45,7 +44,6 @@ from ..core.events import Event, EventBus, EventType
 from ..core.logging_setup import setup_logging
 from ..netdisk import available_kinds
 from ..netdisk import create as create_storage
-from ..pipeline.galleryepic import AUTO_SOURCE
 from ..pipeline.runner import STAGES, Pipeline
 from ..site.client import SiteClient
 from .bridge import WAKE, EventBridge
@@ -143,11 +141,13 @@ class CollectionApp(pz.App):
         # --- 弹窗
         self.bulk_open = False
         self.bulk_text = ""
-        self.link_request: dict[str, Any] | None = None
-        self.link_text = ""
-        self.link_status = ""
-        self._link_answer: threading.Event | None = None
-        self._link_value = ""
+        # Telegram 登录验证码 / 两步验证密码：worker 线程发起请求，UI 弹窗收输入
+        self.auth_request: dict[str, Any] | None = None
+        self.auth_text = ""
+        self.auth_status = ""
+        self._auth_answer: threading.Event | None = None
+        self._auth_value = ""
+        self.telegram_status = "未登录"
 
         # --- 设置表单 / 存储
         self.form: dict[str, str] = {}
@@ -159,9 +159,8 @@ class CollectionApp(pz.App):
         self.storage_tint: dict[str, str] = {}
         self.storage_busy: dict[str, bool] = {}
         self.toolchain_text = ""
-        #: 浏览器验证（CDP）的状态：正在开浏览器 / 最近一次结果
-        self.cdp_busy = False
-        self.cdp_status = ""
+        #: Telegram 登录是否正在进行（设置页按钮防重复点）
+        self.telegram_busy = False
         #: 设置页当前分段（太长的一页切成几段，进来只看一段）
         self.settings_section = "basic"
 
@@ -177,7 +176,7 @@ class CollectionApp(pz.App):
     # ---------------------------------------------------------------- 视图
 
     def view(self) -> Any:
-        # 序号按「表格里的第几行」算，不用内部 id：图站展开会替换原行，
+        # 序号按「表格里的第几行」算，不用内部 id：频道展开会替换原行，
         # 直接显示 id 会从 2 开始跳号，看着像丢了数据。
         for index, row in enumerate(self.rows, start=1):
             row.seq = index
@@ -202,8 +201,8 @@ class CollectionApp(pz.App):
         dialog = None
         if self.bulk_open:
             dialog = collection.bulk_modal(self)
-        elif self.link_request is not None:
-            dialog = collection.link_modal(self)
+        elif self.auth_request is not None:
+            dialog = collection.auth_modal(self)
         return ui.dialog_layer(shell, dialog)
 
     def _page_view(self, page: str) -> Any:
@@ -336,7 +335,7 @@ class CollectionApp(pz.App):
         return {
             "local": "粘贴目录 / 压缩包路径，回车添加",
             "baidu_share": "粘贴 https://pan.baidu.com/s/xxxx 链接，回车添加",
-            "galleryepic": "图站链接 / 数字 ID；留空直接点「开始处理」即采最新",
+            "telegram": "粘贴 t.me 消息链接（单个文件）或频道链接（批量），回车添加",
         }.get(self.kind, "粘贴地址，回车添加")
 
     def set_add_text(self, text: str) -> None:
@@ -344,21 +343,6 @@ class CollectionApp(pz.App):
 
     def set_kind(self, label: str) -> None:
         self.kind = KIND_OF_LABEL.get(label, self.kind)
-
-    def _purge_auto_rows(self) -> None:
-        """清掉「图站最新列表（自动）」占位行。
-
-        「从最新一页开始」是个执行方式，不是一件作品，表格里不该占一行：
-        采到列表就直接按套列出，采不到就在状态栏报错。旧会话留下的占位
-        行（或从别处灌进来的）在这里顺手抹掉。
-        """
-        stale = [row for row in self.rows if row.origin.strip() == AUTO_SOURCE]
-        if not stale:
-            return
-        self.rows = [row for row in self.rows if row.origin.strip() != AUTO_SOURCE]
-        if any(self.selected is row for row in stale):
-            self.selected = None
-        self._reindex()
 
     def set_share_password(self, text: str) -> None:
         self.share_password = text
@@ -628,40 +612,24 @@ class CollectionApp(pz.App):
             self._push_log("已有任务在运行，请等待或先取消", "warn")
             return
 
-        # 「最新列表」不该在表格里留痕：开始前先清掉占位行
-        self._purge_auto_rows()
-
         rows = [row for row in self.rows if row.origin.strip()]
-        # 图站采集不需要填 ID：空队列直接按「最新列表」跑，不建任何占位行
-        auto = not rows and self.kind == "galleryepic"
-        if not rows and not auto:
-            self._push_log("请先添加来源（目录 / 压缩包 / 分享链接）", "warn")
+        if not rows:
+            self._push_log("请先添加来源（目录 / 压缩包 / Telegram 链接）", "warn")
             return
-        sources = [row.origin for row in rows] or [AUTO_SOURCE]
+        sources = [row.origin for row in rows]
 
         if self.kind == "local":
             missing = [row.origin for row in rows if not Path(row.origin).expanduser().exists()]
             if missing:
                 self._push_log(f"以下路径不存在：{', '.join(missing[:3])}", "error")
                 return
-        elif self.kind == "galleryepic":
-            from ..pipeline.galleryepic import GalleryEpicError, parse_source
+        elif self.kind == "telegram":
+            from ..pipeline.telegram import TelegramError, is_telegram_link
 
-            settings = self.settings
-            invalid = []
-            for row in rows:
-                try:
-                    parse_source(
-                        row.origin,
-                        base_url=settings.galleryepic_base_url,
-                        default_locale=settings.galleryepic_locale,
-                    )
-                except GalleryEpicError:
-                    invalid.append(row.origin)
+            invalid = [row.origin for row in rows if not is_telegram_link(row.origin)]
             if invalid:
-                self._push_log(f"以下图站输入无法识别：{', '.join(invalid[:3])}", "warn")
-            # rows 为空 = 从最新列表开始，不属于「全部输入无效」
-            if rows and len(invalid) == len(rows):
+                self._push_log(f"以下不是 Telegram 链接：{', '.join(invalid[:3])}", "warn")
+            if len(invalid) == len(rows):
                 return
 
         self.save_settings(quiet=True)
@@ -687,7 +655,7 @@ class CollectionApp(pz.App):
             share_password=self.share_password.strip(),
             archive_password=self.settings.archive_password,
             overrides=overrides,
-            # 图站展开出来的行只在运行时才有，overrides 那份快照拿不到它们，
+            # 频道展开出来的行只在运行时才有，overrides 那份快照拿不到它们，
             # 这里补一个现查：每行单独补的 coser / 作品 / 角色也能生效。
             override_of=self._live_meta,
         )
@@ -696,8 +664,8 @@ class CollectionApp(pz.App):
             self.settings,
             self.bus,
             rename_before_flatten=self.settings.rename_before_flatten,
-            request_link=self.request_link,
-            interactive=True,
+            request_code=self.request_code,
+            request_password=self.request_password,
         )
 
         # 队列重置：只动这一次会被处理的行，其它行保持原样
@@ -715,9 +683,8 @@ class CollectionApp(pz.App):
 
         self.stages = {key: StageState() for key, _ in STAGES}
         self.progress = 0.0
-        # 空队列跑图站时，表格里一行都没有，进度只能靠状态栏说清楚
-        self.progress_label = "正在读取图站列表…" if auto else "启动中…"
-        self.status_text = "正在读取图站列表…" if auto else "运行中…"
+        self.progress_label = "启动中…"
+        self.status_text = "运行中…"
         self.running = True
         self._cancel = pipeline.cancel
 
@@ -728,12 +695,9 @@ class CollectionApp(pz.App):
             daemon=True,
         )
         self._worker.start()
-        if auto:
-            self._push_log("开始采集图站最新列表：取到列表后按作品列成行", "info")
-        else:
-            self._push_log(
-                f"开始处理 {len(rows)} 行（{KIND_LABEL.get(self.kind, self.kind)}）", "info"
-            )
+        self._push_log(
+            f"开始处理 {len(rows)} 行（{KIND_LABEL.get(self.kind, self.kind)}）", "info"
+        )
 
     def _live_meta(self, key: str) -> SourceMeta | None:
         """按行标识现查手填资料，供流水线在 worker 线程里读。
@@ -771,78 +735,123 @@ class CollectionApp(pz.App):
         self.status_text = "正在取消…"
         self._push_log("已请求取消，等待当前步骤结束…", "warn")
 
-    def request_link(self, gallery_id: int, download_url: str, *, cancel: Any = None) -> str:
-        """工作线程调用：让 UI 弹窗要链接，阻塞等用户答复。"""
+    # ---- Telegram 登录交互 ----
+
+    def _ask_secret(self, label: str, hint: str) -> str:
+        """工作线程调用：弹 UI 输入框收验证码 / 密码，阻塞等用户提交。"""
         answer = threading.Event()
-        self._link_answer = answer
-        self._link_value = ""
-        self.link_text = ""
-        self.link_status = ""
+        self._auth_answer = answer
+        self._auth_value = ""
+        self.auth_text = ""
+        self.auth_status = hint
         try:
-            pz.post(lambda: self._open_link_request(gallery_id, download_url))
+            pz.post(
+                lambda: setattr(
+                    self,
+                    "auth_request",
+                    {"label": label, "hint": hint},
+                )
+            )
         except Exception:  # noqa: BLE001 - 界面已关闭
             return ""
-
         while not answer.wait(0.2):
-            if cancel is not None and cancel.cancelled:
-                self.link_request = None
-                self._link_answer = None
+            # 用户点了取消（auth_request 被清掉且 answer 尚未 set）或界面关闭
+            if self.auth_request is None and not answer.is_set():
                 return ""
-            if not self.running:
-                return ""
-        self._link_answer = None
-        return self._link_value
+        self._auth_answer = None
+        return self._auth_value
 
-    def _open_link_request(self, gallery_id: int, download_url: str) -> None:
-        self.link_request = {"gallery_id": gallery_id, "download_url": download_url}
+    def request_code(self) -> str:
+        return self._ask_secret("验证码", "验证码已发到你的 Telegram，填入后点「确定」")
+
+    def request_password(self) -> str:
+        return self._ask_secret("两步验证密码", "账号开启了两步验证，请输入密码")
+
+    def set_auth_text(self, text: str) -> None:
+        self.auth_text = text
+
+    def confirm_auth(self, *_args: Any) -> None:
+        self._auth_value = str(self.auth_text or "").strip()
+        self.auth_request = None
+        if self._auth_answer is not None:
+            self._auth_answer.set()
+
+    def cancel_auth(self, *_args: Any) -> None:
+        self._auth_value = ""
+        self.auth_request = None
+        if self._auth_answer is not None:
+            self._auth_answer.set()
+
+    def check_telegram_login(self, *_args: Any) -> None:
+        """检查 session 是否已登录（只读，不弹窗）。"""
+        from ..pipeline.telegram import TelegramError, make_client
+
         try:
-            webbrowser.open(download_url, new=2)
-        except Exception:  # noqa: BLE001 - 打不开浏览器就等用户手动开
-            self.link_status = "未能自动打开浏览器，请复制上面的地址"
-
-    def set_link_text(self, text: str) -> None:
-        self.link_text = text
-
-    def open_download_page(self, *_args: Any) -> None:
-        url = str((self.link_request or {}).get("download_url", ""))
-        if not url:
+            client = make_client(self.settings)
+        except TelegramError as exc:
+            self.telegram_status = f"未配置：{exc}"
+            self._push_log(f"Telegram 登录检查：{exc}", "warn")
             return
         try:
-            webbrowser.open(url, new=2)
-        except Exception:  # noqa: BLE001
-            self.link_status = "未能打开浏览器，请手动复制上面的地址"
+            client.connect()
+            ok = client.is_user_authorized()
+            self.telegram_status = "已登录" if ok else "未登录（点「登录」收验证码）"
+            self._push_log(f"Telegram 登录状态：{self.telegram_status}", "success" if ok else "warn")
+        except Exception as exc:  # noqa: BLE001
+            self.telegram_status = f"检查失败：{exc}"
+            self._push_log(f"Telegram 登录检查失败：{exc}", "error")
+        finally:
+            try:
+                client.disconnect()
+            except Exception:  # noqa: BLE001
+                pass
 
-    def paste_link(self, *_args: Any) -> Any:
-        return pz.Clipboard.paste(then=self._on_pasted)
-
-    def _on_pasted(self, text: str) -> None:
-        value = str(text or "").strip()
-        if not value:
-            self.link_status = "剪贴板里没有文本"
+    def login_telegram(self, *_args: Any) -> None:
+        """设置页「登录」按钮：读取表单里的凭据，走一次验证码登录。"""
+        if self.telegram_busy:
             return
-        self.link_text = value
-        self.link_status = "已读取剪贴板，点「确定」继续"
-
-    def confirm_link(self, *_args: Any) -> None:
-        from ..pipeline.galleryepic import extract_link, is_galleryepic_url
-
-        link = extract_link(self.link_text)
-        if is_galleryepic_url(link):
-            self.link_status = "这是图站页面地址；请复制点击 TeraBox / PikPak 后的链接"
+        self.save_settings(quiet=True)
+        if not self.settings.telegram_phone.strip():
+            self.telegram_status = "请先填手机号"
+            self._push_log("Telegram 登录：请先填写手机号", "warn")
             return
-        if not link:
-            self.link_status = "没识别到链接，请粘贴完整的 TeraBox / PikPak 地址"
-            return
-        self._link_value = link
-        self.link_request = None
-        if self._link_answer is not None:
-            self._link_answer.set()
+        self.telegram_busy = True
+        self.telegram_status = "正在发送验证码…"
+        self.running = True  # 让 _ask_secret 的等待循环保持有效
 
-    def skip_link(self, *_args: Any) -> None:
-        self._link_value = ""
-        self.link_request = None
-        if self._link_answer is not None:
-            self._link_answer.set()
+        def worker() -> None:
+            from ..pipeline.telegram import TelegramError, ensure_authorized, make_client
+
+            client = None
+            try:
+                client = make_client(self.settings)
+                client.connect()
+                ensure_authorized(
+                    client,
+                    self.settings,
+                    request_code=self.request_code,
+                    request_password=self.request_password,
+                    on_log=lambda m: self._push_log(m, "info"),
+                )
+                self.telegram_status = "已登录"
+                self._push_log("Telegram 登录成功，session 已保存", "success")
+            except TelegramError as exc:
+                self.telegram_status = f"登录失败：{exc}"
+                self._push_log(f"Telegram 登录失败：{exc}", "error")
+            except Exception as exc:  # noqa: BLE001
+                self.telegram_status = f"登录失败：{exc}"
+                self._push_log(f"Telegram 登录失败：{exc}", "error")
+            finally:
+                if client is not None:
+                    try:
+                        client.disconnect()
+                    except Exception:  # noqa: BLE001
+                        pass
+                self.telegram_busy = False
+                self.running = False
+                self.auth_request = None
+
+        threading.Thread(target=worker, name="telegram-login", daemon=True).start()
 
     # ---------------------------------------------------------------- 事件处理
 
@@ -988,7 +997,7 @@ class CollectionApp(pz.App):
     # ---------------------------------------------------------------- 展开
 
     def _apply_plan(self, payload: dict[str, Any]) -> None:
-        """一行来源展开成多行：图站列表 → 一套一行。
+        """一行来源展开成多行：Telegram 频道 → 一个文件一行。
 
         用户不用等采集跑完才知道总条数，也不会只看到一个总来源。
         原行上手动填过的 coser / 作品 / 角色会带到每一行，
@@ -1013,7 +1022,7 @@ class CollectionApp(pz.App):
             row = SourceRow(
                 id=self._take_id(),
                 origin=key,
-                kind="galleryepic",
+                kind="telegram",
                 display=str(entry.get("name") or "").strip(),
             )
             if parent is not None:
@@ -1036,7 +1045,7 @@ class CollectionApp(pz.App):
 
         self._reindex()
         self._push_log(
-            f"图站清单已列出 {len(fresh)} 套：一行一套，可逐条看采集与发布状态",
+            f"频道已列出 {len(fresh)} 个文件：一行一个，可逐条看采集与打包状态",
             "event",
         )
 
@@ -1202,17 +1211,10 @@ class CollectionApp(pz.App):
             "site_content_template": s.site_content_template,
             "share_password": s.share_password,
             "share_platform": s.share_platform,
-            "galleryepic_base_url": s.galleryepic_base_url,
-            "galleryepic_locale": s.galleryepic_locale or "zh",
-            "galleryepic_max_pages": str(s.galleryepic_max_pages),
-            "galleryepic_max_items": str(s.galleryepic_max_items),
-            "galleryepic_download_mode": s.galleryepic_download_mode or "auto",
-            "galleryepic_order": s.galleryepic_order or "reverse",
-            "galleryepic_terabox_cookie": s.galleryepic_terabox_cookie,
-            "galleryepic_cookie": s.galleryepic_cookie,
-            "galleryepic_cdp_port": str(s.galleryepic_cdp_port),
-            "galleryepic_cdp_browser": s.galleryepic_cdp_browser or "auto",
-            "galleryepic_link_cache_hours": str(s.galleryepic_link_cache_hours),
+            "telegram_api_id": s.telegram_api_id,
+            "telegram_api_hash": s.telegram_api_hash,
+            "telegram_phone": s.telegram_phone,
+            "telegram_channel_limit": str(s.telegram_channel_limit),
             "download_retries": str(s.download_retries),
             "upload_retries": str(s.upload_retries),
             "chunk_size_mb": str(s.chunk_size_mb),
@@ -1230,9 +1232,7 @@ class CollectionApp(pz.App):
                 "site_auto_publish",
                 "site_nsfw",
                 "share_permanent",
-                "galleryepic_cdp_enabled",
-                "galleryepic_reuse_link_cache",
-                "galleryepic_skip_downloaded",
+                "telegram_skip_downloaded",
                 "cleanup_after_pack",
             )
         }
@@ -1332,35 +1332,14 @@ class CollectionApp(pz.App):
             s.share_password = f.get("share_password", "").strip()
             s.share_platform = f.get("share_platform", "")
 
-            s.galleryepic_base_url = (
-                f.get("galleryepic_base_url", "").strip() or "https://galleryepic.xyz"
+            s.telegram_api_id = f.get("telegram_api_id", "").strip()
+            s.telegram_api_hash = f.get("telegram_api_hash", "").strip()
+            s.telegram_phone = f.get("telegram_phone", "").strip()
+            s.telegram_channel_limit = int_of(
+                f.get("telegram_channel_limit", ""), s.telegram_channel_limit, 1, 500
             )
-            s.galleryepic_locale = f.get("galleryepic_locale", "zh") or "zh"
-            s.galleryepic_max_pages = int_of(
-                f.get("galleryepic_max_pages", ""), s.galleryepic_max_pages, 0, 200
-            )
-            s.galleryepic_max_items = int_of(
-                f.get("galleryepic_max_items", ""), s.galleryepic_max_items, 0, 1000
-            )
-            s.galleryepic_download_mode = f.get("galleryepic_download_mode", "auto") or "auto"
-            s.galleryepic_order = f.get("galleryepic_order", "reverse") or "reverse"
-            s.galleryepic_terabox_cookie = f.get("galleryepic_terabox_cookie", "").strip()
-            s.galleryepic_cookie = f.get("galleryepic_cookie", "").strip()
-            s.galleryepic_cdp_port = int_of(
-                f.get("galleryepic_cdp_port", ""), s.galleryepic_cdp_port, 1024, 65535
-            )
-            s.galleryepic_cdp_browser = f.get("galleryepic_cdp_browser", "auto") or "auto"
-            s.galleryepic_reuse_link_cache = self.flags.get(
-                "galleryepic_reuse_link_cache", s.galleryepic_reuse_link_cache
-            )
-            s.galleryepic_skip_downloaded = self.flags.get(
-                "galleryepic_skip_downloaded", s.galleryepic_skip_downloaded
-            )
-            s.galleryepic_link_cache_hours = int_of(
-                f.get("galleryepic_link_cache_hours", ""),
-                s.galleryepic_link_cache_hours,
-                1,
-                720,
+            s.telegram_skip_downloaded = self.flags.get(
+                "telegram_skip_downloaded", s.telegram_skip_downloaded
             )
 
             s.storages = self._collect_storages()
@@ -1414,55 +1393,10 @@ class CollectionApp(pz.App):
         if not status.ready:
             self.status_text = "⚠ 未找到 7z，无法打包"
 
-    # ---------------------------------------------------------------- 浏览器验证
+    # ---------------------------------------------------------------- 设置分段
 
     def set_settings_section(self, key: str) -> None:
         self.settings_section = key
-
-    def test_galleryepic_cdp(self, *_args: Any) -> None:
-        """手动跑一次 CDP 验证：打开浏览器、拿到 cf_clearance 就记进表单。"""
-        if self.cdp_busy:
-            return
-        self.cdp_busy = True
-        self.cdp_status = "正在打开浏览器…"
-
-        base = self.form.get("galleryepic_base_url", "").strip() or "https://galleryepic.xyz"
-        locale = self.form.get("galleryepic_locale", "").strip() or "zh"
-        port = self.form.get("galleryepic_cdp_port", "").strip() or "9222"
-        browser = self.form.get("galleryepic_cdp_browser", "").strip() or "auto"
-        url = f"{base.rstrip('/')}/{locale}"
-
-        from ..core.config import STATE_DIR
-
-        def work() -> str:
-            from ..pipeline import cdp
-
-            try:
-                result = cdp.obtain(
-                    url,
-                    port=max(1024, int(port)),
-                    prefer_browser=browser,
-                    profile_dir=STATE_DIR / "cdp-profile",
-                    timeout=120.0,
-                    on_log=lambda line: pz.post(lambda: self._push_log(line, "info")),
-                )
-            except Exception as exc:  # noqa: BLE001 - 交给回调展示
-                raise RuntimeError(str(exc)) from exc
-            cookies = result.cookie_header()
-            return cookies
-
-        def done(result: Any, error: Exception | None) -> None:
-            self.cdp_busy = False
-            if error is not None:
-                self.cdp_status = f"✗ {error}"
-                self._push_log(f"浏览器验证失败: {error}", "error")
-                return
-            cookies = str(result or "")
-            self.cdp_status = "✓ 已拿到验证 Cookie，可点「保存设置」固化"
-            self.set_form("galleryepic_cookie", cookies)
-            self._push_log("浏览器验证通过，cookie 已填入设置（记得保存）", "success")
-
-        self._run_async(work, done)
 
     # ---------------------------------------------------------------- 存储 / 站点探测
 

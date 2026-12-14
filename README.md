@@ -55,6 +55,104 @@ npm run build
 HOST=0.0.0.0 PORT=4321 node ./dist/server/entry.mjs
 ```
 
+### 独立部署包 standalone（推荐，目标机需 Node）
+
+把构建产物 + 依赖清单打成一个轻量目录（约 4 MB，**不含 node_modules**）。依赖在目标机现场安装，让 `sharp` 等原生模块按目标平台生成，避免跨平台二进制错配：
+
+```bash
+npm run build              # 1) 先构建 Astro 产物
+npm run build:standalone   # 2) 打包，产出 ./release-standalone/
+```
+
+`release-standalone/` 目录结构：
+
+```
+release-standalone/
+├── install.bat / install.sh   首次部署：现场安装生产依赖
+├── start.bat / start.sh       启动（未装依赖会提示先 install）
+├── dist/                      Astro 产物（client + server）
+├── package.json               依赖清单
+├── package-lock.json          锁文件（可复现安装）
+├── .env.example               配置模板
+└── uploads/                   运行时可写目录
+```
+
+部署步骤：
+
+1. 把整个 `release-standalone/` 目录拷到目标机（需 Node 22+）
+2. 运行 `install.bat`（Linux/macOS 为 `sh install.sh`）——内部执行 `npm ci --omit=dev --legacy-peer-deps`，按本机平台安装原生模块
+3. `cp .env.example .env` 后填写 `DATABASE_URL` 等配置，并 `npm run db:push` 建表（建表需 dev 依赖，或在开发机完成）
+4. 在目录内运行 `start.bat`（Linux/macOS 为 `sh start.sh`）
+5. 用 `PORT` / `HOST` 环境变量改监听地址
+
+> 依赖现场安装需要目标机能联网访问 npm；离线环境可先在同平台机器装好 node_modules 再拷贝。
+
+### 单文件二进制打包（目标机无需 Node）
+
+把 Node 运行时 + 全部 JS 代码打进一个可执行文件，目标机不用装 Node、不用 `npm install`、不用 `node_modules`：
+
+```bash
+npm run build          # 1) 先构建 Astro 产物
+npm run build:binary   # 2) 打包成二进制，产出 ./release/
+```
+
+`release/` 目录结构：
+
+```
+release/
+├── cosfan-server.exe   # 单文件可执行（内嵌 Node 22 + 业务代码，约 91 MB）
+├── start.bat           # Windows 启动脚本（Linux/macOS 为 start.sh）
+├── .env.example        # 配置模板
+├── dist/client/        # 静态资源（CSS/JS/图片，exe 从这里读取）
+└── uploads/            # 运行时可写目录（用户上传内容）
+```
+
+部署步骤：
+
+1. 把整个 `release/` 目录拷到目标机
+2. `cp .env.example .env` 后填写 `DATABASE_URL` 等配置
+3. 在 `release/` 目录内双击 `cosfan-server.exe`（或运行 `start.bat` / `sh start.sh`）
+4. 用 `PORT` / `HOST` 环境变量改监听地址，例：`set PORT=8080 && cosfan-server.exe`
+
+工作原理：`esbuild` 把 `dist/server/entry.mjs` 连同依赖打成一个 CJS 文件，再用 Node 22 的 **SEA（Single Executable Application）** 注入到 node 二进制中。配置与 `uploads/` 仍从 `process.cwd()` 读取，因此 exe 需与 `dist/`、`uploads/`、`.env` 同级。
+
+> 限制：
+> - **SEA 不支持跨平台编译**——需要在目标操作系统上构建（Windows 上构建出 `.exe`，Linux 上构建出无扩展名可执行文件）。
+> - `sharp` 的原生 `.node` 模块无法内嵌，仅在「图片高斯模糊预处理」功能触发时按需加载；常规浏览、后台、上传不受影响。若目标机需要该功能，需另行安装对应平台的 sharp 原生包。
+
+**两种方案怎么选：**
+
+| | standalone（推荐） | 单文件二进制 |
+| :-- | :-- | :-- |
+| 目标机需 Node | 是（22+） | 否 |
+| 产物体积 | ~4 MB（目录，不含依赖） | ~91 MB（单文件） |
+| 依赖 | 目标机现场 npm ci（需联网） | 已内嵌，拷来即用 |
+| sharp 图片处理 | 完整可用（按平台现场安装） | 原生模块无法内嵌 |
+| 跨平台 | 无平台错配（现场装） | 需在目标平台打包 |
+
+日常部署优先用 standalone：产物轻、无跨平台二进制错配、功能完整；只有在目标机装不了 Node 或不能联网时才用单文件二进制。
+
+### 站点图标（favicon / og 图）
+
+站点图标统一从 `public/logo.png`（透明底紫色猫耳 SVG 风格图）生成，脚本为 `scripts/gen-favicon.mjs`：
+
+```bash
+npm run gen:favicon     # 换 logo.png 后重新生成整套图标
+```
+
+产物（写入 `public/`）：
+
+| 文件 | 用途 |
+| :-- | :-- |
+| `favicon.ico` | 浏览器标签（内嵌 16/24/32/48 多尺寸） |
+| `favicon.svg` | 现代浏览器矢量图标（内嵌压缩后的 logo） |
+| `favicon-16.png` / `favicon-32.png` | 传统 PNG favicon |
+| `apple-touch-icon.png` | iOS 主屏（180×180，深紫底衬托） |
+| `icon-192.png` / `icon-512.png` | PWA / Organization JSON-LD |
+| `og-image.png` | 社交分享图（1200×630，深紫渐变） |
+
+> logo 主体是紫色，凡需要衬底的场景（iOS 图标、og 图）一律用深紫黑背景 `#1b1636`，避免紫 on 紫导致剪影消融。`BaseLayout.astro` 已声明全部图标 link；`seo.ts` 的 `/og-image.png`、`/icon-192.png` 兜底引用也因此不再 404。
+
 ---
 
 ## 环境变量

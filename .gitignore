@@ -1,5 +1,14 @@
 # build output
 dist/
+# single-executable build workspace & release output
+.sea-build/
+.sea-test/
+release/
+# standalone build workspace & release output
+.standalone-build/
+.standalone-staging/
+.sa-test/
+release-standalone/
 # generated types
 .astro/
 

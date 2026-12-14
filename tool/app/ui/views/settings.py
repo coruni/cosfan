@@ -12,27 +12,6 @@ from ...netdisk import available_kinds
 from ...pipeline.exif import MODES as EXIF_MODES
 from . import common
 
-#: 图站下载方式：(配置值, 界面标签)
-GALLERYEPIC_MODES: list[tuple[str, str]] = [
-    ("auto", "自动（有链接用网盘，否则预览图）"),
-    ("link", "只用网盘链接（原图）"),
-    ("cdn", "只用 CDN 预览图（无人值守）"),
-]
-
-#: 图站采集/发布顺序
-GALLERYEPIC_ORDERS: list[tuple[str, str]] = [
-    ("reverse", "倒序（最近 N 套，旧→新 发布）"),
-    ("oldest", "倒序翻页（从最大页数开始，旧→新）"),
-    ("forward", "正序（新→旧，网站原顺序）"),
-]
-
-#: 过验证用哪个浏览器：(配置值, 界面标签)
-CDP_BROWSERS: list[tuple[str, str]] = [
-    ("auto", "自动（Chrome 优先，其次 Edge）"),
-    ("chrome", "Chrome"),
-    ("edge", "Edge"),
-]
-
 SHARE_PLATFORMS: list[tuple[str, str]] = [("", "跟随第一个启用的存储")] + [
     (cls.kind, cls.label) for cls in available_kinds()
 ]
@@ -45,7 +24,7 @@ SECTIONS: list[tuple[str, str, str]] = [
     ("clean", "清理与整理", "sparkles"),
     ("image", "图片", "image"),
     ("site", "站点", "globe"),
-    ("galleryepic", "图站", "layout-grid"),
+    ("telegram", "Telegram", "send"),
     ("transfer", "分享与传输", "share-2"),
 ]
 
@@ -56,7 +35,7 @@ SECTION_KEYS: dict[str, tuple[str, ...]] = {
     "clean": ("cleaner", "layout"),
     "image": ("avif", "exif"),
     "site": ("site",),
-    "galleryepic": ("galleryepic",),
+    "telegram": ("telegram",),
     "transfer": ("share", "transfer"),
 }
 
@@ -442,146 +421,85 @@ def _share(app: Any) -> Any:
     )
 
 
-def _galleryepic(app: Any) -> Any:
+def _telegram(app: Any) -> Any:
     return ui.settings_group(
-        "图站（GalleryEpic）",
+        "Telegram 文件采集",
         [
-            _pair(
-                _text(
-                    app,
-                    "galleryepic_base_url",
-                    "站点地址",
-                    hint="galleryepic.com 只是导航页，实际站点例如 https://galleryepic.xyz",
-                ),
-                common.form_row(
-                    "页面语言",
-                    common.choice(
-                        [("zh", "中文"), ("en", "English")],
-                        app.form.get("galleryepic_locale", "zh"),
-                        partial(app.set_form, "galleryepic_locale"),
-                    ),
-                    vertical=True,
-                ),
-            ),
-            _pair(
-                _num(app, "galleryepic_max_pages", "最多翻页", hint="0 = 翻到末页", low=0, high=200),
-                _num(app, "galleryepic_max_items", "最多套数", hint="每个输入行", low=0, high=1000),
-            ),
-            common.form_row(
-                "采集与发布顺序",
-                common.choice(
-                    GALLERYEPIC_ORDERS,
-                    app.form.get("galleryepic_order", "reverse"),
-                    partial(app.set_form, "galleryepic_order"),
-                ),
-                description="「最近 N 套」从第 1 页（最新）往回圈范围，再反过来旧→新 发布；"
-                "「从最大页数开始」先探末页、从最旧一页往前翻，适合把全站补齐。"
-                "两种都让最新的一套最后写入站点，旧的不会盖住新的。",
-                vertical=True,
-            ),
-            common.form_row(
-                "下载方式",
-                common.choice(
-                    GALLERYEPIC_MODES,
-                    app.form.get("galleryepic_download_mode", "auto"),
-                    partial(app.set_form, "galleryepic_download_mode"),
-                ),
-                description="下载页用系统浏览器打开：过完人机验证后点 TeraBox / PikPak，"
-                "把链接粘回弹窗。工具不会自动绕过验证。",
-                vertical=True,
-            ),
-            _text(
-                app,
-                "galleryepic_terabox_cookie",
-                "TeraBox Cookie（可选）",
-                hint="匿名下载被拒时，从浏览器复制含 ndus 的 Cookie；只留在本机",
-                secure=True,
-            ),
-            _pair(
-                _flag(
-                    app,
-                    "galleryepic_reuse_link_cache",
-                    "复用已解析的下载链接",
-                    hint="同一作品第二次运行不再要求粘贴链接",
-                ),
-                _num(
-                    app,
-                    "galleryepic_link_cache_hours",
-                    "链接有效期（小时）",
-                    low=1,
-                    high=720,
-                ),
-            ),
-            _flag(
-                app,
-                "galleryepic_skip_downloaded",
-                "跳过已下载的作品",
-                hint="本地文件仍在工作目录时不再下载",
-            ),
-            ui.divider(),
-            ui.heading("人机验证（Cloudflare）", level=5),
             ui.label(
-                "被拦时用一个真实浏览器窗口过验证，再把 Cookie 交给采集器。"
-                "窗口是可见的：需要点「验证你是人类」时，点完这边会自动继续。",
+                "用 Telethon 从 t.me 链接下载文件：单条消息链接下单个文件，频道链接展开成逐条下载。"
+                "api_id / api_hash 到 https://my.telegram.org/apps 申请。",
                 size="sm",
                 color="text_muted",
                 wrap=True,
             ),
-            _flag(
-                app,
-                "galleryepic_cdp_enabled",
-                "自动用浏览器过验证",
-                hint="关闭后只能靠手填 Cookie；采集被拦会直接报错",
-            ),
             _pair(
-                common.form_row(
-                    "浏览器",
-                    common.choice(
-                        CDP_BROWSERS,
-                        app.form.get("galleryepic_cdp_browser", "auto"),
-                        partial(app.set_form, "galleryepic_cdp_browser"),
-                    ),
-                    vertical=True,
-                ),
-                _num(
-                    app,
-                    "galleryepic_cdp_port",
-                    "调试端口",
-                    hint="已有开调试端口的浏览器会直接复用",
-                    low=1024,
-                    high=65535,
-                ),
+                _text(app, "telegram_api_id", "api_id", hint="纯数字，如 12345678"),
+                _text(app, "telegram_api_hash", "api_hash", hint="32 位十六进制字符串", secure=True),
             ),
             common.form_row(
-                "立即验证一次",
+                "手机号",
+                pz.flex(
+                    [
+                        pz.flex_item(
+                            _text(
+                                app,
+                                "telegram_phone",
+                                "手机号",
+                                hint="带国家区号，如 +8613800138000",
+                            ),
+                            grow=1,
+                        ),
+                    ],
+                    gap=8,
+                ),
+                vertical=True,
+            ),
+            ui.divider(),
+            ui.heading("登录", level=5),
+            common.form_row(
+                "登录状态",
                 pz.flex(
                     [
                         ui.button(
-                            "打开浏览器验证",
-                            icon="shield-check",
+                            "登录",
+                            icon="log-in",
                             size="sm",
                             variant="outline",
-                            loading=app.cdp_busy,
-                            on_press=app.test_galleryepic_cdp,
+                            loading=app.telegram_busy,
+                            on_press=app.login_telegram,
                         ),
-                        ui.label(
-                            app.cdp_status or "验证完会把 Cookie 填进下面的输入框",
+                        ui.button(
+                            "检查状态",
+                            icon="refresh-cw",
                             size="sm",
-                            color="text_muted",
-                            wrap=True,
+                            variant="ghost",
+                            on_press=app.check_telegram_login,
                         ),
+                        ui.label(app.telegram_status, size="sm", color="text_muted", wrap=True),
                     ],
                     align="center",
                     gap=10,
                 ),
+                description="首次登录会发验证码到你的 Telegram，弹窗填入即可；"
+                "session 保存在本机 config/state，之后不用重复登录。改完凭据记得先「保存设置」。",
                 vertical=True,
             ),
-            _text(
-                app,
-                "galleryepic_cookie",
-                "站点 Cookie",
-                hint="含 cf_clearance 的整条 Cookie；填了就不会再开浏览器",
-                secure=True,
+            ui.divider(),
+            _pair(
+                _num(
+                    app,
+                    "telegram_channel_limit",
+                    "频道最多翻几条",
+                    hint="1-500，默认 50",
+                    low=1,
+                    high=500,
+                ),
+                _flag(
+                    app,
+                    "telegram_skip_downloaded",
+                    "跳过已下载的文件",
+                    hint="同一消息重复运行时不再下载",
+                ),
             ),
         ],
     )
@@ -639,11 +557,8 @@ def _toolchain(app: Any) -> Any:
 
 
 __all__ = [
-    "CDP_BROWSERS",
     "SECTIONS",
     "EXIF_MODES",
-    "GALLERYEPIC_MODES",
-    "GALLERYEPIC_ORDERS",
     "SHARE_PLATFORMS",
     "build",
 ]
@@ -661,7 +576,7 @@ SECTION_PARTS: dict[str, Any] = {
     "avif": _avif,
     "exif": _exif,
     "site": _site,
-    "galleryepic": _galleryepic,
+    "telegram": _telegram,
     "share": _share,
     "transfer": _transfer,
 }

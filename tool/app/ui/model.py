@@ -15,20 +15,20 @@ from ..pipeline.runner import STAGES
 SOURCE_KINDS: list[tuple[str, str]] = [
     ("local", "本地文件 / 目录"),
     ("baidu_share", "百度分享链接"),
-    ("galleryepic", "GalleryEpic 图站"),
+    ("telegram", "Telegram 文件"),
 ]
 KIND_LABEL: dict[str, str] = dict(SOURCE_KINDS)
 KIND_OF_LABEL: dict[str, str] = {label: key for key, label in SOURCE_KINDS}
-#: 表格里用的短标签（类型列只有 ~90px）
+#: 表格里用的短标签
 KIND_SHORT: dict[str, str] = {
     "local": "本地",
     "baidu_share": "百度",
-    "galleryepic": "图站",
+    "telegram": "TG",
 }
 KIND_ICON: dict[str, str] = {
     "local": "folder",
     "baidu_share": "cloud",
-    "galleryepic": "globe",
+    "telegram": "send",
 }
 
 #: 表格里的行状态
@@ -38,12 +38,6 @@ RUNNING = "处理中"
 DONE = "完成"
 FAILED = "失败"
 MISSING = "未产出"
-
-#: 「不用填 ID」的图站来源占位值（与 pipeline.galleryepic.AUTO_SOURCE 一致）。
-#: 它是内部触发值，不是一件作品：表格里只显示简短的「图站」，
-#: 不出现「图站最新列表（自动）」这类看着像一条采集任务的字样。
-AUTO_ORIGIN = "auto"
-AUTO_LABEL = "图站"
 
 #: 状态 → 徽章配色（Pyzed 的 tint 名）
 STATUS_TINT: dict[str, str] = {
@@ -107,10 +101,10 @@ class SourceRow:
     origin: str
     kind: str = "local"
     #: 表格里的序号（1-based，按当前行序刷新）。与 id 区分开：
-    #: 图站展开会替换原行，id 会跳号，序号不会。
+    #: 频道展开会替换原行，id 会跳号，序号不会。
     seq: int = 0
-    #: 「来源」列的替代显示。图站展开成多行后 origin 是内部行 key（auto::11123），
-    #: 显示作品名更可读；空则回退到 origin 的省略形式。
+    #: 「来源」列的替代显示。频道展开成多行后 origin 是内部行 key，
+    #: 显示文件名更可读；空则回退到 origin 的省略形式。
     display: str = ""
     coser: str = ""
     work: str = ""
@@ -135,8 +129,7 @@ class SourceRow:
     def heading(self, limit: int = 44) -> str:
         """表格「标题」列：这一条到底是什么作品。
 
-        图站展开的行在详情页解析完之前只有占位名（作品 #id），解析完
-        `display` 会换成真实标题；本地文件则退回文件名。
+        频道展开的行 display 是文件名，本地文件则退回文件名。
         """
         text = (self.display or self.coser or guess_name(self.origin)).strip()
         return self._ellipsis(text, limit)
@@ -144,13 +137,11 @@ class SourceRow:
     def short_origin(self, limit: int = 72) -> str:
         """表格「来源」列：这条是从哪儿来的。
 
-        展开行（`原来源::作品ID`）要回到原来源，不然九行都显示内部标识。
+        展开行（`原来源::内部标识`）要回到原来源，不然每行都显示内部标识。
         """
         text = self.origin.strip()
         if ROW_KEY_SEPARATOR in text:
             text = text.rsplit(ROW_KEY_SEPARATOR, 1)[0]
-        if text == AUTO_ORIGIN:
-            return AUTO_LABEL
         if not text:
             return ""
         return self._ellipsis(text, limit)
@@ -188,8 +179,6 @@ def guess_name(origin: str) -> str:
     text = origin.strip().rstrip("\\/")
     if not text:
         return ""
-    if text == AUTO_ORIGIN:
-        return "图站最新"
     for sep in ("\\", "/"):
         if sep in text:
             text = text.rsplit(sep, 1)[-1]
@@ -228,8 +217,6 @@ class SiteCatalog:
 
 
 __all__ = [
-    "AUTO_LABEL",
-    "AUTO_ORIGIN",
     "COLLECTING",
     "DONE",
     "FAILED",
