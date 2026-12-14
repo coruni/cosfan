@@ -16,7 +16,7 @@
  *
  * 注意：本文件**不 import 任何项目内模块**，以便 Node 脚本直接 import 它。
  */
-import defaultsJson from './defaults.json';
+import defaultsJson from './defaults.json' with { type: 'json' };
 
 export interface DefaultConfig {
   /** 配置键，唯一 */

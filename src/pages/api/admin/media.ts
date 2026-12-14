@@ -46,14 +46,18 @@ export async function POST(context: APIContext): Promise<Response> {
     return json({ ok: true, stats, bake });
   }
 
-  // 重建/补齐烘焙模糊图：{ _action:'rebake', ids?: number[], onlyPending?: boolean }
+  // 重建/补齐烘焙模糊图：{ _action:'rebake', ids?: number[], force?: boolean }
   // 只烤「已判定暴露等级」的图：UNREVIEWED 不知道该模糊到什么程度，一律跳过，
   // 等审核判完再补（审核 worker 会直接生成）。
+  //
+  // force = true：连**已有的**烘焙图一起重做（原地覆盖，URL 不变）。
+  // 模糊参数（content_blur_sigma / pixelate / quality）改了之后必须用 force 重做才生效。
   if (action === 'rebake') {
     const db = getDb();
     if (!db) return json({ ok: false, message: '数据库不可用' }, 400);
     const threshold = await loadBlurThreshold();
     if (threshold === 'OFF') return json({ ok: false, message: '烘焙模糊已关闭' }, 400);
+    const force = body.force === true || body.force === 'true';
 
     const rowSelect = { url: true, articleId: true, exposure: true } as const;
     let targets: Array<{ url: string; articleId: number | null }> = [];
@@ -61,11 +65,18 @@ export async function POST(context: APIContext): Promise<Response> {
 
     if (Array.isArray(body.ids) && body.ids.length > 0) {
       const ids = (body.ids as unknown[]).map((v) => Number(v)).filter((n) => Number.isFinite(n) && n > 0);
+      // force 时不过滤 isBaked：已有烘焙图也要挑出来重做
       const rows = await db.mediaAsset.findMany({
-        where: { id: { in: ids.map((n) => BigInt(n)) }, isBaked: false },
+        where: { id: { in: ids.map((n) => BigInt(n)) }, ...(force ? {} : { isBaked: false }) },
         select: rowSelect,
       });
       // 指定 id = 强制烘焙（不要求达到当前阈值），但仍必须已有判定等级
+      const judged = rows.filter((r) => isExposureJudged(r.exposure));
+      unreviewed = rows.length - judged.length;
+      targets = judged.map((r) => ({ url: r.url, articleId: r.articleId ? Number(r.articleId) : null }));
+    } else if (force) {
+      // 全量重做：所有「已判定」的**原图**（含已有烘焙图的原图）
+      const rows = await db.mediaAsset.findMany({ where: { isBaked: false }, select: rowSelect });
       const judged = rows.filter((r) => isExposureJudged(r.exposure));
       unreviewed = rows.length - judged.length;
       targets = judged.map((r) => ({ url: r.url, articleId: r.articleId ? Number(r.articleId) : null }));
@@ -83,15 +94,16 @@ export async function POST(context: APIContext): Promise<Response> {
     if (targets.length === 0) {
       return json({ ok: true, message: `没有需要烘焙的图片${skippedNote}`, baked: 0, skippedUnreviewed: unreviewed });
     }
-    const result = await ensureBakedBatch(targets, threshold);
+    const result = await ensureBakedBatch(targets, threshold, { force });
     let baked = 0;
     for (const r of result.values()) if (r.ok) baked += 1;
     return json({
       ok: true,
-      message: `已烘焙 ${baked}/${targets.length} 张${skippedNote}`,
+      message: `${force ? '已重做' : '已烘焙'} ${baked}/${targets.length} 张${skippedNote}`,
       baked,
       total: targets.length,
       skippedUnreviewed: unreviewed,
+      forced: force,
     });
   }
 

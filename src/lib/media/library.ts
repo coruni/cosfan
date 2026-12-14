@@ -8,7 +8,7 @@
  * - 后台可手动改暴露等级 / 切换烘焙标记
  */
 import { getDb } from '../db/client';
-import { classifyExposure, type ExposureLevel } from './exposure';
+import { classifyExposure, type ExposureLevel, type ModerationOptions } from './exposure';
 import type { ModerationViolation } from '../moderation/client';
 
 export interface RegisterMediaInput {
@@ -67,15 +67,16 @@ export async function registerMediaBatch(
   }
 }
 
-/** 审核完单张图后回填暴露等级 */
+/** 审核完单张图后回填暴露等级（options 为后台可调的审核精度参数） */
 export async function applyModerationToMedia(
   url: string,
   violations: ModerationViolation[],
+  options?: Partial<ModerationOptions>,
 ): Promise<{ exposure: ExposureLevel; score: number } | null> {
   const db = getDb();
   if (!db || !url) return null;
 
-  const { exposure, score } = classifyExposure(violations);
+  const { exposure, score } = classifyExposure(violations, options);
   try {
     await db.mediaAsset.updateMany({
       where: { url },

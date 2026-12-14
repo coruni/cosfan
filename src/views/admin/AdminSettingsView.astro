@@ -56,7 +56,7 @@ const seo = ctx.seo({
   noIndex: true,
 });
 
-type Control = 'switch' | 'image' | 'textarea' | 'secret' | 'text' | 'select' | 's3';
+type Control = 'switch' | 'image' | 'textarea' | 'secret' | 'text' | 'select' | 's3' | 'number';
 
 /**
  * 字段类型判定（顺序有意义）：
@@ -68,6 +68,17 @@ type Control = 'switch' | 'image' | 'textarea' | 'secret' | 'text' | 'select' | 
  * 5. 长文本 / 描述类 → 多行。
  * 6. 其余 → 单行。
  */
+/** 数值型配置：后台用数字输入框渲染 */
+const NUMERIC_CONFIG_KEYS = new Set([
+  'content_moderation_min_confidence',
+  'content_blur_sigma',
+  'content_blur_pixelate',
+  'content_blur_quality',
+  'content_upload_avif_quality',
+  'content_upload_avif_max_edge',
+  'content_upload_avif_effort',
+]);
+
 function controlOf(item: ConfigItem): Control {
   // S3 后端列表用结构化表单，不再让管理员手写 JSON
   if (item.key === 'storage_s3_backends') return 's3';
@@ -76,6 +87,9 @@ function controlOf(item: ConfigItem): Control {
   if (item.key === 'content_nsfw_blur_min_exposure' || item.key === 'storage_mode') {
     return 'select';
   }
+
+  // 数值型参数（审核置信度、模糊强度等）用数字输入框，避免手填出错
+  if (NUMERIC_CONFIG_KEYS.has(item.key)) return 'number';
 
   const value = item.value.toLowerCase();
   if (value === 'true' || value === 'false') return 'switch';
@@ -368,6 +382,14 @@ const itemsJson = JSON.stringify(
                           { value: 'true', label: t('common.on') },
                           { value: 'false', label: t('common.off') },
                         ]}
+                      />
+                    ) : controlOf(item) === 'number' ? (
+                      <Input
+                        id={`cfg-${item.key}`}
+                        type="number"
+                        step={item.key === 'content_moderation_min_confidence' ? '0.05' : '1'}
+                        data-config-value={item.key}
+                        value={item.value}
                       />
                     ) : controlOf(item) === 'textarea' ? (
                       <Textarea

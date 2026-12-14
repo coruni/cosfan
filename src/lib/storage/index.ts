@@ -247,6 +247,35 @@ async function storeLocal(buffer: Buffer, ext: string, now: Date): Promise<Store
   }
 }
 
+/**
+ * 原地覆盖一张已存在的图片。
+ *
+ * 用于「重新烘焙」：模糊参数改了要生效，但**不能换 URL** —— 文章里已经引用了
+ * 原来的烘焙图地址，换名会让历史引用全部失效。所以优先覆盖同一个文件；
+ * 覆盖不了（S3 / 远程地址）时退回新建一份，由调用方更新记录里的 url。
+ */
+export async function overwriteImage(url: string, buffer: Buffer): Promise<StoreResult> {
+  // 只处理本地 /uploads/* —— 远程地址不做覆盖（无法保证幂等，也可能有 CDN 缓存）
+  if (!url || /^https?:\/\//i.test(url) || url.startsWith('data:')) {
+    return { ok: false, storage: 'local', message: '远程地址不支持原地覆盖' };
+  }
+  const uploadsRoot = path.resolve(process.cwd(), 'uploads');
+  const abs = path.resolve(process.cwd(), url.replace(/^\/+/, ''));
+  if (!abs.startsWith(uploadsRoot)) {
+    return { ok: false, storage: 'local', message: '路径不在 uploads 内' };
+  }
+  try {
+    await writeFile(abs, buffer);
+    return { ok: true, url, storage: 'local' };
+  } catch (error) {
+    return {
+      ok: false,
+      storage: 'local',
+      message: error instanceof Error ? error.message : String(error),
+    };
+  }
+}
+
 /** 写入一张图片：按站点存储设置决定本地或多 S3。 */
 export async function storeImage(input: StoreInput): Promise<StoreResult> {
   const cfg = await loadStorageConfig();

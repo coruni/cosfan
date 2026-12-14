@@ -128,6 +128,15 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
           >
             {isZh ? '重建烘焙图' : 'Rebake pending'}
           </Button>
+          <Button
+            variant="outline"
+            size="sm"
+            data-rebake-force
+            data-locale={locale}
+            title={isZh ? '按当前模糊参数重新生成全部烘焙图（含已存在的，原地覆盖）' : 'Regenerate all baked images with current blur settings'}
+          >
+            {isZh ? '按当前参数重做全部' : 'Rebake all'}
+          </Button>
         </div>
       </CardContent>
     </Card>
@@ -293,6 +302,27 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
     } else {
       window.toast?.(r?.message ?? '操作失败', 'error');
       rebakeBtn.disabled = false;
+    }
+  });
+
+  // 按当前模糊参数重做全部（含已存在的，原地覆盖，URL 不变）
+  const rebakeAllBtn = document.querySelector<HTMLButtonElement>('[data-rebake-force]');
+  rebakeAllBtn?.addEventListener('click', async () => {
+    const zh = rebakeAllBtn.dataset.locale === 'zh';
+    const ok = window.confirm(
+      zh
+        ? '将按当前模糊参数重新生成全部烘焙图（原地覆盖，URL 不变）。确定继续？'
+        : 'Regenerate all baked images with current settings (overwrite in place). Continue?',
+    );
+    if (!ok) return;
+    rebakeAllBtn.disabled = true;
+    const r = await postMedia({ _action: 'rebake', force: true });
+    if (r?.ok) {
+      window.toast?.(r.message ?? '完成', 'success');
+      window.location.reload();
+    } else {
+      window.toast?.(r?.message ?? '操作失败', 'error');
+      rebakeAllBtn.disabled = false;
     }
   });
 </script>

@@ -7,6 +7,13 @@
  *
  * 与 openmoderate 的违规类别做映射：审核返回的 violations 里带 name/parent，
  * 这里按关键字归类到暴露等级，并把置信度作为 exposureScore 快照。
+ *
+ * 「识别精度」怎么调（后台 系统设置 → 内容）：
+ *   content_moderation_min_confidence —— 置信度门槛（0~1，默认 0.3）。
+ *     调低 → 更敏感，更多图被判为敏感并生成模糊图（漏放少、误报多）；
+ *     调高 → 更保守，少误报，但弱命中的敏感图可能按 SAFE 处理、直接露原图。
+ *   content_moderation_labels —— 暴露等级关键字表（JSON），可覆盖下面的默认表。
+ *   content_moderation_nsfw_labels —— 命中即把文章标记为 NSFW 的类别（逗号分隔）。
  */
 import type { ModerationViolation } from '../moderation/client';
 
@@ -27,7 +34,12 @@ export const EXPOSURE_RANK: Record<ExposureLevel, number> = {
  * 注意匹配顺序：从强到弱遍历，命中即定档（避免 "partial_nudity" 被 "nudity" 提前吃掉后误判为 EXPLICIT）。
  * 因此显式先放 PARTIAL 的细分词，再放 EXPLICIT。
  */
-const LABEL_RULES: Array<{ level: ExposureLevel; words: string[] }> = [
+export interface LabelRule {
+  level: ExposureLevel;
+  words: string[];
+}
+
+export const DEFAULT_LABEL_RULES: LabelRule[] = [
   // 部分暴露（明确但非全裸）
   {
     level: 'PARTIAL',
@@ -45,14 +57,62 @@ const LABEL_RULES: Array<{ level: ExposureLevel; words: string[] }> = [
   },
 ];
 
+/** 默认置信度门槛：低于此值的违规视为噪声 */
+export const DEFAULT_MIN_CONFIDENCE = 0.3;
+
+/** 判定用的可调参数 */
+export interface ModerationOptions {
+  /** 置信度门槛（0~1） */
+  minConfidence: number;
+  /** 关键字 → 等级规则 */
+  rules: LabelRule[];
+}
+
+export const DEFAULT_MODERATION_OPTIONS: ModerationOptions = {
+  minConfidence: DEFAULT_MIN_CONFIDENCE,
+  rules: DEFAULT_LABEL_RULES,
+};
+
 function normalize(v: ModerationViolation): string {
   return `${v.name ?? ''} ${v.parent ?? ''}`.toLowerCase().replace(/\s+/g, ' ');
 }
 
-/** 判断一条违规属于哪个暴露等级（无匹配返回 null） */
-function levelOfViolation(v: ModerationViolation): ExposureLevel | null {
+/**
+ * 解析后台配置的暴露等级关键字表。
+ *
+ * 配置值是 JSON，形如：
+ *   {"PARTIAL":["topless","lingerie"],"SUGGESTIVE":["bikini"],"EXPLICIT":["nudity","porn"]}
+ * 解析失败 / 等级非法时返回 null（调用方回退默认表），不做静默改写。
+ */
+export function parseLabelRules(raw: string | null | undefined): LabelRule[] | null {
+  if (!raw) return null;
+  let parsed: unknown;
+  try {
+    parsed = JSON.parse(raw);
+  } catch {
+    return null;
+  }
+  if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) return null;
+
+  const rules: LabelRule[] = [];
+  for (const [level, words] of Object.entries(parsed as Record<string, unknown>)) {
+    if (!(EXPOSURE_LEVELS as readonly string[]).includes(level)) continue;
+    if (level === 'UNREVIEWED') continue;
+    if (!Array.isArray(words)) continue;
+    const list = words.map((w) => String(w).trim().toLowerCase()).filter(Boolean);
+    if (list.length === 0) continue;
+    rules.push({ level: level as ExposureLevel, words: list });
+  }
+  return rules.length > 0 ? rules : null;
+}
+
+/**
+ * 判断一条违规属于哪个暴露等级（无匹配返回 null）。
+ * 规则按调用方给定的顺序遍历，命中即定档。
+ */
+function levelOfViolation(v: ModerationViolation, rules: LabelRule[]): ExposureLevel | null {
   const text = normalize(v);
-  for (const rule of LABEL_RULES) {
+  for (const rule of rules) {
     if (rule.words.some((w) => text.includes(w))) return rule.level;
   }
   return null;
@@ -67,24 +127,36 @@ export interface ExposureClassification {
 
 /**
  * 依据审核违规列表归类暴露等级。
+ * - 置信度低于门槛的违规直接忽略（噪声）
  * - 取命中的最高等级
  * - score 取该等级内最高置信度
  * - 无任何暴露类违规 → SAFE
  */
-export function classifyExposure(violations: ModerationViolation[]): ExposureClassification {
+export function classifyExposure(
+  violations: ModerationViolation[],
+  options?: Partial<ModerationOptions>,
+): ExposureClassification {
+  const minConfidence = options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
+  const rules = options?.rules ?? DEFAULT_LABEL_RULES;
+
   let best: ExposureLevel = 'SAFE';
   let bestScore = 0;
   const matched: string[] = [];
 
   for (const v of violations) {
-    const level = levelOfViolation(v);
+    const confidence = Number(v.confidence ?? 0);
+    // 置信度门槛：站点设置的下限与审核服务自带阈值取更严的那个
+    const gate = Math.max(minConfidence, Number(v.threshold ?? 0) || 0);
+    if (confidence < gate) continue;
+
+    const level = levelOfViolation(v, rules);
     if (!level) continue;
     matched.push(v.name);
     if (EXPOSURE_RANK[level] > EXPOSURE_RANK[best]) {
       best = level;
-      bestScore = Number(v.confidence ?? 0);
+      bestScore = confidence;
     } else if (level === best) {
-      bestScore = Math.max(bestScore, Number(v.confidence ?? 0));
+      bestScore = Math.max(bestScore, confidence);
     }
   }
 

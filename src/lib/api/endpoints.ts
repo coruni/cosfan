@@ -11,7 +11,14 @@ import path from 'node:path';
 import { cached, cacheKey, cacheDel, cacheInvalidate } from '../cache';
 import { getChannel, loadPaymentConfig } from '../payment';
 import { enqueueArticleModeration } from '../moderation';
-import { registerMediaAsset, registerMediaBatch, resolveBakedMap, loadBlurThreshold, isBakeEligible } from '../media';
+import {
+  registerMediaAsset,
+  registerMediaBatch,
+  resolveBakedMap,
+  loadBlurThreshold,
+  isBakeEligible,
+  optimizeUploadImage,
+} from '../media';
 import { storeImage } from '../storage';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
@@ -203,12 +210,11 @@ export async function getArticles(
       auth,
       rows.map((row) => row.id),
     );
-    return paged(
-      rows.map((row) => M.mapArticle(row, flags.get(Number(row.id)))),
-      total,
-      page,
-      limit,
-    );
+    const articles = rows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
+    // 列表页封面同样要走烘焙替换：早前列表封面一直是原图，
+    // 没开启「显示敏感内容」也能在列表里看到敏感图的原图封面。
+    await applyNsfwBlurCovers(articles, auth);
+    return paged(articles, total, page, limit);
   };
 
   // 仅匿名请求走缓存，登录态千人千面
@@ -220,7 +226,10 @@ export async function getArticles(
  * 详情页图片按「显示敏感内容」偏好决定原图 / 烘焙模糊图。
  * - 登录用户：读其 nsfwView 偏好；为 true（已开启）则原图直出
  * - 未登录 / 关闭：命中烘焙阈值（且已生成模糊派生图）的图片，用派生图替换原图
- * 只改 article.images 与 cover（详情页用），列表页封面不动。
+ *
+ * 覆盖**图集 + 封面**。
+ * 早前只把 article.images 交给 resolveBakedMap，而封面通常不在图集里，
+ * 于是 bakedMap 里查不到封面 → 封面永远显示原图（没开启「显示敏感内容」也能看到原图封面）。
  */
 async function applyNsfwBlur(article: Article, auth?: AuthContext): Promise<void> {
   const images = article.images ?? [];
@@ -231,10 +240,14 @@ async function applyNsfwBlur(article: Article, auth?: AuthContext): Promise<void
   }
   if (allowOriginal) return;
 
-  const bakedMap = await resolveBakedMap(images);
-  if (bakedMap.size === 0) return;
   const threshold = await loadBlurThreshold();
   if (threshold === 'OFF') return;
+
+  // 封面与图集一起查 —— 漏掉封面就等于封面没做替换
+  const targets = [...images];
+  if (article.cover && !targets.includes(article.cover)) targets.push(article.cover);
+  const bakedMap = await resolveBakedMap(targets);
+  if (bakedMap.size === 0) return;
 
   const blurred: string[] = [];
   const mapped = images.map((src) => {
@@ -247,12 +260,50 @@ async function applyNsfwBlur(article: Article, auth?: AuthContext): Promise<void
     return src;
   });
   article.images = mapped;
+
+  let coverBlurred = false;
   const coverEntry = article.cover ? bakedMap.get(article.cover) : undefined;
   if (article.cover && coverEntry && isBakeEligible(coverEntry.exposure, threshold)) {
     article.cover = coverEntry.bakedUrl;
+    coverBlurred = true;
   }
-  article.nsfwBlurred = blurred.length > 0;
+  // 封面被模糊时也要提示（否则页面看着像没做处理）
+  article.nsfwBlurred = blurred.length > 0 || coverBlurred;
   article.blurredImages = blurred;
+}
+
+/**
+ * 列表页（首页 / 发现 / 搜索 / NSFW 分区 …）的封面替换。
+ *
+ * 列表页只显示封面，不显示图集，所以只替换 cover。
+ * 一次 resolveBakedMap 查全部封面，避免每篇文章一次查询。
+ */
+async function applyNsfwBlurCovers(articles: Article[], auth?: AuthContext): Promise<void> {
+  if (articles.length === 0) return;
+
+  let allowOriginal = false;
+  if (auth?.token) {
+    const cfg = (await getUserConfig(auth)) as Record<string, unknown>;
+    allowOriginal = cfg.nsfwView === true;
+  }
+  if (allowOriginal) return;
+
+  const threshold = await loadBlurThreshold();
+  if (threshold === 'OFF') return;
+
+  const covers = articles.map((a) => a.cover).filter((c): c is string => Boolean(c));
+  if (covers.length === 0) return;
+
+  const bakedMap = await resolveBakedMap(covers);
+  if (bakedMap.size === 0) return;
+
+  for (const article of articles) {
+    if (!article.cover) continue;
+    const entry = bakedMap.get(article.cover);
+    if (entry && isBakeEligible(entry.exposure, threshold)) {
+      article.cover = entry.bakedUrl;
+    }
+  }
 }
 
 export async function getArticle(
@@ -1780,11 +1831,23 @@ export async function uploadFile(file: File, auth: AuthContext) {
 export async function saveUpload(file: File) {
   if (file.size > MAX_UPLOAD_BYTES) return { ok: false, url: undefined as string | undefined, message: '文件超过 20MB' };
 
-  const ext = (MIME_EXT[file.type] ?? (file.name.split('.').pop() ?? 'bin')).toLowerCase();
-  const mime = file.type || EXT_MIME[ext] || 'application/octet-stream';
-  const buffer = Buffer.from(await file.arrayBuffer());
+  const sourceExt = (MIME_EXT[file.type] ?? (file.name.split('.').pop() ?? 'bin')).toLowerCase();
+  const sourceMime = file.type || EXT_MIME[sourceExt] || 'application/octet-stream';
+  const raw = Buffer.from(await file.arrayBuffer());
 
-  const stored = await storeImage({ buffer, ext, mime, filename: file.name || undefined });
+  // 上传即压缩：位图统一转 AVIF（动图 / SVG / sharp 解不了的保持原样）。
+  // 早前这里是原样落盘，用户传 20MB PNG 就真存 20MB PNG。
+  const optimized = await optimizeUploadImage(raw, sourceExt, sourceMime);
+  if (!optimized.converted && optimized.skipped) {
+    console.log(`[upload] ${file.name || sourceMime} 未转 AVIF：${optimized.skipped}`);
+  }
+
+  const stored = await storeImage({
+    buffer: optimized.buffer,
+    ext: optimized.ext,
+    mime: optimized.mime,
+    filename: file.name || undefined,
+  });
   if (!stored.ok || !stored.url) {
     return { ok: false, url: undefined as string | undefined, message: stored.message ?? '上传失败' };
   }
@@ -1795,12 +1858,24 @@ export async function saveUpload(file: File) {
   await registerMediaAsset({
     url,
     filename: file.name || url.split('/').pop() || 'image',
-    mime: file.type || undefined,
-    size: file.size,
+    mime: optimized.mime,
+    size: optimized.size,
+    width: optimized.width,
+    height: optimized.height,
     role: 'OTHER',
   }).catch(() => null);
 
-  return { ok: true, url, storage: stored.storage, backendId: stored.backendId, fallback: stored.fallback };
+  return {
+    ok: true,
+    url,
+    storage: stored.storage,
+    backendId: stored.backendId,
+    fallback: stored.fallback,
+    // 便于前端/采集工具感知压缩效果
+    converted: optimized.converted,
+    originalSize: optimized.originalSize,
+    size: optimized.size,
+  };
 }
 
 export const UPLOADS_DIR = UPLOAD_ROOT;

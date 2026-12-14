@@ -15,6 +15,7 @@ import { env } from '../env';
 import { isModerationConfigured, moderateImageBase64, type ModerationViolation } from './client';
 import { cacheDel, cacheKey } from '../cache';
 import { applyModerationToMedia, classifyExposure, isNsfwLevel, isBakeEligible, ensureBakedBatch, loadBlurThreshold } from '../media';
+import { loadModerationOptions, loadNsfwLabels } from '../media/options';
 
 const MAX_ATTEMPTS = 5;
 const POLL_INTERVAL_MS = 5_000;
@@ -57,11 +58,11 @@ async function urlToBase64(url: string): Promise<string | null> {
   }
 }
 
-/** 判断一条违规是否属于 NSFW 类别 */
-function isNsfwViolation(v: ModerationViolation): boolean {
+/** 判断一条违规是否属于 NSFW 类别（类别列表可在后台「内容」分组里调） */
+function isNsfwViolation(v: ModerationViolation, labels: string[]): boolean {
   const name = v.name.toLowerCase();
   const parent = (v.parent ?? '').toLowerCase();
-  return env.moderation.nsfwLabels.some((label) => {
+  return labels.some((label) => {
     const l = label.toLowerCase();
     return name === l || name.includes(l) || parent === l || parent.includes(l);
   });
@@ -107,6 +108,9 @@ async function runJob(jobId: bigint): Promise<void> {
     // 达到烘焙阈值、需要生成模糊派生图的图片（循环后统一烘焙）
     const bakeTargets: Array<{ url: string; articleId: number }> = [];
     const blurThreshold = await loadBlurThreshold();
+    // 审核精度：置信度门槛 + 暴露等级关键字表（后台可调，改完立即生效）
+    const moderationOptions = await loadModerationOptions();
+    const nsfwLabels = await loadNsfwLabels(env.moderation.nsfwLabels);
 
     if (uniqueUrls.length === 0) {
       // 没有图片：纯文字文章，跳过图片审核（openmoderate 是图片审核）
@@ -134,11 +138,11 @@ async function runJob(jobId: bigint): Promise<void> {
         continue;
       }
       imageResults.push({ url, ok: true, isSafe: r.isSafe, violations: r.violations });
-      if (!r.isSafe && r.violations.some(isNsfwViolation)) imageNsfw = true;
+      if (!r.isSafe && r.violations.some((v) => isNsfwViolation(v, nsfwLabels))) imageNsfw = true;
       // 回填媒体库：该图暴露等级（明确裸露 / 部分暴露 / 擦边 / 安全）
-      const cls = classifyExposure(r.violations);
+      const cls = classifyExposure(r.violations, moderationOptions);
       if (isNsfwLevel(cls.exposure)) imageNsfw = true;
-      void applyModerationToMedia(url, r.violations).catch(() => {});
+      void applyModerationToMedia(url, r.violations, moderationOptions).catch(() => {});
       // 达到烘焙阈值 → 收集，循环结束后统一生成模糊派生图
       if (isBakeEligible(cls.exposure, blurThreshold)) {
         bakeTargets.push({ url, articleId: Number(article.id) });

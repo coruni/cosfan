@@ -19,14 +19,12 @@ import { readFile } from 'node:fs/promises';
 import path from 'node:path';
 import { getDb } from '../db/client';
 import { getPublicConfig } from '../api/endpoints';
-import { storeImage } from '../storage';
+import { storeImage, overwriteImage } from '../storage';
 import { EXPOSURE_RANK, type ExposureLevel } from './exposure';
+import { loadBlurParams, type BlurParams } from './options';
 
 /** 烘焙阈值取值的合法集合 */
 export type BlurThreshold = 'OFF' | 'PARTIAL' | 'EXPLICIT';
-
-/** 模糊半径（px）：既要让人看不清内容，又要能辨认轮廓 */
-const BLUR_SIGMA = 22;
 
 /** 读取当前生效的阈值；非法/缺省回落 PARTIAL */
 export async function loadBlurThreshold(): Promise<BlurThreshold> {
@@ -40,6 +38,44 @@ export async function loadBlurThreshold(): Promise<BlurThreshold> {
     /* 配置读取失败按默认处理 */
   }
   return 'PARTIAL';
+}
+
+/**
+ * 生成烘焙模糊图。
+ *
+ * 单纯的高斯模糊对大特写图仍能看出轮廓，这里叠加**像素化**：
+ * 先把图缩到 1/N 再用 nearest 放大成马赛克，最后叠高斯模糊收边。
+ * 两步都做完之后，脸部轮廓、色块边界这些能定位身份的特征基本消失，
+ * 只剩色块分布 —— 足以判断是成人内容，但认不出是谁。
+ *
+ * 强度可在后台调整：content_blur_sigma / content_blur_pixelate / content_blur_quality。
+ */
+async function renderBlurred(input: Buffer, params: BlurParams): Promise<Buffer> {
+  const sharp = (await import('sharp')).default;
+
+  const meta = await sharp(input).metadata().catch(() => ({ width: undefined, height: undefined }));
+  const width = meta.width ?? 0;
+  const height = meta.height ?? 0;
+
+  // 1) 像素化：缩到 1/N 再用 nearest 放大（马赛克）
+  let source = input;
+  if (params.pixelate > 1 && width > 0 && height > 0) {
+    const smallW = Math.max(1, Math.round(width / params.pixelate));
+    const smallH = Math.max(1, Math.round(height / params.pixelate));
+    const pixelated = await sharp(input)
+      .rotate()
+      .resize(smallW, smallH, { fit: 'fill' })
+      .toBuffer();
+    source = await sharp(pixelated)
+      .resize(width, height, { fit: 'fill', kernel: 'nearest' })
+      .toBuffer();
+  }
+
+  // 2) 高斯模糊收边
+  return sharp(source)
+    .blur(params.sigma)
+    .webp({ quality: params.quality })
+    .toBuffer();
 }
 
 /**
@@ -89,6 +125,7 @@ function resolveUploadPath(url: string): { abs: string | null; rel: string | nul
 export async function ensureBakedBatch(
   items: Array<{ url: string; articleId?: number | null }>,
   threshold?: BlurThreshold,
+  options?: { force?: boolean },
 ): Promise<Map<string, BakeResult>> {
   const out = new Map<string, BakeResult>();
   const db = getDb();
@@ -98,10 +135,14 @@ export async function ensureBakedBatch(
     for (const it of items) out.set(it.url, { ok: false, message: '烘焙已关闭' });
     return out;
   }
+  const params = await loadBlurParams();
 
   for (const item of items) {
     try {
-      out.set(item.url, await bakeOne(db, item.url, item.articleId ?? null));
+      out.set(
+        item.url,
+        await bakeOne(db, item.url, item.articleId ?? null, params, options?.force === true),
+      );
     } catch (error) {
       out.set(item.url, { ok: false, message: error instanceof Error ? error.message : String(error) });
     }
@@ -142,22 +183,29 @@ async function bakedExists(url: string): Promise<boolean> {
   }
 }
 
-/** 生成/复用单张原图的烘焙图 */
+/**
+ * 生成/复用单张原图的烘焙图。
+ *
+ * force = true 时**重做**已有的烘焙图（模糊参数改了要生效就得重做）：
+ * 优先原地覆盖已有文件（URL 不变，文章引用不用改），覆盖不了再落到新文件。
+ */
 async function bakeOne(
   db: NonNullable<ReturnType<typeof getDb>>,
   originalUrl: string,
   articleId: number | null,
+  params?: BlurParams,
+  force = false,
 ): Promise<BakeResult> {
   // 1) 找到原图记录
   const original = await db.mediaAsset.findUnique({ where: { url: originalUrl }, select: { id: true } });
   if (!original) return { ok: false, message: '原图未登记' };
 
-  // 2) 已有派生记录 → 复用（本地文件校验存在；远程地址直接复用）
+  // 2) 已有派生记录 → 复用（本地文件校验存在；远程地址直接复用）；force 时不复用
   const existing = await db.mediaAsset.findFirst({
     where: { bakedFromId: original.id, isBaked: true },
     select: { url: true },
   });
-  if (existing && (await bakedExists(existing.url))) {
+  if (!force && existing && (await bakedExists(existing.url))) {
     return { ok: true, bakedUrl: existing.url, reused: true };
   }
 
@@ -165,28 +213,42 @@ async function bakeOne(
   const input = await readOriginal(originalUrl);
   if (!input) return { ok: false, message: '读取原图失败' };
 
-  const sharp = (await import('sharp')).default;
-  const blurred = await sharp(input)
-    .rotate()
-    .blur(BLUR_SIGMA)
-    .webp({ quality: 72 })
-    .toBuffer();
+  const blurParams = params ?? (await loadBlurParams());
+  const blurred = await renderBlurred(input, blurParams);
 
-  // 4) 按站点存储设置保存（本地 uploads/ 或多 S3 轮询）
-  const filename =
-    `${path.basename(originalUrl.split('?')[0] || 'image').replace(/\.[a-z0-9]+$/i, '') || 'baked'}.webp`;
-  const stored = await storeImage({
-    buffer: blurred,
-    ext: 'webp',
-    mime: 'image/webp',
-    filename,
-  });
-  if (!stored.ok || !stored.url) {
-    return { ok: false, message: stored.message ?? '保存烘焙图失败' };
+  // 4) 保存：force 且已有派生图 → 原地覆盖（URL 不变）；否则新存一份
+  let bakedUrl: string;
+  if (force && existing?.url) {
+    const overwritten = await overwriteImage(existing.url, blurred);
+    if (overwritten.ok && overwritten.url) {
+      bakedUrl = overwritten.url;
+    } else {
+      const stored = await storeImage({
+        buffer: blurred,
+        ext: 'webp',
+        mime: 'image/webp',
+        filename: bakedFilename(originalUrl),
+      });
+      if (!stored.ok || !stored.url) {
+        return { ok: false, message: stored.message ?? '保存烘焙图失败' };
+      }
+      bakedUrl = stored.url;
+    }
+  } else {
+    const stored = await storeImage({
+      buffer: blurred,
+      ext: 'webp',
+      mime: 'image/webp',
+      filename: bakedFilename(originalUrl),
+    });
+    if (!stored.ok || !stored.url) {
+      return { ok: false, message: stored.message ?? '保存烘焙图失败' };
+    }
+    bakedUrl = stored.url;
   }
-  const bakedUrl = stored.url;
 
   // 5) 登记/更新派生记录
+  const sharp = (await import('sharp')).default;
   const meta = await sharp(input).metadata().catch(() => ({ width: undefined, height: undefined }));
   await db.mediaAsset.upsert({
     where: { url: bakedUrl },
@@ -212,6 +274,13 @@ async function bakeOne(
   });
 
   return { ok: true, bakedUrl };
+}
+
+/** 烘焙图文件名（去掉原图扩展名） */
+function bakedFilename(originalUrl: string): string {
+  return (
+    `${path.basename(originalUrl.split('?')[0] || 'image').replace(/\.[a-z0-9]+$/i, '') || 'baked'}.webp`
+  );
 }
 
 /** 上传后烘焙的跳过原因 */
@@ -260,7 +329,7 @@ export async function ensureBakedIfNeeded(
   }
 
   // bakeOne 内部会先查派生记录（存在且文件可用则复用），再决定是否重新生成
-  const result = await bakeOne(db, url, articleId);
+  const result = await bakeOne(db, url, articleId, await loadBlurParams());
   return result.reused ? { ...result, skipped: 'already-baked' } : result;
 }
 
@@ -309,6 +378,11 @@ export async function waitBakeIdle(): Promise<void> {
 /**
  * 批量查询：给定一批原图 url，返回「原图 url → { 烘焙图 url, 原图暴露等级 }」映射。
  * 仅返回已生成派生图的。详情页据此按当前阈值决定是否替换为模糊图。
+ *
+ * 烘焙图 url 带上 `?v=<updatedAt>` 版本号：
+ * 模糊参数改了之后会「原地覆盖」同一个文件（URL 不变，文章引用不受影响），
+ * 但浏览器 / CDN 会拿旧图缓存。加版本号让浏览器强制回源，
+ * 否则管理员明明重做了，用户看到的还是旧的那张浅模糊图。
  */
 export async function resolveBakedMap(
   urls: string[],
@@ -323,12 +397,18 @@ export async function resolveBakedMap(
       select: {
         url: true,
         exposure: true,
-        derivatives: { where: { isBaked: true }, select: { url: true }, take: 1 },
+        derivatives: {
+          where: { isBaked: true },
+          select: { url: true, updatedAt: true },
+          take: 1,
+        },
       },
     });
     for (const o of originals) {
-      const baked = o.derivatives[0]?.url;
-      if (baked) out.set(o.url, { bakedUrl: baked, exposure: o.exposure });
+      const baked = o.derivatives[0];
+      if (!baked) continue;
+      const version = baked.updatedAt ? `?v=${baked.updatedAt.getTime()}` : '';
+      out.set(o.url, { bakedUrl: `${baked.url}${version}`, exposure: o.exposure });
     }
   } catch {
     /* 查询失败则全部按原图 */

@@ -114,6 +114,66 @@
     "remark": "生成烘焙模糊图的最低暴露等级（OFF 关闭 / PARTIAL 部分暴露以上 / EXPLICIT 仅明确裸露）"
   },
   {
+    "key": "content_moderation_min_confidence",
+    "value": "0.3",
+    "group": "content",
+    "remark": "审核置信度门槛 0~1：调低更敏感（更多图被判敏感并模糊），调高更保守（少误报但可能漏放）"
+  },
+  {
+    "key": "content_moderation_labels",
+    "value": "",
+    "group": "content",
+    "remark": "暴露等级关键字表 JSON（留空用内置表）：{\"PARTIAL\":[...],\"SUGGESTIVE\":[...],\"EXPLICIT\":[...]}"
+  },
+  {
+    "key": "content_moderation_nsfw_labels",
+    "value": "",
+    "group": "content",
+    "remark": "命中即把文章标记为 NSFW 的违规类别（逗号分隔，留空用环境变量 OPENMODERATE_NSFW_LABELS）"
+  },
+  {
+    "key": "content_blur_sigma",
+    "value": "40",
+    "group": "content",
+    "remark": "烘焙模糊图的高斯模糊半径（px）：越大越糊，0~200"
+  },
+  {
+    "key": "content_blur_pixelate",
+    "value": "24",
+    "group": "content",
+    "remark": "烘焙模糊图的像素化强度：先缩到 1/N 再放大成马赛克，0 = 关闭（1~64）"
+  },
+  {
+    "key": "content_blur_quality",
+    "value": "50",
+    "group": "content",
+    "remark": "烘焙模糊图的 webp 质量（1~100）"
+  },
+  {
+    "key": "content_upload_avif_enabled",
+    "value": "true",
+    "group": "content",
+    "remark": "上传图片自动转 AVIF 压缩（动图与 SVG 始终原样保留）"
+  },
+  {
+    "key": "content_upload_avif_quality",
+    "value": "62",
+    "group": "content",
+    "remark": "AVIF 质量 1~100：越高越清晰、文件越大"
+  },
+  {
+    "key": "content_upload_avif_max_edge",
+    "value": "2560",
+    "group": "content",
+    "remark": "上传图长边上限（px）：超出则等比缩小，0 = 不缩放"
+  },
+  {
+    "key": "content_upload_avif_effort",
+    "value": "4",
+    "group": "content",
+    "remark": "AVIF 编码强度 0~9：越高压缩率越好但上传更慢"
+  },
+  {
     "key": "payment_alipay_enabled",
     "value": "true",
     "group": "payment",

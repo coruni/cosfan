@@ -5,10 +5,22 @@ export {
   EXPOSURE_LEVELS,
   EXPOSURE_RANK,
   classifyExposure,
+  parseLabelRules,
   isNsfwLevel,
   exposureLabel,
+  DEFAULT_LABEL_RULES,
+  DEFAULT_MIN_CONFIDENCE,
   type ExposureLevel,
+  type LabelRule,
+  type ModerationOptions,
 } from './exposure';
+export {
+  loadModerationOptions,
+  loadNsfwLabels,
+  loadBlurParams,
+  DEFAULT_BLUR_PARAMS,
+  type BlurParams,
+} from './options';
 export {
   registerMediaAsset,
   registerMediaBatch,
@@ -23,6 +35,10 @@ export {
   type MediaListQuery,
   type RegisterMediaInput,
 } from './library';
+export {
+  optimizeUploadImage,
+  type UploadOptimizeResult,
+} from './optimize';
 export {
   loadBlurThreshold,
   isExposureJudged,
