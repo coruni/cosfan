@@ -235,7 +235,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
         { key: 'id', label: 'ID', type: 'id' },
         { key: 'title', label: t('articles.table.article'), type: 'thumb', imageKey: 'cover' },
         { key: 'author', label: t('articles.table.author'), type: 'user' },
-        { key: 'category.name', label: t('articles.table.category'), type: 'text' },
+        { key: 'coser.name', label: t('articles.table.category'), type: 'text' },
         { key: 'work.name', label: t('parodyPage.title'), type: 'text' },
         { key: 'views', label: t('articles.table.viewsLikesComments'), type: 'text' },
         { key: 'status', label: t('users.table.status'), type: 'badge', map },

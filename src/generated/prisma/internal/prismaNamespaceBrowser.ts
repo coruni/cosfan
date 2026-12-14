@@ -210,6 +210,7 @@ export const CharacterScalarFieldEnum = {
   name: 'name',
   description: 'description',
   avatar: 'avatar',
+  background: 'background',
   sort: 'sort',
   workId: 'workId',
   createdAt: 'createdAt'
@@ -240,7 +241,7 @@ export const ArticleScalarFieldEnum = {
   listRequireLogin: 'listRequireLogin',
   viewPrice: 'viewPrice',
   authorId: 'authorId',
-  categoryId: 'categoryId',
+  coserId: 'coserId',
   workId: 'workId',
   characterId: 'characterId',
   createdAt: 'createdAt',

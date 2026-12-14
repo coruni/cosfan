@@ -164,7 +164,7 @@ async function main() {
     console.log('[seed] 用户就绪：admin / editor / demo');
 
     // ---- Coser 分类
-    const categoryIds = {};
+    const coserIds = {};
     for (const category of CATEGORIES) {
       const result = await client.query(
         `INSERT INTO categories (name, slug, description, avatar, cover, background, sort, status, created_at, updated_at)
@@ -181,7 +181,7 @@ async function main() {
           category.sort,
         ],
       );
-      categoryIds[category.name] = result.rows[0].id;
+      coserIds[category.name] = result.rows[0].id;
     }
     console.log(`[seed] Coser 分类 ${CATEGORIES.length} 个`);
 
@@ -258,7 +258,7 @@ async function main() {
       const inserted = await client.query(
         `INSERT INTO articles
            (title, summary, content, cover, views, likes, favorite_count, comment_count,
-            image_count, status, type, is_nsfw, sort, author_id, category_id, work_id, character_id,
+            image_count, status, type, is_nsfw, sort, author_id, coser_id, work_id, character_id,
             created_at, updated_at)
          VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PUBLISHED', $10, false, $11, $12, $13, $14, $15,
                  NOW() - ($16 || ' hours')::interval, NOW() - ($16 || ' hours')::interval)
@@ -276,7 +276,7 @@ async function main() {
           ['mixed', 'photo', 'video'][i % 3],
           200 - i,
           userIds.admin,
-          categoryIds[category.name],
+          coserIds[category.name],
           combo.workId,
           combo.characterId,
           i * 6,

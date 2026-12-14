@@ -30,6 +30,7 @@ from ..core.config import (
     VIDEO_EXTENSIONS,
     AppSettings,
     JobSpec,
+    SourceMeta,
     StorageAccount,
 )
 from ..core.events import Event, EventBus, Level
@@ -226,10 +227,11 @@ class Pipeline:
                 # 行 key 用用户填的原文，采集项名字反而是从路径推出来的，
                 # 两者可能不同（如压缩包 xxx.7z 的 name 是 xxx）。
                 self._source = item.origin or item.name
+                meta = spec.overrides.get(item.origin) or spec.overrides.get(item.name)
                 self._log(f"—— 处理第 {index}/{len(items)} 项: {item.name} ——", Level.INFO)
                 self.bus.emit(Event.item(item.name, "running", source=self._source))
                 try:
-                    outcome = self._process_item(item, work_root, output_root)
+                    outcome = self._process_item(item, work_root, output_root, meta)
                     if outcome.archive:
                         archives.append(outcome.archive)
                     uploads.extend(f"{t.label}:{t.remote_path}" for t in outcome.uploads)
@@ -292,7 +294,13 @@ class Pipeline:
                 Event.item(text, "fail", "采集未产出内容（路径或链接无效）", source=text)
             )
 
-    def _process_item(self, item: CollectedItem, work_root: Path, output_root: Path) -> ItemOutcome:
+    def _process_item(
+        self,
+        item: CollectedItem,
+        work_root: Path,
+        output_root: Path,
+        meta: SourceMeta | None = None,
+    ) -> ItemOutcome:
         """处理一个采集项，跑完全部 13 个阶段。"""
         outcome = ItemOutcome()
 
@@ -388,6 +396,7 @@ class Pipeline:
             item.name,
             image_count=len(outcome.image_urls) or image_count,
             video_count=video_count,
+            meta=meta,
         )
 
         # ---------------- 上传网盘
@@ -536,7 +545,12 @@ class Pipeline:
         return urls
 
     def _write_article_stage(
-        self, name: str, *, image_count: int, video_count: int
+        self,
+        name: str,
+        *,
+        image_count: int,
+        video_count: int,
+        meta: SourceMeta | None = None,
     ) -> ArticleDraft | None:
         self._stage_start("write_article")
         draft = build_draft(
@@ -547,25 +561,47 @@ class Pipeline:
             title_template=self.settings.site_title_template,
             content_template=self.settings.site_content_template,
             nsfw=self.settings.site_nsfw,
+            coser_override=meta.coser if meta else "",
+            work_override=meta.work if meta else "",
+            character_override=meta.character if meta else "",
         )
+        if meta:
+            draft.profile = meta.publish_fields()
 
         if not self._site_ready():
             self._skip("write_article", f"草稿：{draft.title}")
             return None
 
-        found = draft.parts.filled if draft.parts else 0
+        manual = (
+            sum(1 for value in (meta.coser, meta.work, meta.character) if value.strip())
+            if meta
+            else 0
+        )
+        found = min(3, (draft.parts.filled if draft.parts else 0) + manual)
         detail = f"{draft.title}"
         if found < 2:
             detail += "（要素不足，靠兜底分类）"
         self._stage_end("write_article", True, detail)
         self._progress(100, "write_article", draft.title)
+        overrides = [
+            label
+            for label, value in (
+                ("coser", meta.coser if meta else ""),
+                ("作品", meta.work if meta else ""),
+                ("角色", meta.character if meta else ""),
+            )
+            if value.strip()
+        ]
         self._log(
             f"文章草稿：标题「{draft.title}」"
             f"｜coser「{draft.coser or '—'}」"
             f"｜作品「{draft.work or '—'}」"
-            f"｜角色「{draft.character or '—'}」",
+            f"｜角色「{draft.character or '—'}」"
+            + (f"（手动填写：{'/'.join(overrides)}）" if overrides else ""),
             Level.INFO,
         )
+        if draft.profile:
+            self._log(f"随文章提交实体资料：{'、'.join(draft.profile)}", Level.DEBUG)
         return draft
 
     def _share_stage(self, targets: list[UploadedTarget]) -> ShareLink | None:
@@ -645,6 +681,8 @@ class Pipeline:
             "coser": draft.coser,
             "work": draft.work,
             "character": draft.character,
+            # 手动填写的头像 / 背景 / 角色简介；站点只补空字段
+            **draft.profile,
             "tags": draft.tags,
             "type": "mixed",
             "isNsfw": self.settings.site_nsfw,

@@ -36,7 +36,7 @@ export type ArticleAvgAggregateOutputType = {
   imageCount: number | null
   viewPrice: runtime.Decimal | null
   authorId: number | null
-  categoryId: number | null
+  coserId: number | null
   workId: number | null
   characterId: number | null
 }
@@ -51,7 +51,7 @@ export type ArticleSumAggregateOutputType = {
   imageCount: number | null
   viewPrice: runtime.Decimal | null
   authorId: bigint | null
-  categoryId: bigint | null
+  coserId: bigint | null
   workId: bigint | null
   characterId: bigint | null
 }
@@ -78,7 +78,7 @@ export type ArticleMinAggregateOutputType = {
   listRequireLogin: boolean | null
   viewPrice: runtime.Decimal | null
   authorId: bigint | null
-  categoryId: bigint | null
+  coserId: bigint | null
   workId: bigint | null
   characterId: bigint | null
   createdAt: Date | null
@@ -107,7 +107,7 @@ export type ArticleMaxAggregateOutputType = {
   listRequireLogin: boolean | null
   viewPrice: runtime.Decimal | null
   authorId: bigint | null
-  categoryId: bigint | null
+  coserId: bigint | null
   workId: bigint | null
   characterId: bigint | null
   createdAt: Date | null
@@ -136,7 +136,7 @@ export type ArticleCountAggregateOutputType = {
   listRequireLogin: number
   viewPrice: number
   authorId: number
-  categoryId: number
+  coserId: number
   workId: number
   characterId: number
   createdAt: number
@@ -155,7 +155,7 @@ export type ArticleAvgAggregateInputType = {
   imageCount?: true
   viewPrice?: true
   authorId?: true
-  categoryId?: true
+  coserId?: true
   workId?: true
   characterId?: true
 }
@@ -170,7 +170,7 @@ export type ArticleSumAggregateInputType = {
   imageCount?: true
   viewPrice?: true
   authorId?: true
-  categoryId?: true
+  coserId?: true
   workId?: true
   characterId?: true
 }
@@ -197,7 +197,7 @@ export type ArticleMinAggregateInputType = {
   listRequireLogin?: true
   viewPrice?: true
   authorId?: true
-  categoryId?: true
+  coserId?: true
   workId?: true
   characterId?: true
   createdAt?: true
@@ -226,7 +226,7 @@ export type ArticleMaxAggregateInputType = {
   listRequireLogin?: true
   viewPrice?: true
   authorId?: true
-  categoryId?: true
+  coserId?: true
   workId?: true
   characterId?: true
   createdAt?: true
@@ -255,7 +255,7 @@ export type ArticleCountAggregateInputType = {
   listRequireLogin?: true
   viewPrice?: true
   authorId?: true
-  categoryId?: true
+  coserId?: true
   workId?: true
   characterId?: true
   createdAt?: true
@@ -371,7 +371,7 @@ export type ArticleGroupByOutputType = {
   listRequireLogin: boolean
   viewPrice: runtime.Decimal
   authorId: bigint | null
-  categoryId: bigint | null
+  coserId: bigint | null
   workId: bigint | null
   characterId: bigint | null
   createdAt: Date
@@ -423,13 +423,13 @@ export type ArticleWhereInput = {
   listRequireLogin?: Prisma.BoolFilter<"Article"> | boolean
   viewPrice?: Prisma.DecimalFilter<"Article"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
-  categoryId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
+  coserId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
   workId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
   characterId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
   createdAt?: Prisma.DateTimeFilter<"Article"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Article"> | Date | string
   author?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
-  category?: Prisma.XOR<Prisma.CategoryNullableScalarRelationFilter, Prisma.CategoryWhereInput> | null
+  coser?: Prisma.XOR<Prisma.CategoryNullableScalarRelationFilter, Prisma.CategoryWhereInput> | null
   work?: Prisma.XOR<Prisma.WorkNullableScalarRelationFilter, Prisma.WorkWhereInput> | null
   character?: Prisma.XOR<Prisma.CharacterNullableScalarRelationFilter, Prisma.CharacterWhereInput> | null
   images?: Prisma.ArticleImageListRelationFilter
@@ -465,13 +465,13 @@ export type ArticleOrderByWithRelationInput = {
   listRequireLogin?: Prisma.SortOrder
   viewPrice?: Prisma.SortOrder
   authorId?: Prisma.SortOrderInput | Prisma.SortOrder
-  categoryId?: Prisma.SortOrderInput | Prisma.SortOrder
+  coserId?: Prisma.SortOrderInput | Prisma.SortOrder
   workId?: Prisma.SortOrderInput | Prisma.SortOrder
   characterId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   author?: Prisma.UserOrderByWithRelationInput
-  category?: Prisma.CategoryOrderByWithRelationInput
+  coser?: Prisma.CategoryOrderByWithRelationInput
   work?: Prisma.WorkOrderByWithRelationInput
   character?: Prisma.CharacterOrderByWithRelationInput
   images?: Prisma.ArticleImageOrderByRelationAggregateInput
@@ -510,13 +510,13 @@ export type ArticleWhereUniqueInput = Prisma.AtLeast<{
   listRequireLogin?: Prisma.BoolFilter<"Article"> | boolean
   viewPrice?: Prisma.DecimalFilter<"Article"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
-  categoryId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
+  coserId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
   workId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
   characterId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
   createdAt?: Prisma.DateTimeFilter<"Article"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Article"> | Date | string
   author?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
-  category?: Prisma.XOR<Prisma.CategoryNullableScalarRelationFilter, Prisma.CategoryWhereInput> | null
+  coser?: Prisma.XOR<Prisma.CategoryNullableScalarRelationFilter, Prisma.CategoryWhereInput> | null
   work?: Prisma.XOR<Prisma.WorkNullableScalarRelationFilter, Prisma.WorkWhereInput> | null
   character?: Prisma.XOR<Prisma.CharacterNullableScalarRelationFilter, Prisma.CharacterWhereInput> | null
   images?: Prisma.ArticleImageListRelationFilter
@@ -552,7 +552,7 @@ export type ArticleOrderByWithAggregationInput = {
   listRequireLogin?: Prisma.SortOrder
   viewPrice?: Prisma.SortOrder
   authorId?: Prisma.SortOrderInput | Prisma.SortOrder
-  categoryId?: Prisma.SortOrderInput | Prisma.SortOrder
+  coserId?: Prisma.SortOrderInput | Prisma.SortOrder
   workId?: Prisma.SortOrderInput | Prisma.SortOrder
   characterId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -589,7 +589,7 @@ export type ArticleScalarWhereWithAggregatesInput = {
   listRequireLogin?: Prisma.BoolWithAggregatesFilter<"Article"> | boolean
   viewPrice?: Prisma.DecimalWithAggregatesFilter<"Article"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.BigIntNullableWithAggregatesFilter<"Article"> | bigint | number | null
-  categoryId?: Prisma.BigIntNullableWithAggregatesFilter<"Article"> | bigint | number | null
+  coserId?: Prisma.BigIntNullableWithAggregatesFilter<"Article"> | bigint | number | null
   workId?: Prisma.BigIntNullableWithAggregatesFilter<"Article"> | bigint | number | null
   characterId?: Prisma.BigIntNullableWithAggregatesFilter<"Article"> | bigint | number | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Article"> | Date | string
@@ -620,7 +620,7 @@ export type ArticleCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -656,7 +656,7 @@ export type ArticleUncheckedCreateInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -696,7 +696,7 @@ export type ArticleUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -732,7 +732,7 @@ export type ArticleUncheckedUpdateInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -770,7 +770,7 @@ export type ArticleCreateManyInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -824,7 +824,7 @@ export type ArticleUncheckedUpdateManyInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -863,7 +863,7 @@ export type ArticleCountOrderByAggregateInput = {
   listRequireLogin?: Prisma.SortOrder
   viewPrice?: Prisma.SortOrder
   authorId?: Prisma.SortOrder
-  categoryId?: Prisma.SortOrder
+  coserId?: Prisma.SortOrder
   workId?: Prisma.SortOrder
   characterId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -880,7 +880,7 @@ export type ArticleAvgOrderByAggregateInput = {
   imageCount?: Prisma.SortOrder
   viewPrice?: Prisma.SortOrder
   authorId?: Prisma.SortOrder
-  categoryId?: Prisma.SortOrder
+  coserId?: Prisma.SortOrder
   workId?: Prisma.SortOrder
   characterId?: Prisma.SortOrder
 }
@@ -907,7 +907,7 @@ export type ArticleMaxOrderByAggregateInput = {
   listRequireLogin?: Prisma.SortOrder
   viewPrice?: Prisma.SortOrder
   authorId?: Prisma.SortOrder
-  categoryId?: Prisma.SortOrder
+  coserId?: Prisma.SortOrder
   workId?: Prisma.SortOrder
   characterId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -936,7 +936,7 @@ export type ArticleMinOrderByAggregateInput = {
   listRequireLogin?: Prisma.SortOrder
   viewPrice?: Prisma.SortOrder
   authorId?: Prisma.SortOrder
-  categoryId?: Prisma.SortOrder
+  coserId?: Prisma.SortOrder
   workId?: Prisma.SortOrder
   characterId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -953,7 +953,7 @@ export type ArticleSumOrderByAggregateInput = {
   imageCount?: Prisma.SortOrder
   viewPrice?: Prisma.SortOrder
   authorId?: Prisma.SortOrder
-  categoryId?: Prisma.SortOrder
+  coserId?: Prisma.SortOrder
   workId?: Prisma.SortOrder
   characterId?: Prisma.SortOrder
 }
@@ -1010,45 +1010,45 @@ export type ArticleUncheckedUpdateManyWithoutAuthorNestedInput = {
   deleteMany?: Prisma.ArticleScalarWhereInput | Prisma.ArticleScalarWhereInput[]
 }
 
-export type ArticleCreateNestedManyWithoutCategoryInput = {
-  create?: Prisma.XOR<Prisma.ArticleCreateWithoutCategoryInput, Prisma.ArticleUncheckedCreateWithoutCategoryInput> | Prisma.ArticleCreateWithoutCategoryInput[] | Prisma.ArticleUncheckedCreateWithoutCategoryInput[]
-  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutCategoryInput | Prisma.ArticleCreateOrConnectWithoutCategoryInput[]
-  createMany?: Prisma.ArticleCreateManyCategoryInputEnvelope
+export type ArticleCreateNestedManyWithoutCoserInput = {
+  create?: Prisma.XOR<Prisma.ArticleCreateWithoutCoserInput, Prisma.ArticleUncheckedCreateWithoutCoserInput> | Prisma.ArticleCreateWithoutCoserInput[] | Prisma.ArticleUncheckedCreateWithoutCoserInput[]
+  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutCoserInput | Prisma.ArticleCreateOrConnectWithoutCoserInput[]
+  createMany?: Prisma.ArticleCreateManyCoserInputEnvelope
   connect?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
 }
 
-export type ArticleUncheckedCreateNestedManyWithoutCategoryInput = {
-  create?: Prisma.XOR<Prisma.ArticleCreateWithoutCategoryInput, Prisma.ArticleUncheckedCreateWithoutCategoryInput> | Prisma.ArticleCreateWithoutCategoryInput[] | Prisma.ArticleUncheckedCreateWithoutCategoryInput[]
-  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutCategoryInput | Prisma.ArticleCreateOrConnectWithoutCategoryInput[]
-  createMany?: Prisma.ArticleCreateManyCategoryInputEnvelope
+export type ArticleUncheckedCreateNestedManyWithoutCoserInput = {
+  create?: Prisma.XOR<Prisma.ArticleCreateWithoutCoserInput, Prisma.ArticleUncheckedCreateWithoutCoserInput> | Prisma.ArticleCreateWithoutCoserInput[] | Prisma.ArticleUncheckedCreateWithoutCoserInput[]
+  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutCoserInput | Prisma.ArticleCreateOrConnectWithoutCoserInput[]
+  createMany?: Prisma.ArticleCreateManyCoserInputEnvelope
   connect?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
 }
 
-export type ArticleUpdateManyWithoutCategoryNestedInput = {
-  create?: Prisma.XOR<Prisma.ArticleCreateWithoutCategoryInput, Prisma.ArticleUncheckedCreateWithoutCategoryInput> | Prisma.ArticleCreateWithoutCategoryInput[] | Prisma.ArticleUncheckedCreateWithoutCategoryInput[]
-  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutCategoryInput | Prisma.ArticleCreateOrConnectWithoutCategoryInput[]
-  upsert?: Prisma.ArticleUpsertWithWhereUniqueWithoutCategoryInput | Prisma.ArticleUpsertWithWhereUniqueWithoutCategoryInput[]
-  createMany?: Prisma.ArticleCreateManyCategoryInputEnvelope
+export type ArticleUpdateManyWithoutCoserNestedInput = {
+  create?: Prisma.XOR<Prisma.ArticleCreateWithoutCoserInput, Prisma.ArticleUncheckedCreateWithoutCoserInput> | Prisma.ArticleCreateWithoutCoserInput[] | Prisma.ArticleUncheckedCreateWithoutCoserInput[]
+  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutCoserInput | Prisma.ArticleCreateOrConnectWithoutCoserInput[]
+  upsert?: Prisma.ArticleUpsertWithWhereUniqueWithoutCoserInput | Prisma.ArticleUpsertWithWhereUniqueWithoutCoserInput[]
+  createMany?: Prisma.ArticleCreateManyCoserInputEnvelope
   set?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
   disconnect?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
   delete?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
   connect?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
-  update?: Prisma.ArticleUpdateWithWhereUniqueWithoutCategoryInput | Prisma.ArticleUpdateWithWhereUniqueWithoutCategoryInput[]
-  updateMany?: Prisma.ArticleUpdateManyWithWhereWithoutCategoryInput | Prisma.ArticleUpdateManyWithWhereWithoutCategoryInput[]
+  update?: Prisma.ArticleUpdateWithWhereUniqueWithoutCoserInput | Prisma.ArticleUpdateWithWhereUniqueWithoutCoserInput[]
+  updateMany?: Prisma.ArticleUpdateManyWithWhereWithoutCoserInput | Prisma.ArticleUpdateManyWithWhereWithoutCoserInput[]
   deleteMany?: Prisma.ArticleScalarWhereInput | Prisma.ArticleScalarWhereInput[]
 }
 
-export type ArticleUncheckedUpdateManyWithoutCategoryNestedInput = {
-  create?: Prisma.XOR<Prisma.ArticleCreateWithoutCategoryInput, Prisma.ArticleUncheckedCreateWithoutCategoryInput> | Prisma.ArticleCreateWithoutCategoryInput[] | Prisma.ArticleUncheckedCreateWithoutCategoryInput[]
-  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutCategoryInput | Prisma.ArticleCreateOrConnectWithoutCategoryInput[]
-  upsert?: Prisma.ArticleUpsertWithWhereUniqueWithoutCategoryInput | Prisma.ArticleUpsertWithWhereUniqueWithoutCategoryInput[]
-  createMany?: Prisma.ArticleCreateManyCategoryInputEnvelope
+export type ArticleUncheckedUpdateManyWithoutCoserNestedInput = {
+  create?: Prisma.XOR<Prisma.ArticleCreateWithoutCoserInput, Prisma.ArticleUncheckedCreateWithoutCoserInput> | Prisma.ArticleCreateWithoutCoserInput[] | Prisma.ArticleUncheckedCreateWithoutCoserInput[]
+  connectOrCreate?: Prisma.ArticleCreateOrConnectWithoutCoserInput | Prisma.ArticleCreateOrConnectWithoutCoserInput[]
+  upsert?: Prisma.ArticleUpsertWithWhereUniqueWithoutCoserInput | Prisma.ArticleUpsertWithWhereUniqueWithoutCoserInput[]
+  createMany?: Prisma.ArticleCreateManyCoserInputEnvelope
   set?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
   disconnect?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
   delete?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
   connect?: Prisma.ArticleWhereUniqueInput | Prisma.ArticleWhereUniqueInput[]
-  update?: Prisma.ArticleUpdateWithWhereUniqueWithoutCategoryInput | Prisma.ArticleUpdateWithWhereUniqueWithoutCategoryInput[]
-  updateMany?: Prisma.ArticleUpdateManyWithWhereWithoutCategoryInput | Prisma.ArticleUpdateManyWithWhereWithoutCategoryInput[]
+  update?: Prisma.ArticleUpdateWithWhereUniqueWithoutCoserInput | Prisma.ArticleUpdateWithWhereUniqueWithoutCoserInput[]
+  updateMany?: Prisma.ArticleUpdateManyWithWhereWithoutCoserInput | Prisma.ArticleUpdateManyWithWhereWithoutCoserInput[]
   deleteMany?: Prisma.ArticleScalarWhereInput | Prisma.ArticleScalarWhereInput[]
 }
 
@@ -1287,7 +1287,7 @@ export type ArticleCreateWithoutAuthorInput = {
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   createdAt?: Date | string
   updatedAt?: Date | string
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -1322,7 +1322,7 @@ export type ArticleUncheckedCreateWithoutAuthorInput = {
   requireMembership?: boolean
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -1389,14 +1389,14 @@ export type ArticleScalarWhereInput = {
   listRequireLogin?: Prisma.BoolFilter<"Article"> | boolean
   viewPrice?: Prisma.DecimalFilter<"Article"> | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
-  categoryId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
+  coserId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
   workId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
   characterId?: Prisma.BigIntNullableFilter<"Article"> | bigint | number | null
   createdAt?: Prisma.DateTimeFilter<"Article"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Article"> | Date | string
 }
 
-export type ArticleCreateWithoutCategoryInput = {
+export type ArticleCreateWithoutCoserInput = {
   id?: bigint | number
   title: string
   content?: string | null
@@ -1433,7 +1433,7 @@ export type ArticleCreateWithoutCategoryInput = {
   mediaAssets?: Prisma.MediaAssetCreateNestedManyWithoutArticleInput
 }
 
-export type ArticleUncheckedCreateWithoutCategoryInput = {
+export type ArticleUncheckedCreateWithoutCoserInput = {
   id?: bigint | number
   title: string
   content?: string | null
@@ -1470,30 +1470,30 @@ export type ArticleUncheckedCreateWithoutCategoryInput = {
   mediaAssets?: Prisma.MediaAssetUncheckedCreateNestedManyWithoutArticleInput
 }
 
-export type ArticleCreateOrConnectWithoutCategoryInput = {
+export type ArticleCreateOrConnectWithoutCoserInput = {
   where: Prisma.ArticleWhereUniqueInput
-  create: Prisma.XOR<Prisma.ArticleCreateWithoutCategoryInput, Prisma.ArticleUncheckedCreateWithoutCategoryInput>
+  create: Prisma.XOR<Prisma.ArticleCreateWithoutCoserInput, Prisma.ArticleUncheckedCreateWithoutCoserInput>
 }
 
-export type ArticleCreateManyCategoryInputEnvelope = {
-  data: Prisma.ArticleCreateManyCategoryInput | Prisma.ArticleCreateManyCategoryInput[]
+export type ArticleCreateManyCoserInputEnvelope = {
+  data: Prisma.ArticleCreateManyCoserInput | Prisma.ArticleCreateManyCoserInput[]
   skipDuplicates?: boolean
 }
 
-export type ArticleUpsertWithWhereUniqueWithoutCategoryInput = {
+export type ArticleUpsertWithWhereUniqueWithoutCoserInput = {
   where: Prisma.ArticleWhereUniqueInput
-  update: Prisma.XOR<Prisma.ArticleUpdateWithoutCategoryInput, Prisma.ArticleUncheckedUpdateWithoutCategoryInput>
-  create: Prisma.XOR<Prisma.ArticleCreateWithoutCategoryInput, Prisma.ArticleUncheckedCreateWithoutCategoryInput>
+  update: Prisma.XOR<Prisma.ArticleUpdateWithoutCoserInput, Prisma.ArticleUncheckedUpdateWithoutCoserInput>
+  create: Prisma.XOR<Prisma.ArticleCreateWithoutCoserInput, Prisma.ArticleUncheckedCreateWithoutCoserInput>
 }
 
-export type ArticleUpdateWithWhereUniqueWithoutCategoryInput = {
+export type ArticleUpdateWithWhereUniqueWithoutCoserInput = {
   where: Prisma.ArticleWhereUniqueInput
-  data: Prisma.XOR<Prisma.ArticleUpdateWithoutCategoryInput, Prisma.ArticleUncheckedUpdateWithoutCategoryInput>
+  data: Prisma.XOR<Prisma.ArticleUpdateWithoutCoserInput, Prisma.ArticleUncheckedUpdateWithoutCoserInput>
 }
 
-export type ArticleUpdateManyWithWhereWithoutCategoryInput = {
+export type ArticleUpdateManyWithWhereWithoutCoserInput = {
   where: Prisma.ArticleScalarWhereInput
-  data: Prisma.XOR<Prisma.ArticleUpdateManyMutationInput, Prisma.ArticleUncheckedUpdateManyWithoutCategoryInput>
+  data: Prisma.XOR<Prisma.ArticleUpdateManyMutationInput, Prisma.ArticleUncheckedUpdateManyWithoutCoserInput>
 }
 
 export type ArticleCreateWithoutWorkInput = {
@@ -1520,7 +1520,7 @@ export type ArticleCreateWithoutWorkInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
   tags?: Prisma.ArticleTagCreateNestedManyWithoutArticleInput
@@ -1555,7 +1555,7 @@ export type ArticleUncheckedCreateWithoutWorkInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1620,7 +1620,7 @@ export type ArticleCreateWithoutCharacterInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
   tags?: Prisma.ArticleTagCreateNestedManyWithoutArticleInput
@@ -1655,7 +1655,7 @@ export type ArticleUncheckedCreateWithoutCharacterInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -1720,7 +1720,7 @@ export type ArticleCreateWithoutImagesInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   tags?: Prisma.ArticleTagCreateNestedManyWithoutArticleInput
@@ -1755,7 +1755,7 @@ export type ArticleUncheckedCreateWithoutImagesInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -1810,7 +1810,7 @@ export type ArticleUpdateWithoutImagesInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   tags?: Prisma.ArticleTagUpdateManyWithoutArticleNestedInput
@@ -1845,7 +1845,7 @@ export type ArticleUncheckedUpdateWithoutImagesInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -1884,7 +1884,7 @@ export type ArticleCreateWithoutDownloadsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -1919,7 +1919,7 @@ export type ArticleUncheckedCreateWithoutDownloadsInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -1974,7 +1974,7 @@ export type ArticleUpdateWithoutDownloadsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -2009,7 +2009,7 @@ export type ArticleUncheckedUpdateWithoutDownloadsInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2048,7 +2048,7 @@ export type ArticleCreateWithoutTagsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -2083,7 +2083,7 @@ export type ArticleUncheckedCreateWithoutTagsInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -2138,7 +2138,7 @@ export type ArticleUpdateWithoutTagsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -2173,7 +2173,7 @@ export type ArticleUncheckedUpdateWithoutTagsInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2212,7 +2212,7 @@ export type ArticleCreateWithoutCommentsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -2247,7 +2247,7 @@ export type ArticleUncheckedCreateWithoutCommentsInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -2302,7 +2302,7 @@ export type ArticleUpdateWithoutCommentsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -2337,7 +2337,7 @@ export type ArticleUncheckedUpdateWithoutCommentsInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2376,7 +2376,7 @@ export type ArticleCreateWithoutLikesRelInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -2411,7 +2411,7 @@ export type ArticleUncheckedCreateWithoutLikesRelInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -2466,7 +2466,7 @@ export type ArticleUpdateWithoutLikesRelInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -2501,7 +2501,7 @@ export type ArticleUncheckedUpdateWithoutLikesRelInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2540,7 +2540,7 @@ export type ArticleCreateWithoutFavoritesInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -2575,7 +2575,7 @@ export type ArticleUncheckedCreateWithoutFavoritesInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -2630,7 +2630,7 @@ export type ArticleUpdateWithoutFavoritesInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -2665,7 +2665,7 @@ export type ArticleUncheckedUpdateWithoutFavoritesInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2704,7 +2704,7 @@ export type ArticleCreateWithoutHistoriesInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -2739,7 +2739,7 @@ export type ArticleUncheckedCreateWithoutHistoriesInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -2794,7 +2794,7 @@ export type ArticleUpdateWithoutHistoriesInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -2829,7 +2829,7 @@ export type ArticleUncheckedUpdateWithoutHistoriesInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -2868,7 +2868,7 @@ export type ArticleCreateWithoutModerationJobsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -2903,7 +2903,7 @@ export type ArticleUncheckedCreateWithoutModerationJobsInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -2958,7 +2958,7 @@ export type ArticleUpdateWithoutModerationJobsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -2993,7 +2993,7 @@ export type ArticleUncheckedUpdateWithoutModerationJobsInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3032,7 +3032,7 @@ export type ArticleCreateWithoutMediaAssetsInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   author?: Prisma.UserCreateNestedOneWithoutArticlesInput
-  category?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
+  coser?: Prisma.CategoryCreateNestedOneWithoutArticlesInput
   work?: Prisma.WorkCreateNestedOneWithoutArticlesInput
   character?: Prisma.CharacterCreateNestedOneWithoutArticlesInput
   images?: Prisma.ArticleImageCreateNestedManyWithoutArticleInput
@@ -3067,7 +3067,7 @@ export type ArticleUncheckedCreateWithoutMediaAssetsInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -3122,7 +3122,7 @@ export type ArticleUpdateWithoutMediaAssetsInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -3157,7 +3157,7 @@ export type ArticleUncheckedUpdateWithoutMediaAssetsInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3193,7 +3193,7 @@ export type ArticleCreateManyAuthorInput = {
   requireMembership?: boolean
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
@@ -3223,7 +3223,7 @@ export type ArticleUpdateWithoutAuthorInput = {
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
@@ -3258,7 +3258,7 @@ export type ArticleUncheckedUpdateWithoutAuthorInput = {
   requireMembership?: Prisma.BoolFieldUpdateOperationsInput | boolean
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3295,14 +3295,14 @@ export type ArticleUncheckedUpdateManyWithoutAuthorInput = {
   requireMembership?: Prisma.BoolFieldUpdateOperationsInput | boolean
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
 
-export type ArticleCreateManyCategoryInput = {
+export type ArticleCreateManyCoserInput = {
   id?: bigint | number
   title: string
   content?: string | null
@@ -3330,7 +3330,7 @@ export type ArticleCreateManyCategoryInput = {
   updatedAt?: Date | string
 }
 
-export type ArticleUpdateWithoutCategoryInput = {
+export type ArticleUpdateWithoutCoserInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   title?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -3367,7 +3367,7 @@ export type ArticleUpdateWithoutCategoryInput = {
   mediaAssets?: Prisma.MediaAssetUpdateManyWithoutArticleNestedInput
 }
 
-export type ArticleUncheckedUpdateWithoutCategoryInput = {
+export type ArticleUncheckedUpdateWithoutCoserInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   title?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -3404,7 +3404,7 @@ export type ArticleUncheckedUpdateWithoutCategoryInput = {
   mediaAssets?: Prisma.MediaAssetUncheckedUpdateManyWithoutArticleNestedInput
 }
 
-export type ArticleUncheckedUpdateManyWithoutCategoryInput = {
+export type ArticleUncheckedUpdateManyWithoutCoserInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   title?: Prisma.StringFieldUpdateOperationsInput | string
   content?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -3454,7 +3454,7 @@ export type ArticleCreateManyWorkInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   characterId?: bigint | number | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -3484,7 +3484,7 @@ export type ArticleUpdateWithoutWorkInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   character?: Prisma.CharacterUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
   tags?: Prisma.ArticleTagUpdateManyWithoutArticleNestedInput
@@ -3519,7 +3519,7 @@ export type ArticleUncheckedUpdateWithoutWorkInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3556,7 +3556,7 @@ export type ArticleUncheckedUpdateManyWithoutWorkInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   characterId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3584,7 +3584,7 @@ export type ArticleCreateManyCharacterInput = {
   listRequireLogin?: boolean
   viewPrice?: runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: bigint | number | null
-  categoryId?: bigint | number | null
+  coserId?: bigint | number | null
   workId?: bigint | number | null
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -3614,7 +3614,7 @@ export type ArticleUpdateWithoutCharacterInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   author?: Prisma.UserUpdateOneWithoutArticlesNestedInput
-  category?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
+  coser?: Prisma.CategoryUpdateOneWithoutArticlesNestedInput
   work?: Prisma.WorkUpdateOneWithoutArticlesNestedInput
   images?: Prisma.ArticleImageUpdateManyWithoutArticleNestedInput
   tags?: Prisma.ArticleTagUpdateManyWithoutArticleNestedInput
@@ -3649,7 +3649,7 @@ export type ArticleUncheckedUpdateWithoutCharacterInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3686,7 +3686,7 @@ export type ArticleUncheckedUpdateManyWithoutCharacterInput = {
   listRequireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   viewPrice?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
   authorId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
-  categoryId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  coserId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -3817,13 +3817,13 @@ export type ArticleSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   listRequireLogin?: boolean
   viewPrice?: boolean
   authorId?: boolean
-  categoryId?: boolean
+  coserId?: boolean
   workId?: boolean
   characterId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   author?: boolean | Prisma.Article$authorArgs<ExtArgs>
-  category?: boolean | Prisma.Article$categoryArgs<ExtArgs>
+  coser?: boolean | Prisma.Article$coserArgs<ExtArgs>
   work?: boolean | Prisma.Article$workArgs<ExtArgs>
   character?: boolean | Prisma.Article$characterArgs<ExtArgs>
   images?: boolean | Prisma.Article$imagesArgs<ExtArgs>
@@ -3860,13 +3860,13 @@ export type ArticleSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   listRequireLogin?: boolean
   viewPrice?: boolean
   authorId?: boolean
-  categoryId?: boolean
+  coserId?: boolean
   workId?: boolean
   characterId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   author?: boolean | Prisma.Article$authorArgs<ExtArgs>
-  category?: boolean | Prisma.Article$categoryArgs<ExtArgs>
+  coser?: boolean | Prisma.Article$coserArgs<ExtArgs>
   work?: boolean | Prisma.Article$workArgs<ExtArgs>
   character?: boolean | Prisma.Article$characterArgs<ExtArgs>
 }, ExtArgs["result"]["article"]>
@@ -3893,13 +3893,13 @@ export type ArticleSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   listRequireLogin?: boolean
   viewPrice?: boolean
   authorId?: boolean
-  categoryId?: boolean
+  coserId?: boolean
   workId?: boolean
   characterId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
   author?: boolean | Prisma.Article$authorArgs<ExtArgs>
-  category?: boolean | Prisma.Article$categoryArgs<ExtArgs>
+  coser?: boolean | Prisma.Article$coserArgs<ExtArgs>
   work?: boolean | Prisma.Article$workArgs<ExtArgs>
   character?: boolean | Prisma.Article$characterArgs<ExtArgs>
 }, ExtArgs["result"]["article"]>
@@ -3926,17 +3926,17 @@ export type ArticleSelectScalar = {
   listRequireLogin?: boolean
   viewPrice?: boolean
   authorId?: boolean
-  categoryId?: boolean
+  coserId?: boolean
   workId?: boolean
   characterId?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type ArticleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "content" | "summary" | "cover" | "sort" | "views" | "likes" | "favoriteCount" | "commentCount" | "imageCount" | "status" | "type" | "isNsfw" | "requireLogin" | "requireFollow" | "requirePayment" | "requireMembership" | "listRequireLogin" | "viewPrice" | "authorId" | "categoryId" | "workId" | "characterId" | "createdAt" | "updatedAt", ExtArgs["result"]["article"]>
+export type ArticleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "content" | "summary" | "cover" | "sort" | "views" | "likes" | "favoriteCount" | "commentCount" | "imageCount" | "status" | "type" | "isNsfw" | "requireLogin" | "requireFollow" | "requirePayment" | "requireMembership" | "listRequireLogin" | "viewPrice" | "authorId" | "coserId" | "workId" | "characterId" | "createdAt" | "updatedAt", ExtArgs["result"]["article"]>
 export type ArticleInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   author?: boolean | Prisma.Article$authorArgs<ExtArgs>
-  category?: boolean | Prisma.Article$categoryArgs<ExtArgs>
+  coser?: boolean | Prisma.Article$coserArgs<ExtArgs>
   work?: boolean | Prisma.Article$workArgs<ExtArgs>
   character?: boolean | Prisma.Article$characterArgs<ExtArgs>
   images?: boolean | Prisma.Article$imagesArgs<ExtArgs>
@@ -3952,13 +3952,13 @@ export type ArticleInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs
 }
 export type ArticleIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   author?: boolean | Prisma.Article$authorArgs<ExtArgs>
-  category?: boolean | Prisma.Article$categoryArgs<ExtArgs>
+  coser?: boolean | Prisma.Article$coserArgs<ExtArgs>
   work?: boolean | Prisma.Article$workArgs<ExtArgs>
   character?: boolean | Prisma.Article$characterArgs<ExtArgs>
 }
 export type ArticleIncludeUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   author?: boolean | Prisma.Article$authorArgs<ExtArgs>
-  category?: boolean | Prisma.Article$categoryArgs<ExtArgs>
+  coser?: boolean | Prisma.Article$coserArgs<ExtArgs>
   work?: boolean | Prisma.Article$workArgs<ExtArgs>
   character?: boolean | Prisma.Article$characterArgs<ExtArgs>
 }
@@ -3967,7 +3967,7 @@ export type $ArticlePayload<ExtArgs extends runtime.Types.Extensions.InternalArg
   name: "Article"
   objects: {
     author: Prisma.$UserPayload<ExtArgs> | null
-    category: Prisma.$CategoryPayload<ExtArgs> | null
+    coser: Prisma.$CategoryPayload<ExtArgs> | null
     work: Prisma.$WorkPayload<ExtArgs> | null
     character: Prisma.$CharacterPayload<ExtArgs> | null
     images: Prisma.$ArticleImagePayload<ExtArgs>[]
@@ -4002,7 +4002,7 @@ export type $ArticlePayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     listRequireLogin: boolean
     viewPrice: runtime.Decimal
     authorId: bigint | null
-    categoryId: bigint | null
+    coserId: bigint | null
     workId: bigint | null
     characterId: bigint | null
     createdAt: Date
@@ -4402,7 +4402,7 @@ readonly fields: ArticleFieldRefs;
 export interface Prisma__ArticleClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   author<T extends Prisma.Article$authorArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$authorArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
-  category<T extends Prisma.Article$categoryArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$categoryArgs<ExtArgs>>): Prisma.Prisma__CategoryClient<runtime.Types.Result.GetResult<Prisma.$CategoryPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
+  coser<T extends Prisma.Article$coserArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$coserArgs<ExtArgs>>): Prisma.Prisma__CategoryClient<runtime.Types.Result.GetResult<Prisma.$CategoryPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   work<T extends Prisma.Article$workArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$workArgs<ExtArgs>>): Prisma.Prisma__WorkClient<runtime.Types.Result.GetResult<Prisma.$WorkPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   character<T extends Prisma.Article$characterArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$characterArgs<ExtArgs>>): Prisma.Prisma__CharacterClient<runtime.Types.Result.GetResult<Prisma.$CharacterPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   images<T extends Prisma.Article$imagesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Article$imagesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ArticleImagePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
@@ -4464,7 +4464,7 @@ export interface ArticleFieldRefs {
   readonly listRequireLogin: Prisma.FieldRef<"Article", 'Boolean'>
   readonly viewPrice: Prisma.FieldRef<"Article", 'Decimal'>
   readonly authorId: Prisma.FieldRef<"Article", 'BigInt'>
-  readonly categoryId: Prisma.FieldRef<"Article", 'BigInt'>
+  readonly coserId: Prisma.FieldRef<"Article", 'BigInt'>
   readonly workId: Prisma.FieldRef<"Article", 'BigInt'>
   readonly characterId: Prisma.FieldRef<"Article", 'BigInt'>
   readonly createdAt: Prisma.FieldRef<"Article", 'DateTime'>
@@ -4889,9 +4889,9 @@ export type Article$authorArgs<ExtArgs extends runtime.Types.Extensions.Internal
 }
 
 /**
- * Article.category
+ * Article.coser
  */
-export type Article$categoryArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+export type Article$coserArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   /**
    * Select specific fields to fetch from the Category
    */

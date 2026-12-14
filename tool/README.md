@@ -122,12 +122,14 @@ python main.py --cli -k baidu_share -s https://pan.baidu.com/s/xxxx -p 提取码
 
 ## 站点发布
 
-工具通过两个 token 端点跟站点打交道（都属于 CosFan 站点本身）：
+工具通过三个 token 端点跟站点打交道（都属于 CosFan 站点本身）：
 
 | 端点 | 用途 |
 | --- | --- |
 | `POST /api/ingest/upload` | 表单 `file`，返回 `{ url }` |
 | `POST /api/ingest/article` | 提交标题/正文/分类/图集/下载项，返回 `{ id, url, created, entities }` |
+| `GET /api/ingest/lookup` | 查询已有 Coser / 作品 / 角色（含头像、背景、简介），供下拉建议与手动填写 |
+| `GET /api/ingest/enrich` | 外部资料补全：角色查 Bangumi / AniList，Coser 查 X（官方 API 或镜像）/ 搜索引擎 |
 
 请求头带 `x-ingest-token`，与站点 `configs` 表里 `ingest_token` 的值比对。
 **没配置密钥时站点一律拒绝**（fail-closed），避免知道路径的人往站里灌文章。
@@ -148,6 +150,20 @@ python main.py --cli -k baidu_share -s https://pan.baidu.com/s/xxxx -p 提取码
 ```
 
 缺的角色会被补上，已有的一个都不多建。
+
+### 站点资料：查询与手动填写
+
+流水线页的「站点资料（可选）」按输入源生成填写行：
+
+- 「从站点查询」可载入已有的 Coser / 作品 / 角色名称（关键词留空则加载前若干条）；
+- 三个名称下拉都可以直接输入。**Coser 可能来自 X 等站外来源**，目录名里没有时手填即可；
+- 点「更多资料」可补 Coser 头像/背景/简介，以及角色简介/头像/背景。站点只在实体需要新建、
+  或对应字段为空时写入，不会覆盖后台已经维护好的内容；
+- 「补全 Coser」：输入名字或粘贴 X 链接，站点会经 X 官方 API（配了 token）或 fxtwitter
+  镜像取昵称/头像/背景/简介；只有名字时会先用搜索引擎找 X 账号；
+- 「补全角色」：按当前作品名 + 角色名查 Bangumi，失败或没匹配到再用 AniList，
+  填回简介与角色大图（同时用作头像和背景）；
+- 名称留空仍按资源名自动解析；手填的名称优先。
 
 ### 名字怎么解析
 
@@ -249,11 +265,13 @@ tool/
 再到 `ui/pages/storage_page.py` 的 `CREDENTIAL_LABELS` 补一段中文标签，界面会自动多出一张卡片。
 想让它也能建分享，实现 `create_share()` 即可（默认会抛「不支持」并被降级处理）。
 
-站点侧与之对接的两个端点在这个仓库里：
+站点侧与之对接的端点在这个仓库里：
 
 ```
 src/pages/api/ingest/upload.ts    token 认证的图片上传
 src/pages/api/ingest/article.ts   token 认证的文章入库
+src/pages/api/ingest/lookup.ts    token 认证的 Coser / 作品 / 角色查询
 src/lib/ingest/auth.ts            密钥读取与常量时间比对（fail-closed）
-src/lib/ingest/publish.ts         分类/作品/角色的 find-or-create 与文章幂等写入
+src/lib/ingest/publish.ts         文章幂等写入（实体复用见 lib/db/entities.ts）
+src/lib/db/entities.ts            分类/作品/角色的 find-or-create，后台与入库共用
 ```

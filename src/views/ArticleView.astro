@@ -45,11 +45,11 @@ const sidebarArticles = (recommendations.length > 0 ? recommendations : sidebarF
 const sameCharacterCosers = (() => {
   const map = new Map<number, { id: number; name: string; avatar?: string; count: number }>();
   for (const item of related.sameCharacter) {
-    const category = item.category;
-    if (!category?.id) continue;
-    const existing = map.get(category.id);
+    const coser = item.coser;
+    if (!coser?.id) continue;
+    const existing = map.get(coser.id);
     if (existing) existing.count += 1;
-    else map.set(category.id, { id: category.id, name: category.name, avatar: category.avatar ?? undefined, count: 1 });
+    else map.set(coser.id, { id: coser.id, name: coser.name, avatar: coser.avatar ?? undefined, count: 1 });
   }
   return [...map.values()];
 })();
@@ -120,9 +120,9 @@ const jsonLd = [
         { name: t('nav.home'), href: localizePath('/', locale) },
         { name: 'Cosers', href: localizePath('/cosers', locale) },
         {
-          name: article.category?.name || t('article.uncategorized'),
-          href: article.category?.id
-            ? localizePath(`/cosers/${article.category.id}`, locale)
+          name: article.coser?.name || t('article.uncategorized'),
+          href: article.coser?.id
+            ? localizePath(`/cosers/${article.coser.id}`, locale)
             : undefined,
         },
       ]}
@@ -186,11 +186,11 @@ const jsonLd = [
               )
             }
             <a
-              href={localizePath(`/cosers/${article.category?.id ?? ''}`, locale)}
+              href={localizePath(`/cosers/${article.coser?.id ?? ''}`, locale)}
               class="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
             >
               <Icon name="user" size={16} />
-              {article.category?.name || t('article.uncategorized')}
+              {article.coser?.name || t('article.uncategorized')}
             </a>
           </div>
 
@@ -325,12 +325,12 @@ const jsonLd = [
           <dt class="text-muted-foreground">{t('article.coserLabel')}</dt>
           <dd>
             {
-              article.category ? (
+              article.coser ? (
                 <a
-                  href={localizePath(`/cosers/${article.category.id}`, locale)}
+                  href={localizePath(`/cosers/${article.coser.id}`, locale)}
                   class="hover:text-primary"
                 >
-                  {article.category.name}
+                  {article.coser.name}
                 </a>
               ) : (
                 t('article.uncategorized')

@@ -43,6 +43,7 @@ export type CharacterMinAggregateOutputType = {
   name: string | null
   description: string | null
   avatar: string | null
+  background: string | null
   sort: number | null
   workId: bigint | null
   createdAt: Date | null
@@ -53,6 +54,7 @@ export type CharacterMaxAggregateOutputType = {
   name: string | null
   description: string | null
   avatar: string | null
+  background: string | null
   sort: number | null
   workId: bigint | null
   createdAt: Date | null
@@ -63,6 +65,7 @@ export type CharacterCountAggregateOutputType = {
   name: number
   description: number
   avatar: number
+  background: number
   sort: number
   workId: number
   createdAt: number
@@ -87,6 +90,7 @@ export type CharacterMinAggregateInputType = {
   name?: true
   description?: true
   avatar?: true
+  background?: true
   sort?: true
   workId?: true
   createdAt?: true
@@ -97,6 +101,7 @@ export type CharacterMaxAggregateInputType = {
   name?: true
   description?: true
   avatar?: true
+  background?: true
   sort?: true
   workId?: true
   createdAt?: true
@@ -107,6 +112,7 @@ export type CharacterCountAggregateInputType = {
   name?: true
   description?: true
   avatar?: true
+  background?: true
   sort?: true
   workId?: true
   createdAt?: true
@@ -204,6 +210,7 @@ export type CharacterGroupByOutputType = {
   name: string
   description: string | null
   avatar: string | null
+  background: string | null
   sort: number
   workId: bigint | null
   createdAt: Date
@@ -237,6 +244,7 @@ export type CharacterWhereInput = {
   name?: Prisma.StringFilter<"Character"> | string
   description?: Prisma.StringNullableFilter<"Character"> | string | null
   avatar?: Prisma.StringNullableFilter<"Character"> | string | null
+  background?: Prisma.StringNullableFilter<"Character"> | string | null
   sort?: Prisma.IntFilter<"Character"> | number
   workId?: Prisma.BigIntNullableFilter<"Character"> | bigint | number | null
   createdAt?: Prisma.DateTimeFilter<"Character"> | Date | string
@@ -249,6 +257,7 @@ export type CharacterOrderByWithRelationInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
   avatar?: Prisma.SortOrderInput | Prisma.SortOrder
+  background?: Prisma.SortOrderInput | Prisma.SortOrder
   sort?: Prisma.SortOrder
   workId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -264,6 +273,7 @@ export type CharacterWhereUniqueInput = Prisma.AtLeast<{
   name?: Prisma.StringFilter<"Character"> | string
   description?: Prisma.StringNullableFilter<"Character"> | string | null
   avatar?: Prisma.StringNullableFilter<"Character"> | string | null
+  background?: Prisma.StringNullableFilter<"Character"> | string | null
   sort?: Prisma.IntFilter<"Character"> | number
   workId?: Prisma.BigIntNullableFilter<"Character"> | bigint | number | null
   createdAt?: Prisma.DateTimeFilter<"Character"> | Date | string
@@ -276,6 +286,7 @@ export type CharacterOrderByWithAggregationInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
   avatar?: Prisma.SortOrderInput | Prisma.SortOrder
+  background?: Prisma.SortOrderInput | Prisma.SortOrder
   sort?: Prisma.SortOrder
   workId?: Prisma.SortOrderInput | Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -294,6 +305,7 @@ export type CharacterScalarWhereWithAggregatesInput = {
   name?: Prisma.StringWithAggregatesFilter<"Character"> | string
   description?: Prisma.StringNullableWithAggregatesFilter<"Character"> | string | null
   avatar?: Prisma.StringNullableWithAggregatesFilter<"Character"> | string | null
+  background?: Prisma.StringNullableWithAggregatesFilter<"Character"> | string | null
   sort?: Prisma.IntWithAggregatesFilter<"Character"> | number
   workId?: Prisma.BigIntNullableWithAggregatesFilter<"Character"> | bigint | number | null
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Character"> | Date | string
@@ -304,6 +316,7 @@ export type CharacterCreateInput = {
   name: string
   description?: string | null
   avatar?: string | null
+  background?: string | null
   sort?: number
   createdAt?: Date | string
   work?: Prisma.WorkCreateNestedOneWithoutCharactersInput
@@ -315,6 +328,7 @@ export type CharacterUncheckedCreateInput = {
   name: string
   description?: string | null
   avatar?: string | null
+  background?: string | null
   sort?: number
   workId?: bigint | number | null
   createdAt?: Date | string
@@ -326,6 +340,7 @@ export type CharacterUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   work?: Prisma.WorkUpdateOneWithoutCharactersNestedInput
@@ -337,6 +352,7 @@ export type CharacterUncheckedUpdateInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -348,6 +364,7 @@ export type CharacterCreateManyInput = {
   name: string
   description?: string | null
   avatar?: string | null
+  background?: string | null
   sort?: number
   workId?: bigint | number | null
   createdAt?: Date | string
@@ -358,6 +375,7 @@ export type CharacterUpdateManyMutationInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -367,6 +385,7 @@ export type CharacterUncheckedUpdateManyInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -387,6 +406,7 @@ export type CharacterCountOrderByAggregateInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
   avatar?: Prisma.SortOrder
+  background?: Prisma.SortOrder
   sort?: Prisma.SortOrder
   workId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -403,6 +423,7 @@ export type CharacterMaxOrderByAggregateInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
   avatar?: Prisma.SortOrder
+  background?: Prisma.SortOrder
   sort?: Prisma.SortOrder
   workId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -413,6 +434,7 @@ export type CharacterMinOrderByAggregateInput = {
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
   avatar?: Prisma.SortOrder
+  background?: Prisma.SortOrder
   sort?: Prisma.SortOrder
   workId?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
@@ -492,6 +514,7 @@ export type CharacterCreateWithoutWorkInput = {
   name: string
   description?: string | null
   avatar?: string | null
+  background?: string | null
   sort?: number
   createdAt?: Date | string
   articles?: Prisma.ArticleCreateNestedManyWithoutCharacterInput
@@ -502,6 +525,7 @@ export type CharacterUncheckedCreateWithoutWorkInput = {
   name: string
   description?: string | null
   avatar?: string | null
+  background?: string | null
   sort?: number
   createdAt?: Date | string
   articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutCharacterInput
@@ -541,6 +565,7 @@ export type CharacterScalarWhereInput = {
   name?: Prisma.StringFilter<"Character"> | string
   description?: Prisma.StringNullableFilter<"Character"> | string | null
   avatar?: Prisma.StringNullableFilter<"Character"> | string | null
+  background?: Prisma.StringNullableFilter<"Character"> | string | null
   sort?: Prisma.IntFilter<"Character"> | number
   workId?: Prisma.BigIntNullableFilter<"Character"> | bigint | number | null
   createdAt?: Prisma.DateTimeFilter<"Character"> | Date | string
@@ -551,6 +576,7 @@ export type CharacterCreateWithoutArticlesInput = {
   name: string
   description?: string | null
   avatar?: string | null
+  background?: string | null
   sort?: number
   createdAt?: Date | string
   work?: Prisma.WorkCreateNestedOneWithoutCharactersInput
@@ -561,6 +587,7 @@ export type CharacterUncheckedCreateWithoutArticlesInput = {
   name: string
   description?: string | null
   avatar?: string | null
+  background?: string | null
   sort?: number
   workId?: bigint | number | null
   createdAt?: Date | string
@@ -587,6 +614,7 @@ export type CharacterUpdateWithoutArticlesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   work?: Prisma.WorkUpdateOneWithoutCharactersNestedInput
@@ -597,6 +625,7 @@ export type CharacterUncheckedUpdateWithoutArticlesInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
   workId?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -607,6 +636,7 @@ export type CharacterCreateManyWorkInput = {
   name: string
   description?: string | null
   avatar?: string | null
+  background?: string | null
   sort?: number
   createdAt?: Date | string
 }
@@ -616,6 +646,7 @@ export type CharacterUpdateWithoutWorkInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   articles?: Prisma.ArticleUpdateManyWithoutCharacterNestedInput
@@ -626,6 +657,7 @@ export type CharacterUncheckedUpdateWithoutWorkInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   articles?: Prisma.ArticleUncheckedUpdateManyWithoutCharacterNestedInput
@@ -636,6 +668,7 @@ export type CharacterUncheckedUpdateManyWithoutWorkInput = {
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
 }
@@ -676,6 +709,7 @@ export type CharacterSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
   name?: boolean
   description?: boolean
   avatar?: boolean
+  background?: boolean
   sort?: boolean
   workId?: boolean
   createdAt?: boolean
@@ -689,6 +723,7 @@ export type CharacterSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
   name?: boolean
   description?: boolean
   avatar?: boolean
+  background?: boolean
   sort?: boolean
   workId?: boolean
   createdAt?: boolean
@@ -700,6 +735,7 @@ export type CharacterSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
   name?: boolean
   description?: boolean
   avatar?: boolean
+  background?: boolean
   sort?: boolean
   workId?: boolean
   createdAt?: boolean
@@ -711,12 +747,13 @@ export type CharacterSelectScalar = {
   name?: boolean
   description?: boolean
   avatar?: boolean
+  background?: boolean
   sort?: boolean
   workId?: boolean
   createdAt?: boolean
 }
 
-export type CharacterOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "description" | "avatar" | "sort" | "workId" | "createdAt", ExtArgs["result"]["character"]>
+export type CharacterOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "description" | "avatar" | "background" | "sort" | "workId" | "createdAt", ExtArgs["result"]["character"]>
 export type CharacterInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   work?: boolean | Prisma.Character$workArgs<ExtArgs>
   articles?: boolean | Prisma.Character$articlesArgs<ExtArgs>
@@ -740,6 +777,7 @@ export type $CharacterPayload<ExtArgs extends runtime.Types.Extensions.InternalA
     name: string
     description: string | null
     avatar: string | null
+    background: string | null
     sort: number
     workId: bigint | null
     createdAt: Date
@@ -1172,6 +1210,7 @@ export interface CharacterFieldRefs {
   readonly name: Prisma.FieldRef<"Character", 'String'>
   readonly description: Prisma.FieldRef<"Character", 'String'>
   readonly avatar: Prisma.FieldRef<"Character", 'String'>
+  readonly background: Prisma.FieldRef<"Character", 'String'>
   readonly sort: Prisma.FieldRef<"Character", 'Int'>
   readonly workId: Prisma.FieldRef<"Character", 'BigInt'>
   readonly createdAt: Prisma.FieldRef<"Character", 'DateTime'>

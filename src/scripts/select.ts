@@ -168,7 +168,12 @@ function paint(el: HTMLElement, value: string): void {
   if (!trigger || !panel || !input) return;
 
   const match = optionNodes(panel).find((node) => node.dataset.value === value);
-  const label = match?.textContent?.trim() ?? '';
+  // 允许自由输入时，值可能不在选项里；此时沿用上一次记录的标签，
+  // 否则 setOptions() / setValue() 会把用户刚填的新名字清空。
+  const previousValue = el.dataset.value ?? '';
+  const previousLabel = el.dataset.label ?? '';
+  const label =
+    match?.textContent?.trim() ?? (value && value === previousValue ? previousLabel : '');
 
   el.dataset.value = value;
   el.dataset.label = label;
@@ -281,6 +286,12 @@ export interface CreateSelectConfig {
   searchable?: boolean;
   /** 「无匹配项」文案，默认按 <html lang> 取中英 */
   emptyText?: string;
+  /** 远程检索接口；输入时按 `<url>?q=关键词` 拉取选项 */
+  remote?: string;
+  /** 远程检索使用的查询参数名，默认 q */
+  remoteParam?: string;
+  /** 允许把未命中选项的输入作为值提交 */
+  allowCustom?: boolean;
 }
 
 /**
@@ -298,6 +309,9 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
     inputAttrs = {},
     searchable = true,
     emptyText,
+    remote,
+    remoteParam = 'q',
+    allowCustom = false,
   } = config;
 
   const root = document.createElement('div');
@@ -308,6 +322,9 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
   root.dataset.open = 'false';
   root.dataset.searchable = String(searchable);
   if (emptyText) root.dataset.emptyText = emptyText;
+  if (remote) root.dataset.remote = remote;
+  root.dataset.remoteParam = remoteParam;
+  if (allowCustom) root.dataset.allowCustom = 'true';
   root.className = cn('relative w-full', className);
 
   const input = document.createElement('input');
@@ -353,9 +370,48 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
 
 /* ------------------------------------------------------------------ 打开 / 关闭 */
 
-function close(el: HTMLElement, focusTrigger = false): void {
+/**
+ * 允许自由输入的下拉：把输入框里未命中选项的文本提交为值。
+ * 命中已有选项（按 value 或标签）时提交该选项的 value。
+ * 返回是否真的写入了新值。
+ */
+function commitCustomValue(el: HTMLElement): boolean {
+  const { panel, trigger, input } = parts(el);
+  if (!panel || !trigger || !input) return false;
+
+  const text = trigger.value.trim();
+  if (!text) return false;
+  // 与当前标签相同，说明用户没有改动
+  if (text === (el.dataset.label ?? '')) return false;
+
+  const match = optionNodes(panel).find(
+    (node) =>
+      node.dataset.value === text ||
+      (node.textContent ?? '').trim().toLowerCase() === text.toLowerCase(),
+  );
+
+  const value = match?.dataset.value ?? text;
+  const label = match?.textContent?.trim() ?? text;
+  if (input.value === value && el.dataset.label === label) return false;
+
+  input.value = value;
+  el.dataset.value = value;
+  el.dataset.label = label;
+  trigger.dataset.empty = match ? 'false' : 'true';
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  input.dispatchEvent(new Event('change', { bubbles: true }));
+  return true;
+}
+
+function close(el: HTMLElement, focusTrigger = false, commitCustom = false): void {
   const { panel, trigger } = parts(el);
   if (!panel) return;
+
+  // 外部点击 / Tab 视为「填好了」：自由输入模式下把没点选的文本落成值。
+  // Esc 不走这里（调用方传 false），仍保持「取消并回退」的语义。
+  if (commitCustom && el.dataset.open === 'true' && el.dataset.allowCustom === 'true') {
+    commitCustomValue(el);
+  }
 
   panel.dataset.open = 'false';
   el.dataset.open = 'false';
@@ -379,9 +435,9 @@ function close(el: HTMLElement, focusTrigger = false): void {
  * keepQuery=true 用于「边输入边展开」：保留用户刚敲的字并据此过滤。
  */
 function open(el: HTMLElement, keepQuery = false): void {
-  // 互斥：同一时间只开一个
+  // 互斥：同一时间只开一个。切到另一个字段时，前一个的自由输入视为已填好。
   document.querySelectorAll<HTMLElement>('[data-select][data-open="true"]').forEach((other) => {
-    if (other !== el) close(other);
+    if (other !== el) close(other, false, true);
   });
 
   const { panel, trigger, input } = parts(el);
@@ -414,6 +470,101 @@ function open(el: HTMLElement, keepQuery = false): void {
 function pick(el: HTMLElement, value: string): void {
   setValue(el, value, false);
   close(el);
+}
+
+/* ------------------------------------------------------------------ 远程检索 */
+
+/**
+ * 输入时向后端查询选项（Coser / 角色等可能上千条，不能一次全塞进 DOM）。
+ * 响应约定：`{ ok: true, data: [{ id, name, workName? }] }`。
+ *
+ * 结果只替换选项，不改变已提交的值：当前选中项不在结果里时会补回，
+ * 避免用户边查边丢选择。
+ */
+function bindRemote(el: HTMLElement, trigger: HTMLInputElement): void {
+  let timer: number | null = null;
+  let controller: AbortController | null = null;
+  let composing = false;
+
+  const run = async (query: string): Promise<void> => {
+    const raw = el.dataset.remote ?? '';
+    if (!raw || !query.trim()) return;
+
+    let url: URL;
+    try {
+      url = new URL(raw, window.location.origin);
+    } catch {
+      return;
+    }
+    url.searchParams.set(el.dataset.remoteParam || 'q', query);
+
+    controller?.abort();
+    controller = new AbortController();
+
+    try {
+      const response = await fetch(url, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+        signal: controller.signal,
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | {
+            ok?: boolean;
+            data?: Array<{ id?: number | string | null; name?: string; workName?: string | null }>;
+          }
+        | null;
+      if (!payload?.ok || !Array.isArray(payload.data)) return;
+
+      const options = payload.data
+        .filter((item) => item?.id !== undefined && item?.id !== null)
+        .map((item) => ({
+          value: String(item.id),
+          label: item.workName
+            ? `${item.name ?? ''} · ${item.workName}`
+            : String(item.name ?? ''),
+        }));
+
+      const currentValue = getValue(el);
+      const currentLabel = el.dataset.label ?? '';
+      if (currentValue && !options.some((option) => option.value === currentValue)) {
+        options.unshift({ value: currentValue, label: currentLabel || currentValue });
+      }
+
+      // 请求期间用户可能继续输入，以最新文本为准
+      const typed = trigger.value;
+      const wasOpen = el.dataset.open === 'true';
+      setOptions(el, options, currentValue, el.dataset.placeholder ?? '');
+      if (wasOpen) {
+        trigger.value = typed;
+        filterPanel(el, typed);
+        setActive(el, 0);
+      }
+    } catch {
+      // 取消 / 网络失败：保留现有选项即可
+    }
+  };
+
+  const schedule = (query: string): void => {
+    if (timer !== null) window.clearTimeout(timer);
+    timer = null;
+    if (!query.trim()) return;
+    timer = window.setTimeout(() => {
+      timer = null;
+      void run(query);
+    }, 250);
+  };
+
+  trigger.addEventListener('compositionstart', () => {
+    composing = true;
+  });
+  trigger.addEventListener('compositionend', () => {
+    composing = false;
+    schedule(trigger.value);
+  });
+  trigger.addEventListener('input', () => {
+    if (composing || el.dataset.searchable === 'false') return;
+    schedule(trigger.value);
+  });
 }
 
 /* ------------------------------------------------------------------ 事件绑定 */
@@ -498,7 +649,11 @@ export function initSelect(el: HTMLElement): void {
         }
         const node = options[activeIndex(el)];
         if (node) pick(el, node.dataset.value ?? '');
-        else close(el);
+        else if (el.dataset.allowCustom === 'true' && trigger.value.trim()) {
+          // 没有可选项时，把用户敲的名字直接落成值
+          commitCustomValue(el);
+          close(el);
+        } else close(el);
         return;
       }
       case 'Escape': {
@@ -509,7 +664,7 @@ export function initSelect(el: HTMLElement): void {
         return;
       }
       case 'Tab': {
-        if (isOpen) close(el);
+        if (isOpen) close(el, false, el.dataset.allowCustom === 'true');
         return;
       }
       default:
@@ -538,6 +693,8 @@ export function initSelect(el: HTMLElement): void {
     if (!node || node.dataset.disabled === 'true' || node.dataset.hidden === 'true') return;
     setActive(el, visibleOptions(panel).indexOf(node));
   });
+
+  if (el.dataset.remote) bindRemote(el, trigger);
 }
 
 /* ------------------------------------------------------------------ 全局关闭 */
@@ -548,7 +705,7 @@ let globalBound = false;
  * 判断一次按下是否应该算作「落在某个下拉内部」。
  *
  * 除了 target 本身在 [data-select] 里，还要处理 label 转发的情况：
- * `<Label for="categoryId">` 的 for 指向的是下拉内部的可输入触发器，
+ * `<Label for="coserId">` 的 for 指向的是下拉内部的可输入触发器，
  * 点 label 时浏览器会把焦点/click 转发给输入框。转发前的那一次点击，
  * target 是 label（在 [data-select] 之外），若此时按「外部点击」关掉面板，
  * 紧接着转发来的 click 又会把它重新打开，表现为状态错乱。
@@ -565,9 +722,9 @@ function isInsideSelect(target: HTMLElement | null): boolean {
   return Boolean(document.getElementById(targetId)?.closest('[data-select]'));
 }
 
-function closeAll(): void {
+function closeAll(commitCustom = false): void {
   document.querySelectorAll<HTMLElement>('[data-select][data-open="true"]').forEach((el) => {
-    close(el);
+    close(el, false, commitCustom);
   });
 }
 
@@ -575,10 +732,11 @@ function bindGlobal(): void {
   if (globalBound) return;
   globalBound = true;
 
-  // 用 pointerdown：面板里的滚动条、空白区域不会被当成「外部点击」误关
+  // 用 pointerdown：面板里的滚动条、空白区域不会被当成「外部点击」误关。
+  // 外部点击按「失焦提交」处理，允许自由输入的下拉会落值。
   document.addEventListener('pointerdown', (event) => {
     if (isInsideSelect(event.target as HTMLElement | null)) return;
-    closeAll();
+    closeAll(true);
   });
 
   document.addEventListener('keydown', (event) => {
@@ -588,8 +746,8 @@ function bindGlobal(): void {
     });
   });
 
-  // 切到别的窗口 / 失焦时收起，避免面板孤立地挂在页面上
-  window.addEventListener('blur', closeAll);
+  // 切到别的窗口 / 失焦时收起，避免面板孤立地挂在页面上（不提交未确认的输入）
+  window.addEventListener('blur', () => closeAll(false));
 }
 
 /* ------------------------------------------------------------------ 初始化 */

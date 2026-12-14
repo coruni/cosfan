@@ -67,7 +67,7 @@ export const articleCreateSchema = z.object({
   cover: z.string().optional(),
   images: z.string().optional(),
   sort: z.coerce.number().default(0),
-  categoryId: z.coerce.number().int().positive('validation.required'),
+  coserId: z.coerce.number().int().positive('validation.required'),
   tagNames: z.array(z.string()).optional(),
   tagIds: z.array(z.coerce.number()).optional(),
   status: z.enum(['DRAFT', 'PUBLISHED']).default('DRAFT'),
@@ -144,7 +144,7 @@ export const paginationQuerySchema = z.object({
 export const listQuerySchema = paginationQuerySchema.extend({
   keyword: z.string().optional(),
   sort: z.string().optional(),
-  categoryId: z.coerce.number().optional(),
+  coserId: z.coerce.number().optional(),
   workId: z.coerce.number().optional(),
   characterId: z.coerce.number().optional(),
   nsfw: z.string().optional(),

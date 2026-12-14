@@ -30,7 +30,7 @@
   },
   "validation": {
     "usernamePasswordRequired": "Username and password are required",
-    "categoryNameRequired": "Coser name is required",
+    "coserNameRequired": "Coser name is required",
     "tagNameRequired": "Tag name is required",
     "configKeyValueRequired": "Config key and value are required",
     "enterUsernameOrEmail": "Please enter username or email",
@@ -234,7 +234,9 @@
       "likes": "Most Liked"
     },
     "title": "Search",
-    "description": "Search galleries by title, coser, work, or character"
+    "description": "Search galleries by title, coser, work, or character",
+    "cosersTitle": "Matching Cosers",
+    "charactersTitle": "Matching Characters"
   },
   "profile": {
     "editProfile": "Edit Profile",

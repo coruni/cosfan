@@ -15,7 +15,7 @@ interface Props {
 const { article, locale, t, priority = false } = Astro.props;
 
 const coverImage = article.cover || article.images?.[0] || '';
-const coser = article.category;
+const coser = article.coser;
 const imageCount = article.imageCount ?? 0;
 const href = localizePath(`/article/${article.id}`, locale);
 const eager = priority;

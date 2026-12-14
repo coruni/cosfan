@@ -37,7 +37,7 @@ function ref(row: Row | null | undefined): { id: number; name: string } | null {
  * 必须显式返回所有字段：categorySchema 的 id/name 为必填，
  * 用展开（spread）可空对象会让 id/name 变成可选，导致类型不匹配。
  */
-function categoryRef(row: Row | null | undefined) {
+function coserRef(row: Row | null | undefined) {
   if (!row) return null;
   return {
     id: toNum(row.id),
@@ -61,7 +61,7 @@ function brief(row: Row | null | undefined) {
   };
 }
 
-/** 文章（含分类 / 作品 / 角色 / 作者 / 图集 / 下载资源） */
+/** 文章（含 Coser / 作品 / 角色 / 作者 / 图集 / 下载资源） */
 export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: boolean }) {
   const images: string[] = Array.isArray(row.images)
     ? row.images
@@ -94,7 +94,7 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
     listRequireLogin: Boolean(row.listRequireLogin),
     viewPrice: toMoney(row.viewPrice),
     author: brief(row.author),
-    category: categoryRef(row.category),
+    coser: coserRef(row.coser),
     work: ref(row.work),
     character: ref(row.character),
     downloads: Array.isArray(row.downloads)

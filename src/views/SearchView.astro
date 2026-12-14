@@ -5,7 +5,7 @@ import Pagination from '@/components/ui/Pagination.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Button from '@/components/ui/Button.astro';
 import Select from '@/components/ui/Select.astro';
-import { searchArticles } from '@/lib/api/endpoints';
+import { getCharacters, getCosers, searchArticles } from '@/lib/api/endpoints';
 import { pageContext, intParam } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
 import { pageContainer } from '@/lib/layout';
@@ -19,9 +19,20 @@ const keyword = url.searchParams.get('q') ?? '';
 const sort = url.searchParams.get('sort') ?? 'latest';
 const page = intParam(url, 'page', 1);
 
-const results = keyword
-  ? await searchArticles(keyword, { page, limit: PAGE_SIZE, sort }, session.auth)
-  : { data: [], meta: { total: 0, page: 1, limit: PAGE_SIZE } };
+const [results, coserHits, characterHits] = keyword
+  ? await Promise.all([
+      searchArticles(keyword, { page, limit: PAGE_SIZE, sort }, session.auth),
+      getCosers({ page: 1, limit: 12, name: keyword }),
+      getCharacters({ q: keyword, limit: 12 }),
+    ])
+  : [
+      { data: [], meta: { total: 0, page: 1, limit: PAGE_SIZE } },
+      { data: [], meta: { total: 0, page: 1, limit: 12 } },
+      { data: [], meta: { total: 0, page: 1, limit: 12 } },
+    ];
+
+const cosers = coserHits.data;
+const characters = characterHits.data;
 
 const total = results.meta.total;
 const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -92,6 +103,74 @@ const seo = ctx.seo({
         </div>
       ) : (
         <>
+          {(cosers.length > 0 || characters.length > 0) && (
+            <div class="space-y-5">
+              {cosers.length > 0 && (
+                <section class="space-y-3">
+                  <h2 class="text-base font-semibold">{t('search.cosersTitle')}</h2>
+                  <div class="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
+                    {cosers.map((coser) => {
+                      const avatar = coser.avatar || coser.cover;
+                      return (
+                        <a
+                          href={localizePath(`/cosers/${coser.id}`, locale)}
+                          class="hover:bg-muted flex min-w-0 items-center gap-2 rounded-lg px-2 py-1.5 transition-colors"
+                        >
+                          <div class="bg-muted h-8 w-8 shrink-0 overflow-hidden rounded-full">
+                            {avatar ? (
+                              <img
+                                src={avatar}
+                                alt=""
+                                class="h-full w-full object-cover"
+                                loading="lazy"
+                              />
+                            ) : (
+                              <div class="flex h-full w-full items-center justify-center">
+                                <Icon name="user" size={18} class="text-muted-foreground/50" />
+                              </div>
+                            )}
+                          </div>
+                          <span class="truncate text-sm font-medium">{coser.name}</span>
+                          <span class="text-muted-foreground shrink-0 text-xs">
+                            {t('coser.worksCount', { count: coser.articleCount ?? 0 })}
+                          </span>
+                        </a>
+                      );
+                    })}
+                  </div>
+                </section>
+              )}
+
+              {characters.length > 0 && (
+                <section class="space-y-3">
+                  <h2 class="text-base font-semibold">{t('search.charactersTitle')}</h2>
+                  <div class="flex flex-wrap gap-2">
+                    {characters.map((character) => (
+                      <a
+                        href={
+                          character.workId
+                            ? withQuery(localizePath(`/parody/${character.workId}`, locale), {
+                                character: character.id,
+                              })
+                            : withQuery(basePath, { q: character.name })
+                        }
+                        class="bg-secondary hover:bg-secondary/70 inline-flex items-baseline gap-1.5 rounded-full px-3 py-1 text-sm transition-colors"
+                      >
+                        <span class="font-medium">{character.name}</span>
+                        {character.workName && (
+                          <span class="text-muted-foreground text-xs">{character.workName}</span>
+                        )}
+                        <span class="text-muted-foreground text-xs">
+                          ({character.articleCount})
+                        </span>
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              )}
+            </div>
+          )}
+
           <ArticleGrid articles={results.data} {locale} {t} />
           <Pagination
             class="mt-8"

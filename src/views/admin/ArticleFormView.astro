@@ -31,8 +31,8 @@ const ctx = await pageContext(Astro);
 const { locale, t, session, config, pathname } = ctx;
 
 const [cosers, works] = await Promise.all([
-  getCosers({ page: 1, limit: 100 }),
-  getWorks({ page: 1, limit: 100 }),
+  getCosers({ page: 1, limit: 200 }),
+  getWorks({ page: 1, limit: 200 }),
 ]);
 
 const workOptions = (works.data as Array<{ id?: number; name?: string }>)
@@ -91,7 +91,7 @@ const STATUS_OPTIONS = [
       data-images={imagesJson}
       data-downloads={downloadsJson}
       data-msg-title={t('validation.required')}
-      data-msg-category={t('validation.categoryNameRequired')}
+      data-msg-coser={t('validation.coserNameRequired')}
       data-msg-failed={t('admin.operationFailed')}
       data-msg-upload={t('toast.uploadFailed')}
       data-success-url={localizePath('/dashboard/articles', locale)}
@@ -107,13 +107,15 @@ const STATUS_OPTIONS = [
             </div>
 
             <div class="space-y-2">
-              <Label for="categoryId">Coser *</Label>
+              <Label for="coserId">Coser *</Label>
               <div class="flex items-start gap-2">
                 <Select
-                  id="categoryId"
-                  name="categoryId"
-                  value={article?.category?.id ? String(article.category.id) : undefined}
+                  id="coserId"
+                  name="coserId"
+                  value={article?.coser?.id ? String(article.coser.id) : undefined}
                   placeholder={t('admin.searchPlaceholder')}
+                  remote="/api/admin-options/cosers"
+                  allowCustom
                   options={cosers.data.map((coser) => ({
                     value: String(coser.id),
                     label: coser.name,
@@ -131,6 +133,11 @@ const STATUS_OPTIONS = [
                   <Icon name="plus" size={16} />
                 </Button>
               </div>
+              <p class="text-muted-foreground text-xs">
+                {locale === 'zh'
+                  ? '可直接输入新名字（如来自 X 的 Coser），保存时按名字查重，没有才新建。'
+                  : 'Type a new name (e.g. a coser from X) — it is matched by name on save, created only if missing.'}
+              </p>
             </div>
 
             <div class="space-y-2">
@@ -321,6 +328,8 @@ const STATUS_OPTIONS = [
                   name="characterId"
                   value={article?.character?.id ? String(article.character.id) : undefined}
                   placeholder={locale === 'zh' ? '选择角色' : 'Select character'}
+                  remote="/api/admin-options/characters"
+                  allowCustom
                   options={
                     article?.character
                       ? [{ value: String(article.character.id), label: article.character.name }]
@@ -339,6 +348,11 @@ const STATUS_OPTIONS = [
                   <Icon name="plus" size={16} />
                 </Button>
               </div>
+              <p class="text-muted-foreground text-xs">
+                {locale === 'zh'
+                  ? '可跨作品搜索角色；直接输入新名字会在所选作品下新建，未选作品则作为独立角色。'
+                  : 'Search characters across works; a new name is created under the selected work (or standalone).'}
+              </p>
             </div>
           </CardContent>
         </Card>
@@ -381,11 +395,28 @@ const STATUS_OPTIONS = [
           <Textarea id="qc-description" name="description" rows={2} />
         </div>
 
-        <div class="flex justify-end gap-2">
-          <Button type="button" variant="outline" data-dialog-close>
-            {t('admin.cancel')}
+        <div class="grid gap-3 sm:grid-cols-2">
+          <div class="space-y-2">
+            <Label for="qc-avatar">{locale === 'zh' ? '头像 URL' : 'Avatar URL'}</Label>
+            <Input id="qc-avatar" name="avatar" placeholder="https://" />
+          </div>
+          <div class="space-y-2">
+            <Label for="qc-background">{locale === 'zh' ? '背景 URL' : 'Background URL'}</Label>
+            <Input id="qc-background" name="background" placeholder="https://" />
+          </div>
+        </div>
+
+        <div class="flex flex-wrap items-center justify-between gap-2">
+          <Button type="button" variant="outline" size="sm" data-quick-enrich>
+            <Icon name="search" size={14} class="mr-1" />
+            {locale === 'zh' ? '自动获取资料' : 'Auto-fill profile'}
           </Button>
-          <Button type="submit">{t('admin.quickCreate.submit')}</Button>
+          <div class="flex gap-2">
+            <Button type="button" variant="outline" data-dialog-close>
+              {t('admin.cancel')}
+            </Button>
+            <Button type="submit">{t('admin.quickCreate.submit')}</Button>
+          </div>
         </div>
       </form>
     </Dialog>

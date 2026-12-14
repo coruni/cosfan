@@ -254,24 +254,42 @@ function initArticleForm(): void {
   });
 
   // ---------------------------------------------------------------- 作品 → 角色级联
-  async function loadCharacters(workId: string): Promise<void> {
+  async function loadCharacters(workId: string, preserve = false): Promise<void> {
     if (!characterSelect) return;
 
+    // 远程检索地址跟着作品走：输入关键字时后端只在该作品下查
+    const base = (characterSelect.dataset.remoteBase ?? characterSelect.dataset.remote ?? '')
+      .split('?')[0];
+    if (base) {
+      characterSelect.dataset.remoteBase = base;
+      characterSelect.dataset.remote = workId
+        ? `${base}?workId=${encodeURIComponent(workId)}`
+        : base;
+    }
+
     const empty = [{ value: '', label: '-' }];
-    setOptions(characterSelect, empty, '');
-    if (!workId) return;
+    // 编辑态首载保留当前角色；切换作品时则清空，避免留下不属于该作品的角色
+    const current = preserve ? getValue(characterSelect) : '';
+    setOptions(characterSelect, empty, current);
 
     try {
-      const response = await fetch(`/api/admin-options/characters?workId=${encodeURIComponent(workId)}`);
+      const url = `/api/admin-options/characters${
+        workId ? `?workId=${encodeURIComponent(workId)}` : ''
+      }`;
+      const response = await fetch(url);
       const payload = (await response.json().catch(() => null)) as
-        | { ok?: boolean; data?: Array<{ id: number; name: string }> }
+        | { ok?: boolean; data?: Array<{ id: number; name: string; workName?: string | null }> }
         | null;
       if (!payload?.ok || !payload.data) return;
 
       setOptions(characterSelect, [
         ...empty,
-        ...payload.data.map((item) => ({ value: String(item.id), label: item.name })),
-      ]);
+        ...payload.data.map((item) => ({
+          value: String(item.id),
+          // 跨作品检索时带上作品名，避免同名角色分不清
+          label: item.workName && !workId ? `${item.name} · ${item.workName}` : item.name,
+        })),
+      ], current);
     } catch {
       /* 忽略：级联失败不影响主流程 */
     }
@@ -288,9 +306,10 @@ function initArticleForm(): void {
   const quickDescription = quickDialog?.querySelector<HTMLElement>(
     '#quick-create-dialog-description',
   );
+  const quickEnrich = quickForm?.querySelector<HTMLElement>('[data-quick-enrich]');
 
   const targetSelects: Record<string, HTMLElement | null> = {
-    coser: selectOf('categoryId'),
+    coser: selectOf('coserId'),
     work: workSelect,
     character: characterSelect,
   };
@@ -326,6 +345,7 @@ function initArticleForm(): void {
     }
 
     quickForm.reset();
+    if (quickEnrich) quickEnrich.hidden = target === 'work';
     const targetInput = quickForm.querySelector<HTMLInputElement>('[name="target"]');
     const workInput = quickForm.querySelector<HTMLInputElement>('[name="workId"]');
     if (targetInput) targetInput.value = target;
@@ -359,6 +379,10 @@ function initArticleForm(): void {
     const name = quickForm.querySelector<HTMLInputElement>('[name="name"]')?.value.trim() ?? '';
     const description =
       quickForm.querySelector<HTMLTextAreaElement>('[name="description"]')?.value.trim() ?? '';
+    const avatar =
+      quickForm.querySelector<HTMLInputElement>('[name="avatar"]')?.value.trim() ?? '';
+    const background =
+      quickForm.querySelector<HTMLInputElement>('[name="background"]')?.value.trim() ?? '';
     const workId = quickForm.querySelector<HTMLInputElement>('[name="workId"]')?.value ?? '';
 
     if (!name) return;
@@ -378,6 +402,8 @@ function initArticleForm(): void {
           target,
           name,
           description,
+          avatar,
+          background,
           workId: workId ? Number(workId) : undefined,
           locale: quickForm.dataset.locale,
         }),
@@ -409,6 +435,82 @@ function initArticleForm(): void {
     }
   });
 
+  // 自动获取资料：Coser 走 X / 搜索引擎，角色走 Bangumi / AniList
+  quickForm
+    ?.querySelector<HTMLButtonElement>('[data-quick-enrich]')
+    ?.addEventListener('click', async () => {
+      if (!quickForm) return;
+
+      const target = quickForm.querySelector<HTMLInputElement>('[name="target"]')?.value ?? '';
+      if (target !== 'coser' && target !== 'character') return;
+      const name = quickForm.querySelector<HTMLInputElement>('[name="name"]')?.value.trim() ?? '';
+      const workId = quickForm.querySelector<HTMLInputElement>('[name="workId"]')?.value ?? '';
+
+      if (!name) {
+        window.toast?.(quickForm.dataset.msgFailed ?? '', 'error');
+        return;
+      }
+      if (target === 'character' && !workId) {
+        window.toast?.(quickForm.dataset.msgNeedWork ?? '', 'error');
+        return;
+      }
+
+      const button = quickForm.querySelector<HTMLButtonElement>('[data-quick-enrich]');
+      const original = button?.innerHTML ?? '';
+      if (button) {
+        button.disabled = true;
+        button.textContent = '...';
+      }
+
+      try {
+        const params = new URLSearchParams({ target, name });
+        if (workId) params.set('workId', workId);
+
+        const response = await fetch(`/api/admin-options/enrich?${params.toString()}`, {
+          credentials: 'same-origin',
+          headers: { Accept: 'application/json' },
+        });
+        const payload = (await response.json().catch(() => null)) as
+          | {
+              ok?: boolean;
+              message?: string;
+              data?: {
+                name?: string;
+                description?: string;
+                avatar?: string;
+                background?: string;
+              };
+            }
+          | null;
+
+        if (!response.ok || payload?.ok === false || !payload?.data) {
+          window.toast?.(payload?.message ?? quickForm.dataset.msgFailed ?? '', 'error');
+          return;
+        }
+
+        const data = payload.data;
+        const fill = (selector: string, value?: string): void => {
+          if (!value) return;
+          const input = quickForm.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
+          if (input) input.value = value;
+        };
+        fill('[name="description"]', data.description);
+        fill('[name="avatar"]', data.avatar);
+        fill('[name="background"]', data.background);
+        // 输入的是 @handle / X 链接时，替换成资料里的显示名
+        if (target === 'coser' && data.name) fill('[name="name"]', data.name);
+
+        window.toast?.(quickForm.dataset.locale === 'en' ? 'Profile loaded' : '资料已获取', 'success');
+      } catch {
+        window.toast?.(quickForm.dataset.msgFailed ?? '', 'error');
+      } finally {
+        if (button) {
+          button.disabled = false;
+          button.innerHTML = original;
+        }
+      }
+    });
+
   // ---------------------------------------------------------------- 提交
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
@@ -420,14 +522,20 @@ function initArticleForm(): void {
       Boolean(form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.checked);
 
     const title = readValue('title').trim();
-    const categoryId = readValue('categoryId');
+    // 下拉在 allowCustom 模式下允许直接填名字：数字视为已有 id，其余按名字提交
+    const rawCoser = readValue('coserId').trim();
+    const rawCharacter = readValue('characterId').trim();
+    const coserId = /^\d+$/.test(rawCoser) ? Number(rawCoser) : undefined;
+    const coserName = rawCoser && !coserId ? rawCoser : undefined;
+    const characterId = /^\d+$/.test(rawCharacter) ? Number(rawCharacter) : undefined;
+    const characterName = rawCharacter && !characterId ? rawCharacter : undefined;
 
     if (!title) {
       window.toast?.(form.dataset.msgTitle ?? '', 'error');
       return;
     }
-    if (!categoryId) {
-      window.toast?.(form.dataset.msgCategory ?? '', 'error');
+    if (!coserId && !coserName) {
+      window.toast?.(form.dataset.msgCoser ?? '', 'error');
       return;
     }
 
@@ -438,9 +546,11 @@ function initArticleForm(): void {
       title,
       summary: readValue('summary'),
       content: readValue('content'),
-      categoryId: Number(categoryId),
+      coserId,
+      coserName,
       workId: readValue('workId') ? Number(readValue('workId')) : undefined,
-      characterId: readValue('characterId') ? Number(readValue('characterId')) : undefined,
+      characterId,
+      characterName,
       cover: readValue('cover'),
       status: readValue('status') || 'DRAFT',
       type: readValue('type') || 'mixed',
@@ -483,6 +593,9 @@ function initArticleForm(): void {
       if (submitButton) submitButton.disabled = false;
     }
   });
+
+  // 首载角色列表：有作品时只拉该作品，没作品时拉全部（供跨作品搜索）
+  void loadCharacters(workSelect ? getValue(workSelect) : '', true);
 
   renderImages();
   renderDownloads();

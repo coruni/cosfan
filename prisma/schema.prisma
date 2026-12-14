@@ -154,6 +154,7 @@ model Character {
   name        String   @db.VarChar(120)
   description String?
   avatar      String?
+  background  String?
   sort        Int      @default(0)
   workId      BigInt?  @map("work_id")
   createdAt   DateTime @default(now()) @map("created_at")
@@ -187,14 +188,14 @@ model Article {
   listRequireLogin Boolean  @default(false) @map("list_require_login")
   viewPrice        Decimal  @default(0) @map("view_price") @db.Decimal(10, 2)
   authorId         BigInt?  @map("author_id")
-  categoryId       BigInt?  @map("category_id")
+  coserId          BigInt?  @map("coser_id")
   workId           BigInt?  @map("work_id")
   characterId      BigInt?  @map("character_id")
   createdAt        DateTime @default(now()) @map("created_at")
   updatedAt        DateTime @updatedAt @map("updated_at")
 
   author    User?      @relation(fields: [authorId], references: [id], onDelete: SetNull)
-  category  Category?  @relation(fields: [categoryId], references: [id], onDelete: SetNull)
+  coser     Category?  @relation(fields: [coserId], references: [id], onDelete: SetNull)
   work      Work?      @relation(fields: [workId], references: [id], onDelete: SetNull)
   character Character? @relation(fields: [characterId], references: [id], onDelete: SetNull)
 
@@ -208,7 +209,7 @@ model Article {
   moderationJobs ModerationJob[]
   mediaAssets MediaAsset[]
 
-  @@index([categoryId])
+  @@index([coserId])
   @@index([workId])
   @@index([characterId])
   @@index([status, createdAt])

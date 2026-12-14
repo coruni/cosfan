@@ -25,8 +25,12 @@ export async function POST(context: APIContext): Promise<Response> {
     const result = await publishArticle(body as IngestArticleInput);
     if (!result.ok) return json({ ok: false, message: result.message }, 422);
 
-    await cacheInvalidate('article:');
-    await cacheInvalidate('coser:');
+    // 前缀不带冒号：`coser` 同时覆盖 `coser:{id}` 与 `cosers:list:*`。
+    // 新建/复用作品与角色后，作品页与角色检索缓存也要一起失效。
+    await cacheInvalidate('article');
+    await cacheInvalidate('coser');
+    await cacheInvalidate('work');
+    await cacheInvalidate('character');
 
     return json({
       ok: true,

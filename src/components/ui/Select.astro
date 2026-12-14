@@ -27,6 +27,12 @@ interface Props {
   searchable?: boolean;
   /** 检索无结果时的提示文案，留空按 <html lang> 取中英 */
   emptyText?: string;
+  /** 远程检索接口；输入时按 `<url>?q=关键词` 拉取选项（见 scripts/select.ts） */
+  remote?: string;
+  /** 远程检索使用的查询参数名，默认 q */
+  remoteParam?: string;
+  /** 允许把未命中选项的输入作为值提交（用于「直接填写新名字」） */
+  allowCustom?: boolean;
   disabled?: boolean;
   required?: boolean;
   'aria-label'?: string;
@@ -42,6 +48,9 @@ const {
   placeholder = '',
   searchable = true,
   emptyText,
+  remote,
+  remoteParam = 'q',
+  allowCustom = false,
   disabled = false,
   required = false,
   'aria-label': ariaLabel,
@@ -70,6 +79,9 @@ const label = current?.label ?? '';
   data-open="false"
   data-searchable={searchable ? 'true' : 'false'}
   data-empty-text={emptyText}
+  data-remote={remote}
+  data-remote-param={remoteParam}
+  data-allow-custom={allowCustom ? 'true' : undefined}
   class={cn('relative w-full', className)}
 >
   <input

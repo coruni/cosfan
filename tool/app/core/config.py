@@ -230,6 +230,37 @@ def save_settings(settings: AppSettings) -> None:
 
 
 @dataclass
+class SourceMeta:
+    """单个输入源的手动填写资料（覆盖从资源名解析的结果）。
+
+    名称留空表示仍按资源名自动解析；资料字段只在该实体需要新建、
+    或站点上对应字段为空时才会被写入（由站点端决定，不覆盖已有内容）。
+    """
+
+    coser: str = ""
+    coser_avatar: str = ""
+    coser_background: str = ""
+    coser_description: str = ""
+    work: str = ""
+    character: str = ""
+    character_description: str = ""
+    character_background: str = ""
+    character_avatar: str = ""
+
+    def publish_fields(self) -> dict[str, str]:
+        """转成 /api/ingest/article 的 profile 字段（只保留非空项）。"""
+        mapping = {
+            "coserAvatar": self.coser_avatar,
+            "coserBackground": self.coser_background,
+            "coserDescription": self.coser_description,
+            "characterDescription": self.character_description,
+            "characterBackground": self.character_background,
+            "characterAvatar": self.character_avatar,
+        }
+        return {key: value.strip() for key, value in mapping.items() if value.strip()}
+
+
+@dataclass
 class JobSpec:
     """一次处理任务。
 
@@ -242,6 +273,8 @@ class JobSpec:
     share_password: str = ""
     # 覆盖全局设置里的打包密码（留空则用全局）
     archive_password: str = ""
+    # 按来源原文（CollectedItem.origin）索引的手动填写资料
+    overrides: dict[str, SourceMeta] = field(default_factory=dict)
 
     @property
     def is_empty(self) -> bool:

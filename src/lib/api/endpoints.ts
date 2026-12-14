@@ -16,6 +16,7 @@ import { enqueueArticleModeration } from '../moderation';
 import { registerMediaAsset, registerMediaBatch, resolveBakedMap, loadBlurThreshold, isBakeEligible } from '../media';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
+import { clean, ensureCategory, ensureCharacter } from '../db/entities';
 import { verifyTurnstileToken } from '../turnstile';
 import * as M from '../db/mappers';
 import type { AuthContext } from './auth-context';
@@ -79,7 +80,7 @@ export function toJson(value: unknown): any {
 
 const ARTICLE_INCLUDE = {
   author: true,
-  category: true,
+  coser: true,
   work: true,
   character: true,
   images: { orderBy: { sort: 'asc' } },
@@ -89,7 +90,7 @@ const ARTICLE_INCLUDE = {
 export interface ArticleQuery {
   page?: number;
   limit?: number;
-  categoryId?: number;
+  coserId?: number;
   workId?: number;
   characterId?: number;
   nsfw?: string;
@@ -119,10 +120,10 @@ function articleWhere(query: ArticleQuery, publicOnly: boolean) {
   if (query.nsfw === '1') where.isNsfw = true;
   else if (publicOnly) where.isNsfw = false;
 
-  const categoryId = intOf(query.categoryId);
+  const coserId = intOf(query.coserId);
   const workId = intOf(query.workId);
   const characterId = intOf(query.characterId);
-  if (categoryId) where.categoryId = BigInt(categoryId);
+  if (coserId) where.coserId = BigInt(coserId);
   if (workId) where.workId = BigInt(workId);
   if (characterId) where.characterId = BigInt(characterId);
   if (query.type) where.type = query.type;
@@ -330,7 +331,7 @@ export async function getArticleRecommendations(
   return cached(cacheKey.articleRelated(`recommend-${articleId}`), 120, async () => {
     const source = await db.article.findUnique({
       where: { id: BigInt(articleId) },
-      select: { categoryId: true, workId: true },
+      select: { coserId: true, workId: true },
     });
     if (!source) return [];
 
@@ -340,7 +341,7 @@ export async function getArticleRecommendations(
         isNsfw: false,
         id: { not: BigInt(articleId) },
         OR: [
-          source.categoryId ? { categoryId: source.categoryId } : undefined,
+          source.coserId ? { coserId: source.coserId } : undefined,
           source.workId ? { workId: source.workId } : undefined,
         ].filter(Boolean) as object[],
       },
@@ -419,11 +420,16 @@ export async function searchArticles(
   const page = Math.max(intOf(query.page) || 1, 1);
   if (!db || !keyword.trim()) return emptyPaged<Article>(limit);
 
+  const match = { contains: keyword, mode: 'insensitive' as const };
   const where = {
     ...articleWhere({ ...query }, true),
     OR: [
-      { title: { contains: keyword, mode: 'insensitive' as const } },
-      { summary: { contains: keyword, mode: 'insensitive' as const } },
+      { title: match },
+      { summary: match },
+      // 文案承诺「按标题、Coser、作品或角色检索」，关系名也要参与匹配
+      { coser: { is: { name: match } } },
+      { work: { is: { name: match } } },
+      { character: { is: { name: match } } },
     ],
   };
 
@@ -594,12 +600,12 @@ export async function getCosers(
 
 export async function getCoser(id: string | number): Promise<z.infer<typeof categorySchema> | null> {
   const db = getDb();
-  const categoryId = intOf(id);
-  if (!db || !categoryId) return null;
+  const coserId = intOf(id);
+  if (!db || !coserId) return null;
 
-  return cached(cacheKey.coser(categoryId), 60, async () => {
+  return cached(cacheKey.coser(coserId), 60, async () => {
     const row = await db.category.findUnique({
-      where: { id: BigInt(categoryId) },
+      where: { id: BigInt(coserId) },
       include: { _count: { select: { articles: true } } },
     });
     return row ? M.mapCategory(row) : null;
@@ -627,17 +633,17 @@ export async function getWorkDetail(id: string | number): Promise<WorkDetail | n
 
     // 归属该作品的 Coser（按作品下的文章聚合）
     const articleCategories = await db.article.findMany({
-      where: { workId: BigInt(workId), status: 'PUBLISHED', categoryId: { not: null } },
-      select: { category: { select: { id: true, name: true } } },
+      where: { workId: BigInt(workId), status: 'PUBLISHED', coserId: { not: null } },
+      select: { coser: { select: { id: true, name: true } } },
     });
 
     const coserMap = new Map<number, { id: number; name: string; articleCount: number }>();
     for (const item of articleCategories) {
-      if (!item.category) continue;
-      const key = Number(item.category.id);
+      if (!item.coser) continue;
+      const key = Number(item.coser.id);
       const existing = coserMap.get(key);
       if (existing) existing.articleCount += 1;
-      else coserMap.set(key, { id: key, name: item.category.name, articleCount: 1 });
+      else coserMap.set(key, { id: key, name: item.coser.name, articleCount: 1 });
     }
 
     return {
@@ -701,6 +707,54 @@ export async function getWorks(query: { page?: number; limit?: number; name?: st
       page,
       limit,
     );
+  });
+}
+
+export interface CharacterSuggestion {
+  id: number;
+  name: string;
+  workId: number | null;
+  workName: string | null;
+  articleCount: number;
+}
+
+/**
+ * 角色检索（前台搜索页 / 后台下拉共用）。
+ * 只统计「已发布且非 NSFW」的文章，避免搜索页点进去是空的。
+ */
+export async function getCharacters(
+  query: { q?: string; limit?: number } = {},
+): Promise<Paged<CharacterSuggestion>> {
+  const db = getDb();
+  const limit = Math.min(Math.max(intOf(query.limit) || 12, 1), 50);
+  const keyword = (query.q ?? '').trim();
+  if (!db) return emptyPaged<CharacterSuggestion>(limit);
+
+  return cached(articleQueryKey('character:list', { q: keyword, limit }), 60, async () => {
+    const rows = await db.character.findMany({
+      where: keyword ? { name: { contains: keyword, mode: 'insensitive' } } : {},
+      include: {
+        work: { select: { id: true, name: true } },
+        _count: {
+          select: { articles: { where: { status: 'PUBLISHED', isNsfw: false } } },
+        },
+      },
+      orderBy: { sort: 'asc' },
+      take: 200,
+    });
+
+    const matched = rows
+      .map((row) => ({
+        id: Number(row.id),
+        name: row.name,
+        workId: row.work ? Number(row.work.id) : null,
+        workName: row.work?.name ?? null,
+        articleCount: Number(row._count.articles),
+      }))
+      .filter((item) => item.articleCount > 0)
+      .sort((a, b) => b.articleCount - a.articleCount || a.name.localeCompare(b.name));
+
+    return paged(matched.slice(0, limit), matched.length, 1, limit);
   });
 }
 
@@ -1855,7 +1909,7 @@ export async function adminList<T>(
       [rows, total] = await Promise.all([
         db.article.findMany({
           where,
-          include: { author: true, category: true, work: true },
+          include: { author: true, coser: true, work: true },
           orderBy: { createdAt: 'desc' },
           skip,
           take: limit,
@@ -2065,7 +2119,7 @@ export async function adminRequest<T>(
 
     case '/character': {
       if (method === 'DELETE') return del('character');
-      const data = pick(['name', 'description', 'avatar']);
+      const data = pick(['name', 'description', 'avatar', 'background']);
       if (body.sort !== undefined) data.sort = intOf(body.sort);
       if (body.workId !== undefined) data.workId = intOf(body.workId) ? BigInt(intOf(body.workId)) : null;
       if (method === 'PATCH') {
@@ -2083,6 +2137,32 @@ export async function adminRequest<T>(
       const downloads = Array.isArray(body.downloads)
         ? (body.downloads as Array<Record<string, unknown>>).filter((item) => item?.url)
         : [];
+
+      // 表单允许直接填名字（来自 X 等站外来源的 Coser / 角色）：
+      // 按名字查重，找不到才新建，避免每次都要先跳去管理页建实体。
+      const coserName = clean(body.coserName).slice(0, 80);
+      const characterName = clean(body.characterName).slice(0, 120);
+      let resolvedCoserId: bigint | null = null;
+      let resolvedCharacterId: bigint | null = null;
+
+      if (coserName) {
+        resolvedCoserId = (await ensureCategory(db, coserName)).row.id;
+      }
+      if (characterName) {
+        let workId: bigint | null = null;
+        if (body.workId !== undefined) {
+          const value = intOf(body.workId);
+          workId = value ? BigInt(value) : null;
+        } else if (method === 'PATCH' && id) {
+          // 编辑态没传作品时，角色仍要挂在文章当前的作品下
+          const current = await db.article.findUnique({
+            where: { id: BigInt(id) },
+            select: { workId: true },
+          });
+          workId = current?.workId ?? null;
+        }
+        resolvedCharacterId = (await ensureCharacter(db, characterName, workId)).row.id;
+      }
 
       const data: Record<string, unknown> = pick([
         'title',
@@ -2103,12 +2183,15 @@ export async function adminRequest<T>(
       ]) {
         if (body[key] !== undefined) data[key] = Boolean(body[key]);
       }
-      for (const key of ['categoryId', 'workId', 'characterId']) {
+      for (const key of ['coserId', 'workId', 'characterId']) {
         if (body[key] !== undefined) {
           const value = intOf(body[key]);
           data[key] = value ? BigInt(value) : null;
         }
       }
+      // 显式 id 优先；只填了名字才用 find-or-create 的结果
+      if (resolvedCoserId) data.coserId = resolvedCoserId;
+      if (resolvedCharacterId) data.characterId = resolvedCharacterId;
       if (body.viewPrice !== undefined) data.viewPrice = Number(body.viewPrice) || 0;
       data.imageCount = images.length;
 

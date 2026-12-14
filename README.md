@@ -66,8 +66,17 @@ HOST=0.0.0.0 PORT=4321 node ./dist/server/entry.mjs
 | `REDIS_URL` | ⬜ | 空 | 留空或不填 → 直接使用内存缓存 |
 | `REDIS_PREFIX` | ⬜ | `cosfan:` | 键前缀 |
 | `CACHE_TTL` | ⬜ | `60` | 默认缓存秒数 |
+| `X_BEARER_TOKEN` | ⬜ | 空 | X 官方 API v2；留空回退 fxtwitter 公共镜像 |
+| `SEARCH_ENGINE` | ⬜ | `bing` | 找 X 账号的搜索 provider：`bing` / `google` / `duckduckgo`（无 key 时用 Bing HTML） |
+| `BING_SEARCH_API_KEY` | ⬜ | 空 | Bing Web Search API key |
+| `GOOGLE_SEARCH_API_KEY` / `GOOGLE_CSE_ID` | ⬜ | 空 | Google Custom Search |
+| `BANGUMI_USER_AGENT` | ⬜ | `cosfan/0.1 (<site>)` | Bangumi v0 API 要求的可识别 UA |
+| `ENRICH_TIMEOUT_MS` | ⬜ | `8000` | 单个外部补全请求超时 |
 
 变量集中由 `src/lib/env.ts` 收口并做类型化读取（先读 `process.env`，再回退解析项目根目录 `.env`），不在业务代码里散落 `import.meta.env`。
+
+> 角色 / Coser 的外部资料补全是**可选增强**：未配置任何密钥也能工作（AniList + fxtwitter + Bing HTML）；
+> Bangumi / 搜索引擎在部分网络下可能超时，失败会回退或返回明确错误，不影响文章正常发布。
 
 > **不再有上游依赖**：原 NestJS 后端已完全移除，页面、接口、后台 CRUD 一律直连本地 PostgreSQL。
 > 上传的图片写入项目根目录 `uploads/YYYY/MM/`，由 `src/pages/uploads/[...path].ts` 读取（带路径穿越防护 + 一年强缓存）。
@@ -202,7 +211,7 @@ pages/api/admin/[resource]  →  统一承接 _action=create|update|delete，写
 | `/discover` | 发现流 |
 | `/cosers`、`/cosers/[id]` | Coser 列表 / 详情 |
 | `/article/[id]` | 文章详情 + 评论 + 相关推荐 |
-| `/search` | 搜索（标题 / 排序 / 分页） |
+| `/search` | 搜索（标题 / Coser / 作品 / 角色，附 Coser 与角色建议） |
 | `/nsfw` | NSFW 专区（未登录显示锁定卡） |
 | `/parody/[id]` | 作品详情 + 角色筛选 + 图集分页 |
 | `/download/cosplay/[id]` | 下载页（Turnstile 人机验证 → 网盘链接 / 提取码复制） |
@@ -226,7 +235,8 @@ POST /api/vip/order             POST /api/comments
 POST /api/upload                POST /api/turnstile/verify
 POST /api/admin/[resource]      PATCH /api/admin-config/group
 POST /api/admin-quick-create    # 文章表单内联新建 Coser / 作品 / 角色
-GET  /api/admin-options/characters?workId=
+GET  /api/admin-options/cosers?q=          # Coser 远程检索
+GET  /api/admin-options/characters?workId=&q=  # 角色级联 / 跨作品检索
 GET  /uploads/[...path]         # 读取 uploads/ 下的上传文件（路径穿越防护 + 一年强缓存）
 ```
 
@@ -268,10 +278,14 @@ GET  /uploads/[...path]         # 读取 uploads/ 下的上传文件（路径穿
 
 发布文章时不必先跳到 Coser / 作品 / 角色管理页：
 
-- Coser、作品、角色三个下拉右侧各有 `＋` 按钮，弹窗里填名称即可创建；
+- Coser / 角色下拉支持输入即远程检索（`/api/admin-options/*`）；可以直接输入站内还没有的名字，
+  保存时按名字查重，没有才新建（适合来自 X 等站外来源的 Coser）；
+- 三个下拉右侧各有 `＋` 按钮，弹窗里填名称即可创建；弹窗同时支持头像 / 背景 URL（角色另有简介），
+  并可点「自动获取资料」：Coser 走 X（官方 API 或 fxtwitter）/ 搜索引擎，角色走 Bangumi / AniList；
+  采集入库也会携带这些资料，已有实体只补空字段、不覆盖后台维护的内容；
 - 目标 → 数据层路径的映射集中在 `pages/api/admin-quick-create.ts`（`/category`、`/parody`、`/character`）；
 - 需要管理员身份，创建成功后自动把新项插入下拉并选中，作品创建后还会自动拉取其角色列表；
-- 角色必须先选作品，否则提示「请先选择作品」。
+- 快速新建角色仍要求先选作品；直接在角色下拉输入新名字时，未选作品则作为独立角色创建。
 
 ## 守护与安全
 

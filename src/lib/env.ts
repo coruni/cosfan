@@ -104,4 +104,24 @@ export const env = {
       .map((s) => s.trim())
       .filter(Boolean),
   },
+
+  /**
+   * 外部资料补全：角色走 Bangumi / AniList，Coser 走 X（官方 API 或公共镜像），
+   * 只有名字时用搜索引擎找 X 账号。全部为可选配置，缺省也能工作（功能降级）。
+   */
+  enrich: {
+    /** Bangumi v0 API 要求带可识别的 User-Agent（建议含站点/联系方式） */
+    bangumiUserAgent:
+      read('BANGUMI_USER_AGENT') ??
+      `cosfan/0.1 (${read('PUBLIC_SITE_URL') ?? 'http://localhost:4321'})`,
+    /** X 官方 API v2 Bearer Token；留空则回退到 fxtwitter 公共镜像 */
+    xBearerToken: read('X_BEARER_TOKEN') ?? '',
+    /** 搜索 provider：bing / google / duckduckgo（默认 bing，无密钥时走 HTML） */
+    searchEngine: (read('SEARCH_ENGINE') ?? 'bing').toLowerCase(),
+    bingKey: read('BING_SEARCH_API_KEY') ?? '',
+    googleKey: read('GOOGLE_SEARCH_API_KEY') ?? '',
+    googleCseId: read('GOOGLE_CSE_ID') ?? '',
+    /** 单个外部请求超时（毫秒） */
+    timeoutMs: Number(read('ENRICH_TIMEOUT_MS') ?? 8000) || 8000,
+  },
 } as const;

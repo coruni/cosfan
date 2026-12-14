@@ -71,7 +71,7 @@ const headerTags = [article?.work?.name, article?.character?.name].filter(Boolea
           <div class="flex flex-wrap items-center justify-between gap-2 border-b px-5 py-3 text-sm">
             <div class="flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1">
               <span class="font-medium">
-                [{article.category?.name || t('article.uncategorized')}]
+                [{article.coser?.name || t('article.uncategorized')}]
               </span>
               <span class="text-muted-foreground">[{imageCount}P]</span>
               {headerTags && <span>{headerTags}</span>}

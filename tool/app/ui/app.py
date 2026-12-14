@@ -25,12 +25,19 @@ import threading
 import time
 import tkinter as tk
 import traceback
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
 import customtkinter as ctk
 
-from ..core.config import AppSettings, JobSpec, load_settings, save_settings as persist_settings
+from ..core.config import (
+    AppSettings,
+    JobSpec,
+    SourceMeta,
+    load_settings,
+    save_settings as persist_settings,
+)
 from ..core.events import Event, EventBus, EventType, Level
 from ..core.logging_setup import setup_logging
 from ..pipeline.runner import Pipeline
@@ -451,12 +458,15 @@ class AppController(BorderlessWindow):
 
     def _drain_queue(self) -> None:
         batch: list[Event] = []
+        callbacks: list[tuple[Callable[..., None], Any, Exception | None]] = []
         finished = False
         try:
             for _ in range(DRAIN_BATCH):
                 kind, payload = self._queue.get_nowait()
                 if kind == "event":
                     batch.append(payload)
+                elif kind == "callback":
+                    callbacks.append(payload)
                 elif kind == "finished":
                     finished = True
         except queue.Empty:
@@ -474,6 +484,13 @@ class AppController(BorderlessWindow):
             if logs:
                 self._apply_logs(logs)
 
+        # 后台查询（站点资料等）的回调：仍在主线程执行，回调里可以直接碰控件
+        for callback, result, error in callbacks:
+            try:
+                callback(result, error)
+            except Exception:  # noqa: BLE001 - 单个回调失败不影响轮询
+                traceback.print_exc()
+
         if finished:
             self._on_worker_finished()
 
@@ -481,6 +498,26 @@ class AppController(BorderlessWindow):
             self.after(DRAIN_INTERVAL_MS, self._drain_queue)
         except tk.TclError:
             pass
+
+    def run_async(
+        self,
+        fn: Callable[[], Any],
+        on_done: Callable[[Any, Exception | None], None],
+    ) -> None:
+        """后台执行一个阻塞调用，完成后在主线程回调。
+
+        用于站点查询这类网络请求：不能占用 Tk 主线程，也不能在子线程里碰控件。
+        """
+
+        def worker() -> None:
+            try:
+                result = fn()
+            except Exception as exc:  # noqa: BLE001 - 交给回调展示
+                self._queue.put(("callback", (on_done, None, exc)))
+                return
+            self._queue.put(("callback", (on_done, result, None)))
+
+        threading.Thread(target=worker, name="app-async", daemon=True).start()
 
     def _apply_logs(self, events: list[Event]) -> None:
         """一批日志合并写入。"""
@@ -574,16 +611,38 @@ class AppController(BorderlessWindow):
         sources: list[str],
         source_kind: str = "local",
         share_password: str = "",
+        overrides: dict[str, dict[str, str]] | None = None,
     ) -> bool:
-        """启动流水线。已有任务在跑时返回 False，调用方据此恢复按钮。"""
+        """启动流水线。已有任务在跑时返回 False，调用方据此恢复按钮。
+
+        overrides：按来源原文索引的手填资料（coser / 作品 / 角色 / 头像背景等），
+        由流水线在生成草稿与发布时使用。
+        """
         if self._worker is not None and self._worker.is_alive():
             self.log("已有任务在运行，请等待或先取消", "warn")
             return False
+
+        source_meta: dict[str, SourceMeta] = {}
+        for source, fields in (overrides or {}).items():
+            if not any(str(value).strip() for value in fields.values()):
+                continue
+            source_meta[source] = SourceMeta(
+                coser=str(fields.get("coser", "")),
+                coser_avatar=str(fields.get("coser_avatar", "")),
+                coser_background=str(fields.get("coser_background", "")),
+                coser_description=str(fields.get("coser_description", "")),
+                work=str(fields.get("work", "")),
+                character=str(fields.get("character", "")),
+                character_description=str(fields.get("character_description", "")),
+                character_background=str(fields.get("character_background", "")),
+                character_avatar=str(fields.get("character_avatar", "")),
+            )
 
         spec = JobSpec(
             sources=list(sources),
             share_password=share_password,
             archive_password=self.settings.archive_password,
+            overrides=source_meta,
         )
         pipeline = Pipeline(
             self.settings,

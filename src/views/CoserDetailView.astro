@@ -28,7 +28,7 @@ const url = Astro.url;
 const page = intParam(url, 'page', 1);
 
 // 该 Coser 的全部作品（最多 100 条，用于聚合标签）
-const articles = await getArticles({ categoryId: Number(id), page: 1, limit: 100 });
+const articles = await getArticles({ coserId: Number(id), page: 1, limit: 100 });
 const allArticles = articles.data;
 
 // 作品聚合
@@ -52,11 +52,11 @@ const relatedFromWork = topWork
 const relatedCosers = (() => {
   const map = new Map<number, { id: number; name: string; count: number }>();
   for (const article of relatedFromWork.data) {
-    const category = article.category;
-    if (!category || category.id === Number(id)) continue;
-    const prev = map.get(category.id);
+    const coser = article.coser;
+    if (!coser || coser.id === Number(id)) continue;
+    const prev = map.get(coser.id);
     if (prev) prev.count += 1;
-    else map.set(category.id, { id: category.id, name: category.name, count: 1 });
+    else map.set(coser.id, { id: coser.id, name: coser.name, count: 1 });
   }
   return [...map.values()].sort((a, b) => b.count - a.count).slice(0, 8);
 })();

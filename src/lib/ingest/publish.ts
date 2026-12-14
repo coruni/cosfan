@@ -1,5 +1,5 @@
-import { randomBytes } from 'node:crypto';
 import { getDb } from '../db/client';
+import { clean, ensureCategory, ensureCharacter, ensureWork, type Db } from '../db/entities';
 import { enqueueArticleModeration } from '../moderation';
 
 /**
@@ -24,10 +24,19 @@ export interface IngestArticleInput {
   content?: string;
   /** coser / 分类名（两者同表） */
   coser?: string;
+  /** coser 资料：新建时写入，已有实体只补空字段 */
+  coserAvatar?: string;
+  coserBackground?: string;
+  coserCover?: string;
+  coserDescription?: string;
   /** 作品（番剧）名 */
   work?: string;
   /** 角色名，挂在 work 下 */
   character?: string;
+  /** 角色资料：介绍 / 背景 / 头像 */
+  characterDescription?: string;
+  characterBackground?: string;
+  characterAvatar?: string;
   tags?: string[];
   type?: string;
   isNsfw?: boolean;
@@ -45,75 +54,6 @@ export interface IngestResult {
   created?: boolean;
   /** 各实体是新建还是复用，便于工具端展示「没有重复建」 */
   entities?: Record<string, 'created' | 'reused'>;
-}
-
-type Db = NonNullable<ReturnType<typeof getDb>>;
-
-/** 生成尽量可读、且保证唯一的 slug；中文名直接用短随机串 */
-function slugOf(name: string): string {
-  const ascii = name
-    .toLowerCase()
-    .normalize('NFKD')
-    .replace(/[^a-z0-9]+/g, '-')
-    .replace(/^-+|-+$/g, '');
-  if (ascii.length >= 2) return ascii.slice(0, 60);
-  return `c${randomBytes(4).toString('hex')}`;
-}
-
-function clean(value: unknown): string {
-  return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
-}
-
-/** 分类（= coser）：先按名字找，找不到才建 */
-async function ensureCategory(db: Db, name: string) {
-  const existing = await db.category.findFirst({
-    where: { name: { equals: name, mode: 'insensitive' } },
-    orderBy: { id: 'asc' },
-  });
-  if (existing) return { row: existing, state: 'reused' as const };
-
-  for (let attempt = 0; attempt < 3; attempt += 1) {
-    const slug = attempt === 0 ? slugOf(name) : `c${randomBytes(4).toString('hex')}`;
-    try {
-      const row = await db.category.create({
-        data: { name, slug, status: 'ENABLED' },
-      });
-      return { row, state: 'created' as const };
-    } catch (error) {
-      // slug 撞车：换一个再来，第三次仍失败就交给上层
-      if (attempt === 2) throw error;
-    }
-  }
-  throw new Error('分类创建失败');
-}
-
-/** 作品：无唯一索引，只能按名字比对 */
-async function ensureWork(db: Db, name: string) {
-  const existing = await db.work.findFirst({
-    where: { name: { equals: name, mode: 'insensitive' } },
-    orderBy: { id: 'asc' },
-  });
-  if (existing) return { row: existing, state: 'reused' as const };
-
-  const row = await db.work.create({ data: { name, status: 'ENABLED' } });
-  return { row, state: 'created' as const };
-}
-
-/** 角色：同名且同作品才算同一个 */
-async function ensureCharacter(db: Db, name: string, workId: bigint | null) {
-  const existing = await db.character.findFirst({
-    where: {
-      name: { equals: name, mode: 'insensitive' },
-      ...(workId ? { workId } : {}),
-    },
-    orderBy: { id: 'asc' },
-  });
-  if (existing) return { row: existing, state: 'reused' as const };
-
-  const row = await db.character.create({
-    data: { name, ...(workId ? { workId } : {}) },
-  });
-  return { row, state: 'created' as const };
 }
 
 /** 标签：name 有唯一约束，直接 upsert */
@@ -185,13 +125,18 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   const workName = clean(input.work).slice(0, 120);
   const characterName = clean(input.character).slice(0, 120);
 
-  let categoryId: bigint | null = null;
+  let coserId: bigint | null = null;
   let workId: bigint | null = null;
   let characterId: bigint | null = null;
 
   if (coserName) {
-    const result = await ensureCategory(db, coserName);
-    categoryId = result.row.id;
+    const result = await ensureCategory(db, coserName, {
+      description: input.coserDescription,
+      avatar: input.coserAvatar,
+      background: input.coserBackground,
+      cover: input.coserCover,
+    });
+    coserId = result.row.id;
     entities.coser = result.state;
   }
 
@@ -202,7 +147,11 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   }
 
   if (characterName) {
-    const result = await ensureCharacter(db, characterName, workId);
+    const result = await ensureCharacter(db, characterName, workId, {
+      description: input.characterDescription,
+      avatar: input.characterAvatar,
+      background: input.characterBackground,
+    });
     characterId = result.row.id;
     entities.character = result.state;
   }
@@ -220,7 +169,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     status,
     type,
     isNsfw: Boolean(input.isNsfw),
-    categoryId,
+    coserId,
     workId,
     characterId,
     imageCount: images.length,
@@ -229,7 +178,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   const existing = await db.article.findFirst({
     where: {
       title: { equals: title, mode: 'insensitive' },
-      ...(categoryId ? { categoryId } : {}),
+      ...(coserId ? { coserId } : {}),
     },
     orderBy: { id: 'asc' },
   });

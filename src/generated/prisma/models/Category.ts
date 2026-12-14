@@ -352,7 +352,7 @@ export type CategoryCreateInput = {
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
-  articles?: Prisma.ArticleCreateNestedManyWithoutCategoryInput
+  articles?: Prisma.ArticleCreateNestedManyWithoutCoserInput
 }
 
 export type CategoryUncheckedCreateInput = {
@@ -367,7 +367,7 @@ export type CategoryUncheckedCreateInput = {
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
-  articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutCategoryInput
+  articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutCoserInput
 }
 
 export type CategoryUpdateInput = {
@@ -382,7 +382,7 @@ export type CategoryUpdateInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  articles?: Prisma.ArticleUpdateManyWithoutCategoryNestedInput
+  articles?: Prisma.ArticleUpdateManyWithoutCoserNestedInput
 }
 
 export type CategoryUncheckedUpdateInput = {
@@ -397,7 +397,7 @@ export type CategoryUncheckedUpdateInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
-  articles?: Prisma.ArticleUncheckedUpdateManyWithoutCategoryNestedInput
+  articles?: Prisma.ArticleUncheckedUpdateManyWithoutCoserNestedInput
 }
 
 export type CategoryCreateManyInput = {

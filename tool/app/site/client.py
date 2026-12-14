@@ -68,13 +68,7 @@ class SiteClient:
 
     # ---------------------------------------------------------------- 内部
 
-    def _post(self, path: str, **kwargs) -> dict:
-        url = f"{self.base_url}{path}"
-        try:
-            response = self.session.post(url, timeout=kwargs.pop("timeout", self.timeout), **kwargs)
-        except requests.RequestException as exc:
-            raise SiteError(f"连接站点失败: {exc}") from exc
-
+    def _parse(self, response: requests.Response) -> dict:
         if response.status_code == 401:
             raise SiteAuthError("站点密钥无效，或未在配置里填写 ingest_token")
 
@@ -91,6 +85,22 @@ class SiteClient:
             raise SiteError(message)
 
         return data
+
+    def _post(self, path: str, **kwargs) -> dict:
+        url = f"{self.base_url}{path}"
+        try:
+            response = self.session.post(url, timeout=kwargs.pop("timeout", self.timeout), **kwargs)
+        except requests.RequestException as exc:
+            raise SiteError(f"连接站点失败: {exc}") from exc
+        return self._parse(response)
+
+    def _get(self, path: str, params: dict | None = None) -> dict:
+        url = f"{self.base_url}{path}"
+        try:
+            response = self.session.get(url, timeout=self.timeout, params=params)
+        except requests.RequestException as exc:
+            raise SiteError(f"连接站点失败: {exc}") from exc
+        return self._parse(response)
 
     # ---------------------------------------------------------------- 对外
 
@@ -131,6 +141,36 @@ class SiteClient:
         if not url:
             raise SiteError("站点没有返回图片地址")
         return url
+
+    def lookup(self, query: str = "") -> dict:
+        """查询站点已有的 Coser / 作品 / 角色（含头像、背景、简介）。
+
+        返回 `{ "cosers": [...], "works": [...], "characters": [...] }`；
+        query 为空时站点返回前若干条，供下拉建议。
+        """
+        keyword = (query or "").strip()
+        data = self._get("/api/ingest/lookup", params={"q": keyword} if keyword else None)
+        return {
+            "cosers": list(data.get("cosers") or []),
+            "works": list(data.get("works") or []),
+            "characters": list(data.get("characters") or []),
+        }
+
+    def enrich_character(self, work: str, character: str) -> dict:
+        """按作品 + 角色名查询 Bangumi / AniList 资料。"""
+        data = self._get(
+            "/api/ingest/enrich",
+            params={"type": "character", "work": work, "name": character},
+        )
+        return dict(data.get("data") or {})
+
+    def enrich_coser(self, name: str) -> dict:
+        """按名字 / @handle / X 链接查询 Coser 资料。"""
+        data = self._get(
+            "/api/ingest/enrich",
+            params={"type": "coser", "name": name},
+        )
+        return dict(data.get("data") or {})
 
     def publish(self, payload: dict) -> PublishResult:
         """提交一篇文章（幂等：同标题同分类会更新而非新建）。"""

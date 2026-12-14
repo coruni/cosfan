@@ -30,7 +30,7 @@
   },
   "validation": {
     "usernamePasswordRequired": "用户名和密码为必填项",
-    "categoryNameRequired": "Coser 名称为必填项",
+    "coserNameRequired": "Coser 名称为必填项",
     "tagNameRequired": "标签名称为必填项",
     "configKeyValueRequired": "配置键和值为必填项",
     "enterUsernameOrEmail": "请输入用户名或邮箱",
@@ -234,7 +234,9 @@
       "likes": "最多点赞"
     },
     "title": "搜索",
-    "description": "按标题、Coser、作品或角色检索图集"
+    "description": "按标题、Coser、作品或角色检索图集",
+    "cosersTitle": "相关 Coser",
+    "charactersTitle": "相关角色"
   },
   "profile": {
     "editProfile": "编辑资料",

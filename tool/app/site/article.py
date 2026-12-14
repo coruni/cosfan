@@ -175,6 +175,8 @@ class ArticleDraft:
     content: str
     tags: list[str] = field(default_factory=list)
     parts: NameParts | None = None
+    #: 实体资料（头像 / 背景 / 角色简介），随发布提交，站点只补空字段
+    profile: dict[str, str] = field(default_factory=dict)
 
 
 def build_draft(
@@ -186,16 +188,20 @@ def build_draft(
     title_template: str = "",
     content_template: str = "",
     nsfw: bool = True,
+    coser_override: str = "",
+    work_override: str = "",
+    character_override: str = "",
 ) -> ArticleDraft:
     """按资源名生成文章草稿。
 
     image_count / video_count 用于摘要与正文里的数量描述。
     default_category：解析不出 coser 时用的兜底分类（站点会复用它，不会重复建）。
+    *_override：界面上手动填写的名称，非空时优先于资源名解析结果。
     """
     parts = parse_name(raw_name)
-    coser = parts.coser or default_category
-    work = parts.work
-    character = parts.character
+    coser = coser_override.strip() or parts.coser or default_category
+    work = work_override.strip() or parts.work
+    character = character_override.strip() or parts.character
 
     if title_template.strip():
         title = (

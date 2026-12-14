@@ -95,7 +95,7 @@ export const articleSchema = z
     listRequireLogin: z.coerce.boolean().nullish(),
     viewPrice: z.union([z.string(), z.number()]).nullish(),
     author: userBriefSchema.nullish(),
-    category: categorySchema.nullish(),
+    coser: categorySchema.nullish(),
     work: namedRefSchema.nullish(),
     character: namedRefSchema.nullish(),
     downloads: z.array(downloadItemSchema).nullish(),

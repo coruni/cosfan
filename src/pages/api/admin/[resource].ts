@@ -15,7 +15,7 @@ const NUMERIC_FIELDS = new Set([
   'wallet',
   'viewPrice',
   'points',
-  'categoryId',
+  'coserId',
   'workId',
   'characterId',
   'tagId',
@@ -89,15 +89,17 @@ export async function POST(context: APIContext): Promise<Response> {
   }
 
   // 数据变更后清掉相关缓存，避免前台看到旧列表
-  const cachePrefix =
-    key === 'categories'
-      ? 'coser'
-      : key === 'parodies'
-        ? 'work'
-        : key === 'articles'
-          ? 'article'
-          : '';
-  if (cachePrefix) await cacheInvalidate(cachePrefix);
+  const prefixes = new Set<string>();
+  if (key === 'categories') prefixes.add('coser');
+  if (key === 'parodies') prefixes.add('work');
+  if (key === 'articles') {
+    prefixes.add('article');
+    // 表单允许直接填名字，保存时可能顺手新建了 Coser / 角色
+    if (body.coserName) prefixes.add('coser');
+    if (body.characterName) prefixes.add('character');
+    if (body.workName) prefixes.add('work');
+  }
+  for (const prefix of prefixes) await cacheInvalidate(prefix);
 
   const message =
     action === 'create'
