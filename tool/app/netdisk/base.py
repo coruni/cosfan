@@ -16,6 +16,8 @@ from collections.abc import Callable
 from dataclasses import dataclass, field
 from pathlib import Path
 
+import requests
+
 from ..core.process import CancelToken
 
 
@@ -98,11 +100,24 @@ class StorageAdapter(abc.ABC):
         remote_dir: str = "/",
         chunk_size_mb: int = 8,
         retries: int = 3,
+        proxy: dict[str, str] | None = None,
     ) -> None:
         self.credentials = dict(credentials or {})
         self.remote_dir = remote_dir or "/"
         self.chunk_size = max(1, chunk_size_mb) * 1024 * 1024
         self.retries = max(1, retries)
+        #: requests 的 proxies 映射；空表示直连
+        self.proxy = dict(proxy or {})
+
+    def _new_session(self) -> "requests.Session":
+        """建一个带代理的 requests 会话。
+
+        子类都用它建会话，代理设置才会生效。
+        """
+        session = requests.Session()
+        if self.proxy:
+            session.proxies.update(self.proxy)
+        return session
 
     # ---------------------------------------------------------------- 校验
 

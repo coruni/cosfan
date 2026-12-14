@@ -282,11 +282,14 @@ class TeraBoxDownloader:
         retries: int = 3,
         timeout: int = 60,
         on_log: Callable[[str], None] | None = None,
+        proxy: dict[str, str] | None = None,
     ) -> None:
         self.retries = max(1, int(retries))
         self.timeout = max(10, int(timeout))
         self.on_log = on_log
         self.session = requests.Session()
+        if proxy:
+            self.session.proxies.update(proxy)
         self.session.headers.update(
             {
                 "User-Agent": USER_AGENT,

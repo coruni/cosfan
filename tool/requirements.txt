@@ -5,6 +5,9 @@ pyzed-ui>=1.16.0
 
 # HTTP（网盘 API / 下载）
 requests>=2.32.0
+# requests 走 SOCKS 代理需要 PySocks；Telethon 走代理需要 python-socks
+PySocks>=1.7.1
+python-socks[asyncio]>=2.5.0
 
 # Telegram 文件采集（Telethon：手机号 + api_id/api_hash 登录，session 本地保存）
 telethon>=1.46.0

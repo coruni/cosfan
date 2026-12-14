@@ -20,7 +20,13 @@ from .base import (
 )
 
 
-def create(account: StorageAccount, *, chunk_size_mb: int = 8, retries: int = 3) -> StorageAdapter:
+def create(
+    account: StorageAccount,
+    *,
+    chunk_size_mb: int = 8,
+    retries: int = 3,
+    proxy: dict[str, str] | None = None,
+) -> StorageAdapter:
     """按配置实例化适配器。"""
     adapter_cls = registry.get(account.kind)
     return adapter_cls(
@@ -28,6 +34,7 @@ def create(account: StorageAccount, *, chunk_size_mb: int = 8, retries: int = 3)
         remote_dir=account.remote_dir or "/",
         chunk_size_mb=chunk_size_mb,
         retries=retries,
+        proxy=proxy,
     )
 
 

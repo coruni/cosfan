@@ -34,6 +34,7 @@ from ..core.binaries import probe_toolchain
 from ..core.config import (
     DEFAULT_AD_PATTERNS,
     DEFAULT_KEEP_DIRS,
+    STATE_DIR,
     AppSettings,
     JobSpec,
     SourceMeta,
@@ -42,6 +43,7 @@ from ..core.config import (
 )
 from ..core.events import Event, EventBus, EventType
 from ..core.logging_setup import setup_logging
+from ..core.proxy import proxy_from_settings, scope_allows
 from ..netdisk import available_kinds
 from ..netdisk import create as create_storage
 from ..pipeline.runner import STAGES, Pipeline
@@ -148,6 +150,9 @@ class CollectionApp(pz.App):
         self._auth_answer: threading.Event | None = None
         self._auth_value = ""
         self.telegram_status = "未登录"
+        #: 代理测试是否正在进行（设置页按钮防重复点）
+        self.proxy_busy = False
+        self.proxy_status = "未测试"
 
         # --- 设置表单 / 存储
         self.form: dict[str, str] = {}
@@ -484,6 +489,15 @@ class CollectionApp(pz.App):
             self.profile_open = True
             self._push_log(f"已带入站点角色资料：{name}", "success")
 
+    def _http_proxy(self) -> dict[str, str]:
+        """普通 HTTP 请求用的代理映射（站点查询 / 网盘探测）。"""
+        spec = proxy_from_settings(self.settings)
+        if not spec.enabled or spec.is_mtproxy:
+            return {}
+        if not scope_allows(self.settings.proxy_scope, "http"):
+            return {}
+        return spec.requests_proxies()
+
     def lookup_site(self, *_args: Any) -> None:
         if not self._site_ready():
             self.site_status = "未配置站点"
@@ -496,7 +510,11 @@ class CollectionApp(pz.App):
         query = self.site_query.strip()
 
         def task() -> dict:
-            return SiteClient(settings.site_base_url, settings.site_token).lookup(query)
+            return SiteClient(
+                settings.site_base_url,
+                settings.site_token,
+                proxy=self._http_proxy(),
+            ).lookup(query)
 
         self._run_async(task, self._on_lookup_done)
 
@@ -546,7 +564,11 @@ class CollectionApp(pz.App):
             return
 
         settings = self.settings
-        client = SiteClient(settings.site_base_url, settings.site_token)
+        client = SiteClient(
+            settings.site_base_url,
+            settings.site_token,
+            proxy=self._http_proxy(),
+        )
 
         if target == "coser":
             name = row.coser.strip()
@@ -781,6 +803,92 @@ class CollectionApp(pz.App):
         self.auth_request = None
         if self._auth_answer is not None:
             self._auth_answer.set()
+
+    def test_proxy(self, *_args: Any) -> None:
+        """设置页「测试代理」：用表单里的代理连一次 Telegram。
+
+        不保存设置也能测——直接拿表单里的值构造一份临时配置。
+        """
+        if self.proxy_busy:
+            return
+        from ..core.proxy import ProxyError, ProxySpec, parse_proxy_url
+
+        raw = str(self.form.get("proxy_host", "") or "").strip()
+        port_text = str(self.form.get("proxy_port", "") or "").strip()
+        kind = str(self.form.get("proxy_type", "socks5") or "socks5")
+        username = str(self.form.get("proxy_username", "") or "")
+        password = str(self.form.get("proxy_password", "") or "")
+        secret = str(self.form.get("proxy_secret", "") or "").strip()
+
+        spec = ProxySpec(
+            kind=kind,
+            host=raw,
+            port=int(port_text) if port_text.isdigit() else 0,
+            username=username,
+            password=password,
+            secret=secret,
+        )
+        if not spec.enabled:
+            # 也允许直接粘 socks5://user:pass@host:port 这种整串
+            try:
+                spec = parse_proxy_url(raw)
+            except ProxyError as exc:
+                self.proxy_status = f"✗ {exc}"
+                self._push_log(f"代理未配置：{exc}", "warn")
+                return
+
+        self.proxy_busy = True
+        self.proxy_status = "正在测试…"
+
+        def work() -> str:
+            import requests
+
+            if spec.is_mtproxy:
+                # MTProxy 只有 Telethon 能用，用 Telethon 的连接类测
+                from telethon.sync import TelegramClient
+
+                client = TelegramClient(
+                    str(STATE_DIR / "telegram-proxy-test"),
+                    1,
+                    "proxy-test",
+                    **spec.telethon_kwargs(),
+                )
+                try:
+                    client.connect()
+                finally:
+                    try:
+                        client.disconnect()
+                    except Exception:  # noqa: BLE001
+                        pass
+                return f"MTProxy {spec.host}:{spec.port} 可连通"
+
+            url = "https://api.ipify.org?format=json"
+            proxies = spec.requests_proxies()
+            response = requests.get(
+                url,
+                proxies=proxies,
+                timeout=15,
+                headers={"User-Agent": "cosfan-tool/1.0"},
+            )
+            if response.status_code != 200:
+                raise RuntimeError(f"HTTP {response.status_code}")
+            try:
+                data = response.json()
+            except ValueError:
+                return f"代理可连通（{response.status_code}）"
+            ip = str(data.get("ip", "")) if isinstance(data, dict) else ""
+            return f"代理可连通，出口 IP {ip}" if ip else "代理可连通"
+
+        def done(result: Any, error: Exception | None) -> None:
+            self.proxy_busy = False
+            if error is not None:
+                self.proxy_status = f"✗ {error}"[:160]
+                self._push_log(f"代理测试失败：{error}", "error")
+                return
+            self.proxy_status = f"✓ {result}"[:160]
+            self._push_log(f"代理测试通过：{result}", "success")
+
+        self._run_async(work, done)
 
     def check_telegram_login(self, *_args: Any) -> None:
         """检查 session 是否已登录（只读，不弹窗）。"""
@@ -1215,6 +1323,13 @@ class CollectionApp(pz.App):
             "telegram_api_hash": s.telegram_api_hash,
             "telegram_phone": s.telegram_phone,
             "telegram_channel_limit": str(s.telegram_channel_limit),
+            "proxy_type": s.proxy_type or "socks5",
+            "proxy_host": s.proxy_host,
+            "proxy_port": str(s.proxy_port or ""),
+            "proxy_username": s.proxy_username,
+            "proxy_password": s.proxy_password,
+            "proxy_secret": s.proxy_secret,
+            "proxy_scope": s.proxy_scope or "telegram",
             "download_retries": str(s.download_retries),
             "upload_retries": str(s.upload_retries),
             "chunk_size_mb": str(s.chunk_size_mb),
@@ -1342,6 +1457,14 @@ class CollectionApp(pz.App):
                 "telegram_skip_downloaded", s.telegram_skip_downloaded
             )
 
+            s.proxy_type = f.get("proxy_type", "socks5") or "socks5"
+            s.proxy_host = f.get("proxy_host", "").strip()
+            s.proxy_port = int_of(f.get("proxy_port", ""), s.proxy_port, 0, 65535)
+            s.proxy_username = f.get("proxy_username", "").strip()
+            s.proxy_password = f.get("proxy_password", "")
+            s.proxy_secret = f.get("proxy_secret", "").strip()
+            s.proxy_scope = f.get("proxy_scope", "telegram") or "telegram"
+
             s.storages = self._collect_storages()
             persist_settings(s)
             if not quiet:
@@ -1420,7 +1543,7 @@ class CollectionApp(pz.App):
         )
 
         def work() -> str:
-            adapter = create_storage(snapshot)
+            adapter = create_storage(snapshot, proxy=self._http_proxy())
             try:
                 adapter.check()
                 return ""
@@ -1450,7 +1573,7 @@ class CollectionApp(pz.App):
         self.site_status = "正在连接…"
 
         def work() -> str:
-            return SiteClient(url, token).check()
+            return SiteClient(url, token, proxy=self._http_proxy()).check()
 
         def done(result: Any, error: Exception | None) -> None:
             self.site_busy = False

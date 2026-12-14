@@ -117,7 +117,7 @@ class BaiduStorage(StorageAdapter):
     def __init__(self, credentials: dict[str, str] | None = None, **kwargs: Any) -> None:
         super().__init__(credentials, **kwargs)
         self.cookie = (self.credentials.get("cookie", "") or "").strip()
-        self.session = requests.Session()
+        self.session = self._new_session()
         self.session.headers.update({"User-Agent": BROWSER_UA if self.cookie else "pan.baidu.com"})
         if self.cookie:
             self.session.headers["Cookie"] = self.cookie

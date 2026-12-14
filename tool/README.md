@@ -152,6 +152,43 @@ python main.py --cli -k telegram -s https://t.me/c/1234567890/42
 
 ---
 
+## 代理
+
+在「设置 → 代理」填好，保存后生效。代理配置对 Telegram 和普通 HTTP 请求
+（网盘、站点）是分开的：
+
+| 类型 | Telegram | 网盘 / 站点 | 说明 |
+| --- | --- | --- | --- |
+| SOCKS5 / SOCKS4 / HTTP | 支持 | 支持 | 通用代理 |
+| MTProxy | 支持 | 不支持 | Telegram 专用协议，requests 用不了 |
+
+「生效范围」默认是「仅 Telegram」——Telegram 走代理不影响网盘直连；
+改成「全部网络请求」时网盘与站点也一起走代理。
+
+填好之后点「测试代理」，会实际连一次并显示出口 IP，确认地址、端口、账号密码都对。
+
+命令行也可以直接覆盖：
+
+```bash
+python main.py --cli -k telegram -s "https://t.me/xxx/123" \
+  --proxy "socks5://user:pass@1.2.3.4:1080" --proxy-scope all
+```
+
+地址支持这些写法：
+
+| 写法 | 含义 |
+| --- | --- |
+| `socks5://127.0.0.1:7890` | 无认证 |
+| `socks5://user:pass@1.2.3.4:1080` | 带账号密码 |
+| `http://1.2.3.4:8080` | HTTP 代理 |
+| `1.2.3.4:7890` | 缺协议时按 SOCKS5 处理 |
+| `mtproxy://1.2.3.4:443#secret` | MTProxy，密钥跟在 `#` 后 |
+| `tg://proxy?server=1.2.3.4&port=443&secret=xxx` | MTProxy 机器分享的标准链接 |
+
+MTProxy 机器给的链接里 secret 常是 base64，直接粘进「MTProxy 密钥」即可。
+
+---
+
 ## 处理流程
 
 | # | 阶段 | 说明 |
@@ -228,7 +265,7 @@ python main.py --cli -k telegram -s https://t.me/c/1234567890/42
 tool/
 ├── main.py                 入口：界面 / --check / --cli
 ├── app/
-│   ├── core/               配置、事件总线、进程与取消工具、文件名处理
+│   ├── core/               配置、事件总线、进程与取消工具、文件名处理、代理
 │   ├── netdisk/            百度 / 阿里云 / OneDrive / 夸克 / TeraBox 等网盘适配
 │   ├── pipeline/
 │   │   ├── collector.py    采集器接口与注册表

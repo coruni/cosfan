@@ -192,6 +192,20 @@ class AppSettings:
     # 已下载过的消息文件跳过（按消息 ID + 文件序号缓存）
     telegram_skip_downloaded: bool = True
 
+    # ---- 代理 ----
+    # 代理类型：socks5 / socks4 / http / mtproxy
+    proxy_type: str = "socks5"
+    # 代理地址与端口
+    proxy_host: str = ""
+    proxy_port: int = 0
+    # 账号密码（SOCKS5 认证 / HTTP Basic 认证用）
+    proxy_username: str = ""
+    proxy_password: str = ""
+    # MTProxy 密钥（十六进制或 base64），只有 mtproxy 用
+    proxy_secret: str = ""
+    # 生效范围：telegram 仅 Telegram，all 连网盘 / 站点也一起走
+    proxy_scope: str = "telegram"
+
     # ---- 分享 ----
     # 是否要求永久链接
     share_permanent: bool = True

@@ -56,10 +56,19 @@ def parse_password(text: str) -> str:
 class BaiduShareDownloader:
     """分享链接 → 转存 → 下载。"""
 
-    def __init__(self, cookie: str, *, save_dir: str = "/我的资源/自动转存", retries: int = 3) -> None:
+    def __init__(
+        self,
+        cookie: str,
+        *,
+        save_dir: str = "/我的资源/自动转存",
+        retries: int = 3,
+        proxy: dict[str, str] | None = None,
+    ) -> None:
         if not cookie:
             raise StorageAuthError("百度分享下载需要 Cookie（BDUSS）")
         self.session = requests.Session()
+        if proxy:
+            self.session.proxies.update(proxy)
         self.session.headers.update(
             {
                 "Cookie": cookie,

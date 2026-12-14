@@ -30,6 +30,7 @@ from ..core.config import (
 )
 from ..core.natsort import sanitize_filename
 from ..core.process import CancelToken, Cancelled, human_size
+from ..core.proxy import describe_for_log, proxy_from_settings
 from .collector import CollectedItem, PlanCallback, SourceAdapter
 
 #: t.me 链接。私有频道是 /c/<数字>，实体要换成 -100<数字>。
@@ -223,7 +224,11 @@ class TelegramCache:
 
 
 def make_client(settings: AppSettings, *, session_path: Path | None = None):
-    """建一个 Telethon 同步客户端。"""
+    """建一个 Telethon 同步客户端。
+
+    代理从配置里读：socks5/socks4/http 直接给 proxy 元组，
+    mtproxy 还要换 connection 类（由 ProxySpec 处理）。
+    """
     from telethon.sync import TelegramClient
 
     api_id_raw = str(getattr(settings, "telegram_api_id", "") or "").strip()
@@ -238,7 +243,12 @@ def make_client(settings: AppSettings, *, session_path: Path | None = None):
     session = str(session_path or (STATE_DIR / "telegram"))
     session_path_obj = Path(session)
     session_path_obj.parent.mkdir(parents=True, exist_ok=True)
-    return TelegramClient(session, api_id, api_hash)
+
+    kwargs: dict[str, Any] = {}
+    spec = proxy_from_settings(settings)
+    if spec.enabled:
+        kwargs.update(spec.telethon_kwargs())
+    return TelegramClient(session, api_id, api_hash, **kwargs)
 
 
 def ensure_authorized(
@@ -349,6 +359,11 @@ class TelegramSource(SourceAdapter):
         client = self._make_client(settings)
         try:
             client.connect()
+            spec = proxy_from_settings(settings)
+            if spec.enabled and on_log:
+                on_log(
+                    f"Telegram 连接：{describe_for_log(spec, getattr(settings, 'proxy_scope', 'telegram'))}"
+                )
             ensure_authorized(
                 client,
                 settings,

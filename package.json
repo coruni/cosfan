@@ -8,10 +8,12 @@
   "scripts": {
     "dev": "astro dev --host",
     "build": "astro build",
+    "build:check": "npm run build && npm run verify:dist",
     "build:binary": "node scripts/build-binary.mjs",
     "build:standalone": "node scripts/build-standalone.mjs",
     "preview": "astro preview",
     "check": "astro check",
+    "verify:dist": "node scripts/verify-dist.mjs",
     "seed": "node scripts/seed.mjs",
     "admin:create": "node scripts/create-super-admin.mjs",
     "gen:favicon": "node scripts/gen-favicon.mjs",

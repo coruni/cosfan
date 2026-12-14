@@ -63,7 +63,7 @@ class QuarkStorage(StorageAdapter):
 
     def __init__(self, credentials: dict[str, str] | None = None, **kwargs: Any) -> None:
         super().__init__(credentials, **kwargs)
-        self.session = requests.Session()
+        self.session = self._new_session()
         cookie = self.credentials.get("cookie", "")
         self.session.headers.update(
             {

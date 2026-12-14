@@ -46,7 +46,7 @@ class AliyunStorage(StorageAdapter):
 
     def __init__(self, credentials: dict[str, str] | None = None, **kwargs: Any) -> None:
         super().__init__(credentials, **kwargs)
-        self.session = requests.Session()
+        self.session = self._new_session()
         self.session.headers.update({"Content-Type": "application/json"})
         self._token = self.credentials.get("access_token", "")
         self._expires_at = 0.0

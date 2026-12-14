@@ -32,6 +32,7 @@ from ..core.config import (
 )
 from ..core.events import Event, EventBus, Level
 from ..core.process import CancelToken, Cancelled
+from ..core.proxy import proxy_from_settings, scope_allows
 from . import exif as exif_meta
 from . import packer
 from .cleaner import clean_ads, normalize_names
@@ -189,6 +190,7 @@ class Pipeline:
                 cookie=self._credential("baidu", "cookie"),
                 storage=self._make_baidu_storage(),
                 settings=self.settings,
+                proxy=self._http_proxy(),
                 request_code=self.request_code,
                 request_password=self.request_password,
             )
@@ -481,9 +483,22 @@ class Pipeline:
         for account in self.settings.storages:
             if account.kind == "baidu" and account.enabled:
                 try:
-                    storage = create_storage(account)
+                    storage = create_storage(account, proxy=self._http_proxy())
                     storage.check()
                     return storage
                 except Exception:  # noqa: BLE001
                     return None
         return None
+
+    def _http_proxy(self) -> dict[str, str]:
+        """普通 HTTP 请求用的代理映射。
+
+        只有「全部网络请求」范围且类型不是 MTProxy 时才生效——
+        MTProxy 是 Telegram 专用协议，requests 用不了。
+        """
+        spec = proxy_from_settings(self.settings)
+        if not spec.enabled or spec.is_mtproxy:
+            return {}
+        if not scope_allows(self.settings.proxy_scope, "http"):
+            return {}
+        return spec.requests_proxies()

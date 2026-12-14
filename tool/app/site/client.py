@@ -49,7 +49,14 @@ class PublishResult:
 class SiteClient:
     """一个轻量的站点 API 客户端。"""
 
-    def __init__(self, base_url: str, token: str, *, timeout: float = REQUEST_TIMEOUT) -> None:
+    def __init__(
+        self,
+        base_url: str,
+        token: str,
+        *,
+        timeout: float = REQUEST_TIMEOUT,
+        proxy: dict[str, str] | None = None,
+    ) -> None:
         base = (base_url or "").strip().rstrip("/")
         if not base:
             raise SiteError("站点地址为空")
@@ -58,6 +65,8 @@ class SiteClient:
         self.base_url = base
         self.timeout = timeout
         self.session = requests.Session()
+        if proxy:
+            self.session.proxies.update(proxy)
         self.session.headers.update(
             {
                 "x-ingest-token": (token or "").strip(),

@@ -9,6 +9,7 @@ import pyzed as pz
 from pyzed import ui
 
 from ...netdisk import available_kinds
+from ...core.proxy import PROXY_SCOPES, PROXY_TYPES
 from ...pipeline.exif import MODES as EXIF_MODES
 from . import common
 
@@ -25,6 +26,7 @@ SECTIONS: list[tuple[str, str, str]] = [
     ("image", "图片", "image"),
     ("site", "站点", "globe"),
     ("telegram", "Telegram", "send"),
+    ("proxy", "代理", "route"),
     ("transfer", "分享与传输", "share-2"),
 ]
 
@@ -36,6 +38,7 @@ SECTION_KEYS: dict[str, tuple[str, ...]] = {
     "image": ("avif", "exif"),
     "site": ("site",),
     "telegram": ("telegram",),
+    "proxy": ("proxy",),
     "transfer": ("share", "transfer"),
 }
 
@@ -505,6 +508,116 @@ def _telegram(app: Any) -> Any:
     )
 
 
+def _proxy(app: Any) -> Any:
+    return ui.settings_group(
+        "代理",
+        [
+            ui.label(
+                "Telegram 常用 SOCKS5；机场给的是 socks5://user:pass@host:port 这种格式，"
+                "照着填即可。MTProxy 机器给的 tg://proxy?server=..&port=..&secret=.. 链接，"
+                "把 server / port / secret 分别填到对应字段也一样。",
+                size="sm",
+                color="text_muted",
+                wrap=True,
+            ),
+            common.form_row(
+                "代理类型",
+                common.choice(
+                    PROXY_TYPES,
+                    str(app.form.get("proxy_type", "socks5") or "socks5"),
+                    partial(app.set_form, "proxy_type"),
+                    width="fill",
+                ),
+                description="SOCKS5 / SOCKS4 / HTTP 通用；MTProxy 仅 Telegram 可用",
+                vertical=True,
+            ),
+            common.form_row(
+                "服务器地址",
+                ui.input(
+                    app.form.get("proxy_host", ""),
+                    partial(app.set_form, "proxy_host"),
+                    size="sm",
+                    mono=True,
+                    placeholder="127.0.0.1",
+                    id="form-proxy_host",
+                ),
+                description="代理服务器域名或 IP",
+                vertical=True,
+            ),
+            common.form_row(
+                "端口",
+                common.number_input(
+                    app.form.get("proxy_port", ""),
+                    partial(app.set_form, "proxy_port"),
+                    low=1,
+                    high=65535,
+                ),
+                description="代理端口，如 7890",
+                vertical=True,
+            ),
+            _pair(
+                _text(
+                    app,
+                    "proxy_username",
+                    "账号",
+                    hint="没有就留空",
+                ),
+                _text(
+                    app,
+                    "proxy_password",
+                    "密码",
+                    hint="没有就留空",
+                    secure=True,
+                ),
+            ),
+            _text(
+                app,
+                "proxy_secret",
+                "MTProxy 密钥",
+                hint="十六进制或 base64；只有选了 MTProxy 才需要",
+                mono=True,
+            ),
+            common.form_row(
+                "生效范围",
+                common.choice(
+                    PROXY_SCOPES,
+                    str(app.form.get("proxy_scope", "telegram") or "telegram"),
+                    partial(app.set_form, "proxy_scope"),
+                    width="fill",
+                ),
+                description="默认只有 Telegram 走代理；选「全部网络请求」时网盘与站点也一起走",
+                vertical=True,
+            ),
+            common.form_row(
+                "连通性",
+                pz.flex(
+                    [
+                        ui.button(
+                            "测试代理",
+                            icon="plug",
+                            variant="outline",
+                            size="sm",
+                            loading=app.proxy_busy,
+                            on_press=app.test_proxy,
+                        ),
+                        ui.label(
+                            app.proxy_status,
+                            size="sm",
+                            color="text_muted",
+                            wrap=True,
+                        ),
+                    ],
+                    align="center",
+                    gap=10,
+                ),
+                description="用当前填写的代理连一次 Telegram 的测试接口，"
+                "确认地址、端口、账号密码都对",
+                vertical=True,
+            ),
+        ],
+    )
+
+
 def _transfer(app: Any) -> Any:
     return ui.settings_group(
         "传输",
@@ -559,6 +672,8 @@ def _toolchain(app: Any) -> Any:
 __all__ = [
     "SECTIONS",
     "EXIF_MODES",
+    "PROXY_SCOPES",
+    "PROXY_TYPES",
     "SHARE_PLATFORMS",
     "build",
 ]
@@ -577,6 +692,7 @@ SECTION_PARTS: dict[str, Any] = {
     "exif": _exif,
     "site": _site,
     "telegram": _telegram,
+    "proxy": _proxy,
     "share": _share,
     "transfer": _transfer,
 }

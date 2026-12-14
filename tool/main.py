@@ -85,6 +85,24 @@ def run_cli(args: argparse.Namespace) -> int:
     if args.no_skip_downloaded:
         settings.telegram_skip_downloaded = False
 
+    # 代理参数
+    if args.proxy:
+        from app.core.proxy import ProxyError, parse_proxy_url
+
+        try:
+            spec = parse_proxy_url(args.proxy)
+        except ProxyError as exc:
+            print(f"代理地址无法识别: {exc}", file=sys.stderr)
+            return 1
+        settings.proxy_type = spec.kind
+        settings.proxy_host = spec.host
+        settings.proxy_port = spec.port
+        settings.proxy_username = spec.username
+        settings.proxy_password = spec.password
+        settings.proxy_secret = spec.secret
+    if args.proxy_scope:
+        settings.proxy_scope = args.proxy_scope
+
     bus = EventBus()
     setup_logging(bus, level=logging.DEBUG if args.verbose else logging.INFO)
 
@@ -227,6 +245,16 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--telegram-phone", help="Telegram 手机号（带区号，如 +8613800138000）")
     parser.add_argument("--telegram-limit", type=int, help="频道一次最多翻几条消息（1-500，默认 50）")
     parser.add_argument("--no-skip-downloaded", action="store_true", help="忽略已下载清单，强制重新下载")
+    parser.add_argument(
+        "--proxy",
+        help="代理地址，如 socks5://127.0.0.1:7890 或 socks5://user:pass@host:port；"
+        "MTProxy 写成 mtproxy://host:port#secret",
+    )
+    parser.add_argument(
+        "--proxy-scope",
+        choices=["telegram", "all"],
+        help="代理生效范围：telegram（默认，仅 Telegram）/ all（连网盘与站点也走）",
+    )
     parser.add_argument("--save", action="store_true", help="成功后把本次参数写回配置文件")
     parser.add_argument("--verbose", action="store_true", help="输出更详细的进度")
     return parser

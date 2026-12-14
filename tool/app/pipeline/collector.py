@@ -125,8 +125,9 @@ class BaiduShareSource(SourceAdapter):
         cookie = str(self.options.get("cookie", ""))
         download_dir = Path(str(self.options.get("download_dir", ".")))
         storage = self.options.get("storage")
+        proxy = self.options.get("proxy") or {}
 
-        downloader = BaiduShareDownloader(cookie)
+        downloader = BaiduShareDownloader(cookie, proxy=proxy)
         items: list[CollectedItem] = []
         try:
             for link in sources:
