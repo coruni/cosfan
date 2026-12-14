@@ -3,7 +3,12 @@
  *
  * 由 `admin-form.ts`（通用 CRUD 弹窗的 [data-upload-for]）
  * 与 `article-form.ts`（文章表单的图集 / 封面）共用，避免两份 fetch 逻辑漂移。
+ *
+ * 上传前先在浏览器里预压缩（见 ./image-preprocess）：
+ * 15MB 的原图先在本地转成几百 KB 的 WebP 再走网络，弱网上传速度提升一个数量级。
+ * 服务端拿到后仍会统一转 AVIF 落盘。
  */
+import { preprocessImage } from './image-preprocess';
 
 const UPLOAD_URL = '/api/upload';
 
@@ -21,7 +26,16 @@ export async function uploadFiles(
   const urls: string[] = [];
   let lastMessage: string | undefined;
 
-  for (const file of Array.from(files)) {
+  for (const source of Array.from(files)) {
+    // 先在本地压缩（失败自动回退原文件），再上传
+    let file = source;
+    try {
+      const pre = await preprocessImage(source);
+      file = pre.file;
+    } catch {
+      /* 预压缩失败不挡上传 */
+    }
+
     const formData = new FormData();
     formData.append('file', file);
 
