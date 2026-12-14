@@ -13,6 +13,7 @@
     "preview": "astro preview",
     "check": "astro check",
     "seed": "node scripts/seed.mjs",
+    "admin:create": "node scripts/create-super-admin.mjs",
     "gen:favicon": "node scripts/gen-favicon.mjs",
     "db:push": "prisma db push --schema=prisma/schema.prisma",
     "astro": "astro"
@@ -42,7 +43,7 @@
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.5",
     "dotenv": "^18.0.10",
-    "esbuild": "^0.25.10",
+    "esbuild": "^0.28.2",
     "postject": "^1.0.0-alpha.6",
     "prisma": "^7.10.1",
     "typescript": "^6.0.3"

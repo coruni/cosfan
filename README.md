@@ -48,6 +48,33 @@ npm run check        # TypeScript 零错误校验
 
 > 数据库需自行先创建：`CREATE DATABASE cosfan;`（表结构由 `db:push` 生成）
 
+### 生产部署：创建唯一超级管理员
+
+`npm run seed` 会写入三个**密码公开在源码里**的默认账户（`admin` / `admin123`、`editor` / `admin123`、`demo` / `user123`）。生产环境必须用强密码账户替换它们。
+
+在根目录 `.env` 中填写凭据：
+
+```bash
+SUPER_ADMIN_USERNAME=your_admin
+SUPER_ADMIN_PASSWORD=your_strong_password
+SUPER_ADMIN_EMAIL=            # 可选
+```
+
+然后执行一次性引导：
+
+```bash
+npm run admin:create
+```
+
+脚本会完成四件事：
+
+1. 确保 `super-admin` 角色存在，并授予**全部**权限
+2. 创建（或重置）该超管账户并绑定 `super-admin` 角色
+3. 把 seed 默认账户（`admin` / `editor` / `demo`）置为 `BANNED`，禁用登录
+4. 在 `.env` 写入 `ADMIN_BOOTSTRAPPED=1` 标记
+
+> 脚本**幂等**，可重复执行：账户已存在时只重置密码，不重复插入；被解除的默认账户会被重新禁用。凭据只从 `.env` 读取，脚本不生成也不打印明文密码。
+
 生产运行（standalone）：
 
 ```bash
@@ -80,7 +107,7 @@ release-standalone/
 部署步骤：
 
 1. 把整个 `release-standalone/` 目录拷到目标机（需 Node 22+）
-2. 运行 `install.bat`（Linux/macOS 为 `sh install.sh`）——内部执行 `npm ci --omit=dev --legacy-peer-deps`，按本机平台安装原生模块
+2. 运行 `install.bat`（Linux/macOS 为 `sh install.sh`）——内部执行 `npm ci --omit=dev`，按本机平台安装原生模块
 3. `cp .env.example .env` 后填写 `DATABASE_URL` 等配置，并 `npm run db:push` 建表（建表需 dev 依赖，或在开发机完成）
 4. 在目录内运行 `start.bat`（Linux/macOS 为 `sh start.sh`）
 5. 用 `PORT` / `HOST` 环境变量改监听地址
@@ -170,6 +197,9 @@ npm run gen:favicon     # 换 logo.png 后重新生成整套图标
 | `GOOGLE_SEARCH_API_KEY` / `GOOGLE_CSE_ID` | ⬜ | 空 | Google Custom Search |
 | `BANGUMI_USER_AGENT` | ⬜ | `cosfan/0.1 (<site>)` | Bangumi v0 API 要求的可识别 UA |
 | `ENRICH_TIMEOUT_MS` | ⬜ | `8000` | 单个外部补全请求超时 |
+| `SUPER_ADMIN_USERNAME` | ⬜ | 空 | 一次性引导用的超管用户名，配合 `npm run admin:create` |
+| `SUPER_ADMIN_PASSWORD` | ⬜ | 空 | 超管密码（至少 8 位）；脚本只读取、不生成 |
+| `SUPER_ADMIN_EMAIL` | ⬜ | 空 | 超管邮箱，留空则不设置 |
 
 变量集中由 `src/lib/env.ts` 收口并做类型化读取（先读 `process.env`，再回退解析项目根目录 `.env`），不在业务代码里散落 `import.meta.env`。
 
@@ -188,6 +218,7 @@ cosfan-astro/
 ├── prisma/schema.prisma          # 27 个模型（User / Article / Work / Character / Order / Config ...）
 ├── prisma.config.ts              # Prisma 7 配置入口（连接串在此注入）
 ├── scripts/seed.mjs              # 种子数据（幂等 upsert）：角色权限 / 用户 / Coser / 作品 / 文章 / 配置
+├── scripts/create-super-admin.mjs # 一次性超管引导：读 .env 建超管 + 禁用 seed 默认账户
 ├── scripts/gen-icons.mjs         # Lucide 图标路径 → src/components/ui/icon-data.ts
 ├── uploads/                      # 运行期上传目录（YYYY/MM），由 /uploads/[...path] 读取
 ├── public/                       # favicon、fonts/（可变字体）、robots.txt

@@ -26,13 +26,6 @@ const ENV_FILE = path.join(ROOT, '.env');
 /** seed 脚本创建、密码已公开在源码里的默认账户 */
 const SEED_ACCOUNTS = ['admin', 'editor', 'demo'];
 
-const DATABASE_URL =
-  process.env.DATABASE_URL ?? 'postgresql://postgres:postgres@localhost:5432/cosfan';
-
-const USERNAME = (process.env.SUPER_ADMIN_USERNAME ?? '').trim();
-const PASSWORD = process.env.SUPER_ADMIN_PASSWORD ?? '';
-const EMAIL = (process.env.SUPER_ADMIN_EMAIL ?? '').trim();
-
 /** ---------------------------------------------------------------- 工具 */
 
 /** 读取项目根 .env（dotenv 只读 process.cwd()，这里显式定位根目录） */
@@ -78,9 +71,16 @@ function upsertEnv(key, value) {
 
 async function main() {
   const fileEnv = readEnvFile();
-  const username = USERNAME || fileEnv.SUPER_ADMIN_USERNAME || '';
-  const password = PASSWORD || fileEnv.SUPER_ADMIN_PASSWORD || '';
-  const email = EMAIL || fileEnv.SUPER_ADMIN_EMAIL || '';
+
+  // 凭据与连接串统一从根目录 .env 兜底：dotenv 只认 process.cwd()，
+  // 从子目录执行脚本时它会读不到，这里用文件解析结果补齐。
+  const username = (process.env.SUPER_ADMIN_USERNAME || fileEnv.SUPER_ADMIN_USERNAME || '').trim();
+  const password = process.env.SUPER_ADMIN_PASSWORD || fileEnv.SUPER_ADMIN_PASSWORD || '';
+  const email = (process.env.SUPER_ADMIN_EMAIL || fileEnv.SUPER_ADMIN_EMAIL || '').trim();
+  const databaseUrl =
+    process.env.DATABASE_URL ||
+    fileEnv.DATABASE_URL ||
+    'postgresql://postgres:postgres@localhost:5432/cosfan';
 
   if (!username || !password) {
     console.error(
@@ -97,7 +97,7 @@ async function main() {
     process.exit(1);
   }
 
-  const client = new Client({ connectionString: DATABASE_URL });
+  const client = new Client({ connectionString: databaseUrl });
   await client.connect();
   console.log('[bootstrap] 已连接数据库');
 

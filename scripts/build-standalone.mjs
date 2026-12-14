@@ -90,8 +90,9 @@ function main() {
   writeFileSync(path.join(RELEASE, 'uploads', '.gitkeep'), '');
 
   console.log('[3/5] 生成依赖安装脚本…');
-  // 项目既有 peer 冲突（Astro7/rolldown vs tailwind vite），安装需 --legacy-peer-deps
-  const npmCi = 'npm ci --omit=dev --legacy-peer-deps';
+  // 依赖树已无 peer 冲突（esbuild 已对齐 vite 的 peer 区间），此处不传 --legacy-peer-deps，
+  // 让安装期的真实冲突能暴露出来而不是被静默吞掉。
+  const npmCi = 'npm ci --omit=dev';
   if (IS_WIN) {
     writeFileSync(
       path.join(RELEASE, 'install.bat'),
