@@ -82,6 +82,11 @@ npm run build
 HOST=0.0.0.0 PORT=4321 node ./dist/server/entry.mjs
 ```
 
+> **重要**：`dist/` 是构建期产物，且 `.gitignore` 忽略了它 —— 部署时**必须在目标机上重新构建**，不能复用别处拷来的旧 `dist`。
+> 若 `dist` 是用旧版 astro 构建的（manifest 缺 `entryModules` 字段），而运行时是 astro 7.5.1+，
+> 启动会立刻抛 `TypeError: Cannot create proxy with a non-object as target or handler`。
+> 部署前用 `npm run verify:dist` 静态自检，或直接 `rm -rf dist && npm run build && npm run verify:dist` 重建。
+
 ### 独立部署包 standalone（推荐，目标机需 Node）
 
 把构建产物 + 依赖清单打成一个轻量目录（约 4 MB，**不含 node_modules**）。依赖在目标机现场安装，让 `sharp` 等原生模块按目标平台生成，避免跨平台二进制错配：
@@ -179,6 +184,35 @@ npm run gen:favicon     # 换 logo.png 后重新生成整套图标
 | `og-image.png` | 社交分享图（1200×630，深紫渐变） |
 
 > logo 主体是紫色，凡需要衬底的场景（iOS 图标、og 图）一律用深紫黑背景 `#1b1636`，避免紫 on 紫导致剪影消融。`BaseLayout.astro` 已声明全部图标 link；`seo.ts` 的 `/og-image.png`、`/icon-192.png` 兜底引用也因此不再 404。
+
+---
+
+## npm 12 的 install scripts 策略
+
+npm 11.16+ / 12 默认**阻止**依赖的 `preinstall` / `install` / `postinstall` 脚本（供应链安全），安装时会对未获批的包给出警告：
+
+```text
+npm warn install-scripts 3 packages have install scripts not yet covered by allowScripts
+npm warn install-scripts   @prisma/engines@7.10.1 (postinstall)
+npm warn install-scripts   esbuild@0.28.2 (postinstall)
+npm warn install-scripts   prisma@7.10.1 (preinstall)
+```
+
+本项目已在 `package.json` 的 `allowScripts` 字段**按版本锁定**批准这三个包（它们的脚本分别负责下载数据库引擎、安装 esbuild 平台二进制、检查环境）：
+
+```json
+"allowScripts": {
+  "@prisma/engines@7.10.1": true,
+  "esbuild@0.28.2": true,
+  "prisma@7.10.1": true
+}
+```
+
+升级这些包时需同步更新版本号，否则脚本会被再次拦截。
+
+> 想临时放行单个包：`npm install --allow-scripts=<pkg>`；
+> 查看待审列表：`npm install-scripts ls`（需 npm 11.16+）。
+> **不要**用 `--ignore-scripts` 或 `--dangerously-allow-all-scripts` —— 前者会让原生模块装不上，后者绕过全部审查。
 
 ---
 
