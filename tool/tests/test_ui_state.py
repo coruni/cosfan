@@ -103,10 +103,7 @@ class UiStateTest(unittest.TestCase):
     # ---------------------------------------------------------------- 展开
 
     def test_plan_splits_one_source_into_rows(self) -> None:
-        """图站「最新列表」一行 → 展开成多行，每套作品自己一行。"""
-        self.app.add_auto_source()
-        self.app._by_origin = {row.origin: row for row in self.app.rows}
-
+        """图站列表直接展开成多行，不先出现「图站最新」占位行。"""
         entries = [
             {"key": f"auto::{cid}", "name": f"作品 #{cid}", "id": str(cid)}
             for cid in (11, 12, 13)
@@ -121,11 +118,14 @@ class UiStateTest(unittest.TestCase):
         self.assertEqual(self.app.selected.origin, "auto::11")
 
     def test_plan_keeps_handwritten_profile(self) -> None:
-        self.app.add_auto_source()
-        parent = self.app.rows[0]
+        # 兼容旧会话：占位行若还在，展开时要把它换掉并继承手填资料
+        from app.ui.model import SourceRow
+
+        parent = SourceRow(id=99, origin="auto", kind="galleryepic")
         parent.coser = "手填Coser"
         parent.coser_description = "手填简介"
-        self.app._by_origin = {row.origin: row for row in self.app.rows}
+        self.app.rows.append(parent)
+        self.app._reindex()
 
         self.app.bridge.push(
             Event.plan("auto", [{"key": "auto::7", "name": "作品 #7", "id": "7"}])
@@ -137,8 +137,6 @@ class UiStateTest(unittest.TestCase):
         self.assertEqual(row.coser_description, "手填简介")
 
     def test_meta_fills_parsed_fields_but_not_over_user_input(self) -> None:
-        self.app.add_auto_source()
-        self.app._by_origin = {row.origin: row for row in self.app.rows}
         self.app.bridge.push(
             Event.plan("auto", [{"key": "auto::7", "name": "作品 #7", "id": "7"}])
         )
@@ -156,8 +154,6 @@ class UiStateTest(unittest.TestCase):
         self.assertEqual(row.character, "角色")
 
     def test_item_events_route_to_expanded_rows(self) -> None:
-        self.app.add_auto_source()
-        self.app._by_origin = {row.origin: row for row in self.app.rows}
         self.app.bridge.push(
             Event.plan("auto", [{"key": "auto::1", "name": "作品 #1", "id": "1"},
                                 {"key": "auto::2", "name": "作品 #2", "id": "2"}])
@@ -171,6 +167,61 @@ class UiStateTest(unittest.TestCase):
         self.assertEqual(self.app.rows[0].status, "完成")
         self.assertEqual(self.app.rows[0].detail, "包.7z")
         self.assertEqual(self.app.rows[1].status, "失败")
+
+    def test_auto_placeholder_is_purged(self) -> None:
+        """「图站最新」占位行不该出现在采集队列里。"""
+        from app.ui.model import SourceRow
+
+        stale = SourceRow(id=7, origin="auto", kind="galleryepic")
+        self.app.rows.extend([stale, SourceRow(id=8, origin="auto::12", kind="galleryepic")])
+        self.app.selected = stale
+        self.app._reindex()
+
+        self.app._purge_auto_rows()
+
+        self.assertEqual([row.origin for row in self.app.rows], ["auto::12"])
+        self.assertIsNone(self.app.selected)
+        self.assertNotIn("auto", self.app._by_origin)
+
+    def test_empty_galleryepic_queue_runs_auto_without_placeholder(self) -> None:
+        """空队列 + 图站：直接以 auto 启动，表格里不产生占位行。"""
+        from app.core.process import CancelToken
+        from app.ui import app as app_module
+
+        seen: dict[str, object] = {}
+
+        class FakePipeline:
+            cancel = CancelToken()
+
+            def __init__(self, *args: object, **kwargs: object) -> None:
+                pass
+
+            def run(self, spec: object, *, source_kind: str = "") -> None:
+                seen["sources"] = list(getattr(spec, "sources", []))
+
+        original = app_module.Pipeline
+        app_module.Pipeline = FakePipeline  # type: ignore[assignment]
+        self.app.save_settings = lambda quiet=False: None  # type: ignore[method-assign]
+        self.app.set_kind("GalleryEpic 图站")
+        try:
+            self.app.start_job()
+            if self.app._worker is not None:
+                self.app._worker.join(2)
+        finally:
+            app_module.Pipeline = original  # type: ignore[assignment]
+
+        self.assertEqual(seen.get("sources"), ["auto"])
+        self.assertEqual(self.app.rows, [])
+
+    def test_done_reason_reaches_status_bar(self) -> None:
+        """图站取不到列表时，失败原因必须显示在状态栏，而不是一行假来源。"""
+        self.app.running = True
+        self.app.bridge.push(
+            Event.done(False, {"reason": "图站没有取到作品：列表页可能被人机验证拦住"})
+        )
+        self.app.update(("__bridge__",))
+        self.assertIn("人机验证", self.app.status_text)
+        self.assertEqual(self.app.rows, [])  # 不因为失败补一行「图站最新」
 
     # ---------------------------------------------------------------- 设置
 

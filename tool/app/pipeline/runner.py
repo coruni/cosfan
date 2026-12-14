@@ -87,6 +87,14 @@ def _one_line(text: str) -> str:
     return first[:DETAIL_LIMIT] + ("…" if len(first) > DETAIL_LIMIT else "")
 
 
+def _is_auto_source(text: str) -> bool:
+    """图站「从最新一页开始」的触发值：它不是作品，不该在表格里占位。"""
+    # 延迟导入，避免 runner 在 collector 之前把 requests 等重依赖拉起来
+    from .galleryepic import AUTO_SOURCE
+
+    return str(text).strip() == AUTO_SOURCE
+
+
 @dataclass
 class StageOutcome:
     """单阶段结果。"""

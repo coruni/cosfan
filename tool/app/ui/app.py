@@ -660,7 +660,8 @@ class CollectionApp(pz.App):
                     invalid.append(row.origin)
             if invalid:
                 self._push_log(f"以下图站输入无法识别：{', '.join(invalid[:3])}", "warn")
-            if len(invalid) == len(rows):
+            # rows 为空 = 从最新列表开始，不属于「全部输入无效」
+            if rows and len(invalid) == len(rows):
                 return
 
         self.save_settings(quiet=True)
@@ -1035,7 +1036,7 @@ class CollectionApp(pz.App):
 
         self._reindex()
         self._push_log(
-            f"已把 1 行来源展开成 {len(fresh)} 套：一行一套，可逐条看采集与发布状态",
+            f"图站清单已列出 {len(fresh)} 套：一行一套，可逐条看采集与发布状态",
             "event",
         )
 

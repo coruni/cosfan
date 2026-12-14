@@ -40,9 +40,10 @@ FAILED = "失败"
 MISSING = "未产出"
 
 #: 「不用填 ID」的图站来源占位值（与 pipeline.galleryepic.AUTO_SOURCE 一致）。
-#: 表格里不该让用户看到光秃秃的 "auto"。
+#: 它是内部触发值，不是一件作品：表格里只显示简短的「图站」，
+#: 不出现「图站最新列表（自动）」这类看着像一条采集任务的字样。
 AUTO_ORIGIN = "auto"
-AUTO_LABEL = "图站最新列表（自动）"
+AUTO_LABEL = "图站"
 
 #: 状态 → 徽章配色（Pyzed 的 tint 名）
 STATUS_TINT: dict[str, str] = {

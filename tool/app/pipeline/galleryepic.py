@@ -713,7 +713,10 @@ class GalleryEpicSource(SourceAdapter):
                     continue
 
                 if not ids:
-                    log("没有找到可采集的作品")
+                    log(
+                        "没有找到可采集的作品（列表页可能被人机验证拦住，"
+                        "或该页确实为空；验证入口在 设置 → 图站）"
+                    )
                     continue
 
                 total = len(ids)
