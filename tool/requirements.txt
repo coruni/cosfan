@@ -1,8 +1,7 @@
 # 文章处理工具 —— 运行时依赖
 #
-# GUI（无边框现代化界面）
-customtkinter>=6.0.0
-darkdetect>=0.8.0
+# GUI（Pyzed：Rust/Iced 渲染，GPU 绘制 + 虚拟表格，不需要 Tk）
+pyzed-ui>=1.16.0
 
 # HTTP（网盘 API / 下载）
 requests>=2.32.0

@@ -1,8 +1,8 @@
 """事件总线：流水线只发事件，界面订阅。
 
 这样 pipeline 包完全不依赖 UI 框架，可以单独跑命令行或测试。
-事件在后台线程产生，UI 侧需要负责把它转投到主线程
-（CustomTkinter 的控件只能在主线程更新）。
+事件在后台线程产生，UI 侧负责把它转投到主线程
+（Pyzed 里是 `pz.post`，见 app/ui/bridge.py）。
 """
 
 from __future__ import annotations

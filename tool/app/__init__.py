@@ -6,8 +6,8 @@
     core       跨平台基础设施（二进制发现、配置、日志、事件总线、进程调用）
     pipeline   各处理阶段（每阶段独立、可单独测试）
     netdisk    网盘适配器（百度 / OneDrive /  SharePoint / 夸克 / 阿里）
-    ui         CustomTkinter 无边框界面
+    ui         Pyzed 界面（Rust/Iced 渲染，声明式）
 """
 
-__version__ = "1.0.0"
+__version__ = "2.0.0"
 __all__ = ["__version__"]

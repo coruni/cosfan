@@ -5,8 +5,8 @@
     python main.py --check         # 只做环境自检，不开窗
     python main.py --cli -s PATH   # 命令行跑一条流水线（服务器 / 无桌面环境）
 
-界面依赖 customtkinter（需要 Tk）；命令行模式完全不需要它，
-所以在纯 Linux 服务器上也能直接跑。
+界面依赖 pyzed-ui（Rust/Iced 渲染，自带 GPU 绘制与虚拟表格）；命令行模式
+完全不需要它，所以在纯 Linux 服务器上也能直接跑。
 """
 
 from __future__ import annotations
@@ -288,7 +288,7 @@ def main(argv: list[str] | None = None) -> int:
 
     try:
         from app.ui.app import main as gui_main
-    except ImportError as exc:  # 没装 tkinter / customtkinter
+    except ImportError as exc:  # 没装 pyzed-ui
         print(f"界面依赖缺失: {exc}", file=sys.stderr)
         print("请安装依赖：pip install -r requirements.txt", file=sys.stderr)
         print("或在无图形环境时使用：python main.py --cli -s <路径>", file=sys.stderr)
