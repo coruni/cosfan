@@ -48,6 +48,35 @@ npm run check        # TypeScript 零错误校验
 
 > 数据库需自行先创建：`CREATE DATABASE cosfan;`（表结构由 `db:push` 生成）
 
+### 生产部署：默认系统配置自动补齐
+
+站点名 / Logo / SEO 关键词 / 注册开关 / 会员价格等**默认系统配置**存在 `configs` 表里。
+清单的唯一事实源是 `src/lib/config/defaults.json`（65 项），应用与脚本共用同一份数据。
+
+生产环境**跑不到 `npm run seed`**（standalone 装的是 `npm ci --omit=dev`，`dotenv` / `prisma` 都在 devDependencies），
+而 seed 又会连带灌入演示作品/文章，本来就不适合生产。所以：
+
+> **应用在首个请求时会自动把缺失的默认配置写进数据库**（`src/lib/config/bootstrap.ts`）。
+> - 只补**缺失**的键：管理员在后台改过的值不会被默认值覆盖
+> - 幂等：多实例并发启动、反复重启都不会重复插入
+> - 写库失败不会影响整站，下次请求自动重试
+> - 未配置 `DATABASE_URL` 时静默跳过（页面仍可渲染）
+
+日志里会出现一行确认：
+
+```
+[config] 已写入默认系统配置 64 项（共 65 项）
+```
+
+若想在开放流量前手动预填（只写系统配置，不碰业务数据）：
+
+```bash
+npm run config:ensure     # 等价于 node scripts/ensure-default-config.mjs
+```
+
+> 该脚本只依赖 `pg`（生产依赖），不依赖 dotenv / prisma，standalone 部署包里也带了它，
+> 服务器上可直接 `node scripts/ensure-default-config.mjs`。
+
 ### 生产部署：创建唯一超级管理员
 
 `npm run seed` 会写入三个**密码公开在源码里**的默认账户（`admin` / `admin123`、`editor` / `admin123`、`demo` / `user123`）。生产环境必须用强密码账户替换它们。
@@ -106,6 +135,8 @@ release-standalone/
 ├── install.bat / install.sh   首次部署：现场安装生产依赖
 ├── start.bat / start.sh       启动（未装依赖会提示先 install）
 ├── dist/                      Astro 产物（client + server）
+├── scripts/                   生产辅助脚本（默认配置补齐）
+├── src/lib/config/            默认系统配置清单（JSON）
 ├── package.json               依赖清单
 ├── package-lock.json          锁文件（可复现安装）
 ├── .env.example               配置模板
@@ -121,6 +152,9 @@ release-standalone/
 5. 用 `PORT` / `HOST` 环境变量改监听地址
 
 > 依赖现场安装需要目标机能联网访问 npm；离线环境可先在同平台机器装好 node_modules 再拷贝。
+
+> **默认系统配置不用手动灌**：应用首个请求时自动补齐（见上文「默认系统配置自动补齐」）。
+> 想提前预填可执行 `node scripts/ensure-default-config.mjs`（只依赖 pg，部署包里已带）。
 
 > 传输用现成压缩包：`release-standalone.tar.gz`（Linux/macOS，3.0 MB）与 `release-standalone.zip`（Windows，3.1 MB）。
 > 解压后目录内即为 `release-standalone/` 的内容，直接跑 `install.sh` → `start.sh` 即可。

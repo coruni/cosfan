@@ -9,6 +9,9 @@ release/
 .standalone-staging/
 .sa-test/
 release-standalone/
+# standalone 传输压缩包（构建产物）
+release-standalone.tar.gz
+release-standalone.zip
 # generated types
 .astro/
 
