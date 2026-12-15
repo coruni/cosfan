@@ -59,6 +59,21 @@ export interface AdminField {
   placeholder?: string;
 }
 
+/**
+ * 「自动获取资料」配置。
+ *
+ * 点击后前端按 name 字段的值去 Bangumi / AniList / X 查资料，把结果回填到表单。
+ * target 决定查哪类实体，也决定接口需要的额外参数：
+ *   - coser：只需名字
+ *   - work：只需名字
+ *   - character：还需要作品（优先取表单里的 workId，后端会翻成作品名）
+ */
+export interface AdminEnrich {
+  target: 'coser' | 'work' | 'character';
+  /** 接口返回字段 → 表单字段名；未列出的按同名回填 */
+  map?: Record<string, string>;
+}
+
 export interface AdminResource {
   key: string;
   /** 上游基础路径 */
@@ -82,6 +97,8 @@ export interface AdminResource {
   nameKey?: string;
   /** 行内编辑跳转（文章编辑页等） */
   editHref?: (row: Record<string, unknown>) => string;
+  /** 新建 / 编辑弹窗里的「自动获取资料」按钮；不配置则不显示 */
+  enrich?: AdminEnrich;
 }
 
 /** 资源 key → 上游路径（通用 CRUD 接口用） */
@@ -195,6 +212,8 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       canCreate: true,
       canEdit: true,
       canDelete: true,
+      // Coser：X 主页链接 / @handle / 名字 → 头像、背景、简介
+      enrich: { target: 'coser' },
       columns: [
         { key: 'id', label: 'ID', type: 'id' },
         { key: 'name', label: t('categories.table.name'), type: 'text' },
@@ -257,6 +276,8 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       canCreate: true,
       canEdit: true,
       canDelete: true,
+      // 角色：Bangumi / AniList → 头像、背景、简介（需先选作品）
+      enrich: { target: 'character' },
       columns: [
         { key: 'id', label: 'ID', type: 'id' },
         { key: 'avatar', label: t('admin.characters.table.avatar'), type: 'image' },
@@ -307,6 +328,8 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       canCreate: true,
       canEdit: true,
       canDelete: true,
+      // 作品：Bangumi / AniList → 简介、封面、头像、背景
+      enrich: { target: 'work' },
       columns: [
         { key: 'name', label: t('admin.parodies.table.work'), type: 'thumb', imageKey: 'cover' },
         { key: 'characters', label: t('admin.parodies.table.characters'), type: 'list' },

@@ -379,6 +379,9 @@ const STATUS_OPTIONS = [
         data-label-work={t('admin.quickCreate.work')}
         data-label-character={t('admin.quickCreate.character')}
         data-msg-need-work={t('admin.quickCreate.needWork')}
+        data-msg-need-name={t('admin.enrich.needName')}
+        data-msg-loading={t('admin.enrich.loading')}
+        data-msg-enriched={t('admin.enrich.success')}
         data-msg-failed={t('admin.operationFailed')}
         class="space-y-4"
       >
@@ -403,6 +406,10 @@ const STATUS_OPTIONS = [
           <div class="space-y-2">
             <Label for="qc-background">{locale === 'zh' ? '背景 URL' : 'Background URL'}</Label>
             <Input id="qc-background" name="background" placeholder="https://" />
+          </div>
+          <div class="space-y-2 sm:col-span-2" data-quick-cover-field hidden>
+            <Label for="qc-cover">{locale === 'zh' ? '封面 URL' : 'Cover URL'}</Label>
+            <Input id="qc-cover" name="cover" placeholder="https://" />
           </div>
         </div>
 

@@ -67,11 +67,21 @@ export function nameMatches(candidate: unknown, needle: string): boolean {
   return value === needle;
 }
 
+/**
+ * 名称互相包含。用于「进击的巨人」↔「进击的巨人 最终季」这类带后缀的情况。
+ *
+ * 反向包含（候选名被 needle 包含）加最小长度限制：否则候选名只剩一两个字时
+ * 会误命中任何长名字（如「神」命中「原神」）。
+ */
 export function nameContains(candidate: unknown, needle: string): boolean {
   const value = normalizeName(candidate);
   if (!value || !needle) return false;
-  return value.includes(needle) || needle.includes(value);
+  if (value.includes(needle)) return true;
+  return value.length >= MIN_CONTAIN_LENGTH && needle.includes(value);
 }
+
+/** 反向包含时候选名的最短长度，避免单字误匹配 */
+const MIN_CONTAIN_LENGTH = 3;
 
 /** 把 Bangumi / AniList 返回的 HTML 简介转成纯文本 */
 export function stripHtml(input: unknown): string {

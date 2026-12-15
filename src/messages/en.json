@@ -1087,6 +1087,14 @@
       "success": "Created and selected",
       "creating": "Creating..."
     },
+    "enrich": {
+      "action": "Auto-fill profile",
+      "loading": "Searching...",
+      "needName": "Enter a name first",
+      "needWork": "Select a work before fetching character profile",
+      "success": "Profile fetched and filled in",
+      "failed": "Could not fetch profile, please fill in manually"
+    },
     "searchPlaceholder": "Search...",
     "view": "View",
     "detail": "Details",

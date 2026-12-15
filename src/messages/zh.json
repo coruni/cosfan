@@ -1087,6 +1087,14 @@
       "success": "创建成功，已自动选中",
       "creating": "创建中..."
     },
+    "enrich": {
+      "action": "自动获取资料",
+      "loading": "查询中...",
+      "needName": "请先填写名称",
+      "needWork": "角色资料需要先选择所属作品",
+      "success": "资料已获取并回填",
+      "failed": "未能获取资料，请手动填写"
+    },
     "searchPlaceholder": "搜索...",
     "view": "查看",
     "detail": "详情",

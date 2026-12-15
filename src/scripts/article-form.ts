@@ -396,7 +396,11 @@ function initArticleForm(): void {
     }
 
     quickForm.reset();
-    if (quickEnrich) quickEnrich.hidden = target === 'work';
+    // 三类实体都支持自动获取资料（Coser 走 X，作品 / 角色走 Bangumi+AniList）
+    if (quickEnrich) quickEnrich.hidden = false;
+    // 封面只有作品用得上（封面图字段），Coser / 角色不显示
+    const coverField = quickForm.querySelector<HTMLElement>('[data-quick-cover-field]');
+    if (coverField) coverField.hidden = target !== 'work';
     const targetInput = quickForm.querySelector<HTMLInputElement>('[name="target"]');
     const workInput = quickForm.querySelector<HTMLInputElement>('[name="workId"]');
     if (targetInput) targetInput.value = target;
@@ -434,6 +438,7 @@ function initArticleForm(): void {
       quickForm.querySelector<HTMLInputElement>('[name="avatar"]')?.value.trim() ?? '';
     const background =
       quickForm.querySelector<HTMLInputElement>('[name="background"]')?.value.trim() ?? '';
+    const cover = quickForm.querySelector<HTMLInputElement>('[name="cover"]')?.value.trim() ?? '';
     const workId = quickForm.querySelector<HTMLInputElement>('[name="workId"]')?.value ?? '';
 
     if (!name) return;
@@ -455,6 +460,7 @@ function initArticleForm(): void {
           description,
           avatar,
           background,
+          cover: cover || undefined,
           workId: workId ? Number(workId) : undefined,
           locale: quickForm.dataset.locale,
         }),
@@ -486,19 +492,19 @@ function initArticleForm(): void {
     }
   });
 
-  // 自动获取资料：Coser 走 X / 搜索引擎，角色走 Bangumi / AniList
+  // 自动获取资料：Coser 走 X / 搜索引擎，角色与作品走 Bangumi / AniList
   quickForm
     ?.querySelector<HTMLButtonElement>('[data-quick-enrich]')
     ?.addEventListener('click', async () => {
       if (!quickForm) return;
 
       const target = quickForm.querySelector<HTMLInputElement>('[name="target"]')?.value ?? '';
-      if (target !== 'coser' && target !== 'character') return;
+      if (target !== 'coser' && target !== 'character' && target !== 'work') return;
       const name = quickForm.querySelector<HTMLInputElement>('[name="name"]')?.value.trim() ?? '';
       const workId = quickForm.querySelector<HTMLInputElement>('[name="workId"]')?.value ?? '';
 
       if (!name) {
-        window.toast?.(quickForm.dataset.msgFailed ?? '', 'error');
+        window.toast?.(quickForm.dataset.msgNeedName ?? quickForm.dataset.msgFailed ?? '', 'error');
         return;
       }
       if (target === 'character' && !workId) {
@@ -510,7 +516,7 @@ function initArticleForm(): void {
       const original = button?.innerHTML ?? '';
       if (button) {
         button.disabled = true;
-        button.textContent = '...';
+        button.textContent = quickForm.dataset.msgLoading ?? '...';
       }
 
       try {
@@ -530,6 +536,7 @@ function initArticleForm(): void {
                 description?: string;
                 avatar?: string;
                 background?: string;
+                cover?: string;
               };
             }
           | null;
@@ -548,10 +555,12 @@ function initArticleForm(): void {
         fill('[name="description"]', data.description);
         fill('[name="avatar"]', data.avatar);
         fill('[name="background"]', data.background);
+        // 快捷新建弹窗里没有封面字段，但作品补全会带回来；有对应输入框时一并填上
+        fill('[name="cover"]', data.cover);
         // 输入的是 @handle / X 链接时，替换成资料里的显示名
         if (target === 'coser' && data.name) fill('[name="name"]', data.name);
 
-        window.toast?.(quickForm.dataset.locale === 'en' ? 'Profile loaded' : '资料已获取', 'success');
+        window.toast?.(quickForm.dataset.msgEnriched ?? '', 'success');
       } catch {
         window.toast?.(quickForm.dataset.msgFailed ?? '', 'error');
       } finally {

@@ -14,6 +14,11 @@ const MAX_BYTES = 10 * 1024 * 1024;
 const TIMEOUT_MS = 12_000;
 const MEMO_TTL_MS = 60 * 60 * 1000;
 
+export interface LocalizeOptions {
+  /** 单张图下载超时；enrich 这类「用户正在等按钮」的场景可调短 */
+  timeoutMs?: number;
+}
+
 const memo = new Map<string, { url: string; at: number }>();
 /** 同一 URL 并发下载去重（角色头像与背景常是同一张图） */
 const inflight = new Map<string, Promise<string>>();
@@ -86,7 +91,7 @@ function isTwitterImageHost(url: string): boolean {
  * 下载图片；pbs.twimg.com 在部分网络（如国内）会被重置，
  * 直连失败时改走 wsrv.nl 公共图片代理再取一次。
  */
-async function downloadImage(url: string): Promise<Response> {
+async function downloadImage(url: string, timeoutMs = TIMEOUT_MS): Promise<Response> {
   const headers = {
     'User-Agent': 'Mozilla/5.0 (compatible; cosfan-image-fetch/1.0)',
     Accept: 'image/avif,image/webp,image/png,image/jpeg,image/gif,image/*;q=0.8',
@@ -96,7 +101,7 @@ async function downloadImage(url: string): Promise<Response> {
     const response = await fetch(url, {
       headers,
       redirect: 'follow',
-      signal: AbortSignal.timeout(TIMEOUT_MS),
+      signal: AbortSignal.timeout(timeoutMs),
     });
     if (response.ok) return response;
     directError = `HTTP ${response.status}`;
@@ -112,7 +117,7 @@ async function downloadImage(url: string): Promise<Response> {
   const proxied = await fetch(`${PROXY_PREFIX}${encodeURIComponent(url)}`, {
     headers,
     redirect: 'follow',
-    signal: AbortSignal.timeout(TIMEOUT_MS),
+    signal: AbortSignal.timeout(timeoutMs),
   });
   if (!proxied.ok) {
     await proxied.body?.cancel().catch(() => {});
@@ -124,7 +129,10 @@ async function downloadImage(url: string): Promise<Response> {
 /**
  * 把外部 URL 下载并写入站点存储；已是站内地址 / 空值 / 下载失败时原样返回。
  */
-export async function localizeRemoteImage(input: unknown): Promise<string> {
+export async function localizeRemoteImage(
+  input: unknown,
+  options: LocalizeOptions = {},
+): Promise<string> {
   const url = typeof input === 'string' ? input.trim() : '';
   if (!url) return '';
   if (!/^https?:\/\//i.test(url)) return url;
@@ -138,7 +146,7 @@ export async function localizeRemoteImage(input: unknown): Promise<string> {
 
   const task = (async (): Promise<string> => {
     try {
-      const response = await downloadImage(url);
+      const response = await downloadImage(url, options.timeoutMs);
 
       const contentType = (response.headers.get('content-type') ?? '')
         .split(';')[0]

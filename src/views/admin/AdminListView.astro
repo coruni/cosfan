@@ -380,7 +380,19 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
       description={resource.description}
       size="sm:max-w-lg"
     >
-      <form action={`/api/admin/${resourceKey}`} method="post" data-ajax-form data-success-close="dialog">
+      <form
+        action={`/api/admin/${resourceKey}`}
+        method="post"
+        data-ajax-form
+        data-success-close="dialog"
+        data-enrich-target={resource.enrich?.target}
+        data-name-key={resource.nameKey}
+        data-msg-enrich-need-name={t('admin.enrich.needName')}
+        data-msg-enrich-need-work={t('admin.enrich.needWork')}
+        data-msg-enrich-loading={t('admin.enrich.loading')}
+        data-msg-enrich-success={t('admin.enrich.success')}
+        data-msg-enrich-failed={t('admin.enrich.failed')}
+      >
         <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="_action" value="create" />
         <div class="space-y-4 py-4">
@@ -441,6 +453,18 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
           ))}
         </div>
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          {resource.enrich && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              class="sm:mr-auto"
+              data-enrich
+            >
+              <Icon name="search" size={14} class="mr-1" />
+              {t('admin.enrich.action')}
+            </Button>
+          )}
           <Button variant="outline" data-dialog-close>
             {t('admin.cancel')}
           </Button>
@@ -459,7 +483,19 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
       description={resource.description}
       size="sm:max-w-lg"
     >
-      <form action={`/api/admin/${resourceKey}`} method="post" data-ajax-form data-success-close="dialog">
+      <form
+        action={`/api/admin/${resourceKey}`}
+        method="post"
+        data-ajax-form
+        data-success-close="dialog"
+        data-enrich-target={resource.enrich?.target}
+        data-name-key={resource.nameKey}
+        data-msg-enrich-need-name={t('admin.enrich.needName')}
+        data-msg-enrich-need-work={t('admin.enrich.needWork')}
+        data-msg-enrich-loading={t('admin.enrich.loading')}
+        data-msg-enrich-success={t('admin.enrich.success')}
+        data-msg-enrich-failed={t('admin.enrich.failed')}
+      >
         <input type="hidden" name="locale" value={locale} />
         <input type="hidden" name="_action" value="update" />
         <input type="hidden" name="id" value="" />
@@ -521,6 +557,18 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
           ))}
         </div>
         <div class="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          {resource.enrich && (
+            <Button
+              type="button"
+              variant="outline"
+              size="sm"
+              class="sm:mr-auto"
+              data-enrich
+            >
+              <Icon name="search" size={14} class="mr-1" />
+              {t('admin.enrich.action')}
+            </Button>
+          )}
           <Button variant="outline" data-dialog-close>
             {t('admin.cancel')}
           </Button>

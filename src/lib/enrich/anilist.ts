@@ -1,5 +1,5 @@
 import { fetchJson, nameContains, nameMatches, normalizeName, stripHtml } from './http';
-import type { EnrichedCharacter } from './bangumi';
+import type { EnrichedCharacter, EnrichedWork } from './bangumi';
 
 const ENDPOINT = 'https://graphql.anilist.co';
 
@@ -62,6 +62,16 @@ query($name: String) {
   }
 }`;
 
+const WORK_QUERY = `
+query($work: String) {
+  Media(search: $work, type: ANIME) {
+    title { romaji native english }
+    description
+    coverImage { extraLarge large }
+    bannerImage
+  }
+}`;
+
 function toResult(node: AlCharacter, work: string): EnrichedCharacter {
   const avatar = node.image?.large ?? '';
   return {
@@ -112,4 +122,40 @@ export async function enrichCharacterFromAniList(
   const match = payload.data?.Character;
   if (!match) return null;
   return toResult(match, workName);
+}
+
+interface AlMediaDetailResponse {
+  data?: {
+    Media?: {
+      title?: { romaji?: string; native?: string; english?: string };
+      description?: string;
+      coverImage?: { extraLarge?: string; large?: string };
+      bannerImage?: string;
+    };
+  };
+}
+
+/**
+ * AniList 作品补全：按作品名搜 ANIME Media，取标题 / 简介 / 封面 / 横幅。
+ * 拿不到时返回 null。
+ */
+export async function enrichWorkFromAniList(work: string): Promise<EnrichedWork | null> {
+  const workName = work.trim();
+  if (!workName) return null;
+
+  const payload = await graphql<AlMediaDetailResponse>(WORK_QUERY, { work: workName });
+  const media = payload.data?.Media;
+  if (!media) return null;
+
+  const cover = media.coverImage?.extraLarge || media.coverImage?.large || '';
+  return {
+    source: 'anilist',
+    // 与角色一致，优先原生标题（日文），其次罗马字 / 英文
+    name: media.title?.native || media.title?.romaji || media.title?.english || workName,
+    description: stripHtml(media.description),
+    cover,
+    avatar: cover,
+    // AniList 的 bannerImage 是横向横幅，正好当背景图；没有就用封面兜底
+    background: media.bannerImage || cover,
+  };
 }

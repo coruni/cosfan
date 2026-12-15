@@ -90,7 +90,119 @@ function fillDetail(dialog: HTMLElement, row: AdminRow): void {
   });
 }
 
+/**
+ * 「自动获取资料」：按名称去 Bangumi / AniList / X 查资料并回填表单。
+ *
+ * 与新建文章页的快捷新建弹窗同一套后端（/api/admin-options/enrich），
+ * 但这里要兼容通用 CRUD 弹窗的两套表单（create-* / edit-*），
+ * 所以作用域限定在按钮所在的 form 内。
+ */
+function initEnrich(form: HTMLFormElement, button: HTMLElement): void {
+  const target = form.dataset.enrichTarget ?? '';
+  if (!target) return;
+
+  const nameKey = form.dataset.nameKey ?? 'name';
+  const needNameMessage = form.dataset.msgEnrichNeedName ?? '';
+
+  const readField = (name: string): string =>
+    form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[data-field="${name}"]`)?.value.trim() ??
+    '';
+
+  /** 回填单个字段；图片字段额外同步预览图 */
+  const fill = (name: string, value: unknown): void => {
+    const text = typeof value === 'string' ? value.trim() : '';
+    if (!text) return;
+
+    const element = form.querySelector<HTMLElement>(`[data-field="${name}"]`);
+    if (!element) return;
+
+    setFieldValue(element, text);
+
+    if (element instanceof HTMLInputElement && element.dataset.field) {
+      const preview = form.querySelector<HTMLImageElement>(
+        `[data-preview="${element.dataset.field}"]`,
+      );
+      if (preview) {
+        preview.src = text;
+        preview.hidden = false;
+      }
+    }
+  };
+
+  button.addEventListener('click', async () => {
+    const name = readField(nameKey);
+    if (!name) {
+      window.toast?.(needNameMessage, 'error');
+      form.querySelector<HTMLElement>(`[data-field="${nameKey}"]`)?.focus();
+      return;
+    }
+
+    const original = button.innerHTML;
+    button.setAttribute('disabled', 'true');
+    button.setAttribute('aria-busy', 'true');
+    // 查资料要打外部 API，可能几秒；按钮上给出明确反馈
+    button.textContent = form.dataset.msgEnrichLoading ?? '...';
+
+    try {
+      const params = new URLSearchParams({ target, name });
+      // 角色需要作品：后端会拿 workId 翻成作品名再去 Bangumi / AniList 查
+      if (target === 'character') {
+        const workId = readField('workId');
+        if (!workId) {
+          window.toast?.(form.dataset.msgEnrichNeedWork ?? '', 'error');
+          return;
+        }
+        params.set('workId', workId);
+      }
+
+      const response = await fetch(`/api/admin-options/enrich?${params.toString()}`, {
+        credentials: 'same-origin',
+        headers: { Accept: 'application/json' },
+      });
+      const payload = (await response.json().catch(() => null)) as
+        | {
+            ok?: boolean;
+            message?: string;
+            data?: {
+              name?: string;
+              description?: string;
+              avatar?: string;
+              background?: string;
+              cover?: string;
+            };
+          }
+        | null;
+
+      if (!response.ok || payload?.ok === false || !payload?.data) {
+        window.toast?.(payload?.message ?? form.dataset.msgEnrichFailed ?? '', 'error');
+        return;
+      }
+
+      const data = payload.data;
+      // 简介 / 三张图都按同名字段回填；名称不回填（用户输入的名字是权威值，
+      // 自动抓到的译名可能和站点里已有的写法不一致）
+      fill('description', data.description);
+      fill('avatar', data.avatar);
+      fill('background', data.background);
+      fill('cover', data.cover);
+
+      window.toast?.(form.dataset.msgEnrichSuccess ?? '', 'success');
+    } catch {
+      window.toast?.(form.dataset.msgEnrichFailed ?? '', 'error');
+    } finally {
+      button.removeAttribute('disabled');
+      button.removeAttribute('aria-busy');
+      button.innerHTML = original;
+    }
+  });
+}
+
 function initRows(root: ParentNode = document): void {
+  // 自动获取资料：按钮在各自表单内，按 form 逐个绑定
+  root.querySelectorAll<HTMLElement>('[data-enrich]').forEach((button) => {
+    const form = button.closest('form');
+    if (form) initEnrich(form, button);
+  });
   root.querySelectorAll<HTMLElement>('[data-admin-edit]').forEach((button) => {
     button.addEventListener('click', () => {
       const dialogId = button.dataset.adminEdit ?? '';

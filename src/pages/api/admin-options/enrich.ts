@@ -1,7 +1,7 @@
 import type { APIContext } from 'astro';
 import { json } from '@/lib/api/handler';
 import { getDb } from '@/lib/db/client';
-import { EnrichError, enrichCharacter, enrichCoserInfo } from '@/lib/enrich';
+import { EnrichError, enrichCharacter, enrichCoserInfo, enrichWorkInfo } from '@/lib/enrich';
 import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
 
@@ -9,8 +9,12 @@ export const prerender = false;
 
 /**
  * 后台自动补全：GET /api/admin-options/enrich
+ *   ?target=work&name=原神
  *   ?target=character&name=甘雨&workId=1（或 work=原神）
  *   ?target=coser&name=@handle | 名字
+ *
+ * 后台新建 / 编辑弹窗里的「自动获取资料」按钮走这里，
+ * 返回的数据由前端回填到对应表单字段。
  */
 export async function GET(context: APIContext): Promise<Response> {
   const session = await getSession(context);
@@ -26,6 +30,9 @@ export async function GET(context: APIContext): Promise<Response> {
   if (!name) return json({ ok: false, message: '名称为空' }, 422);
 
   try {
+    if (target === 'work') {
+      return json({ ok: true, data: await enrichWorkInfo(name) });
+    }
     if (target === 'character') {
       const workId = Number(url.searchParams.get('workId')) || 0;
       if (!work && workId) {
