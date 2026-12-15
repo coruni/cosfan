@@ -455,6 +455,7 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
 <script>
   import '@/scripts/image-crop';
   import { uploadFiles } from '@/scripts/upload';
+  import { progressLabel } from '@/scripts/upload-progress';
 
   // 客户端只取一个兜底文案，按 <html lang> 判断，避免把整份 i18n 词表打进浏览器包
   const uploadFailedMsg = (document.documentElement.lang || 'zh')
@@ -482,15 +483,22 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
     const detail = (event as CustomEvent<{ file: File }>).detail;
 
     const submitButton = cropDialog.querySelector<HTMLButtonElement>('[data-crop-confirm]');
+    const originalLabel = submitButton?.textContent ?? '';
     if (submitButton) {
       submitButton.disabled = true;
       submitButton.setAttribute('aria-busy', 'true');
     }
 
     try {
-      // 走统一的上传链路：压缩 → 上传进度 → 服务端处理，全程有反馈
-      const result = await uploadFiles([detail.file], (message) =>
-        window.toast?.(message || uploadFailedMsg, 'error'),
+      // 走统一的上传链路：进度写在确认按钮上（压缩中… → 上传中 45% → 处理中…）
+      const result = await uploadFiles(
+        [detail.file],
+        (message) => window.toast?.(message || uploadFailedMsg, 'error'),
+        {
+          onProgress: (_file, _index, _total, state) => {
+            if (submitButton) submitButton.textContent = progressLabel(state);
+          },
+        },
       );
       const url = result.urls[0];
       if (!url) return;
@@ -504,6 +512,7 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
       if (submitButton) {
         submitButton.disabled = false;
         submitButton.removeAttribute('aria-busy');
+        submitButton.textContent = originalLabel;
       }
     }
   });

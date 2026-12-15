@@ -13,6 +13,7 @@ import {
   upsertOption,
 } from './select';
 import { pickFiles, uploadFiles } from './upload';
+import { createCardPlaceholder, progressLabel, type CardPlaceholder } from './upload-progress';
 
 interface ArticleImageState {
   images: string[];
@@ -68,6 +69,14 @@ function initArticleForm(): void {
   const characterSelect = selectOf('characterId');
 
   // ---------------------------------------------------------------- 图片
+  /**
+   * 正在上传的占位卡。
+   * renderImages() 用 innerHTML 整块重建网格，会把占位卡一并清掉；
+   * 上传期间用户如果删掉某张已存在的图就会触发重建 —— 重建后把占位卡补回去，
+   * 进度条不会凭空消失。
+   */
+  const pendingCards = new Set<HTMLElement>();
+
   function renderImages(): void {
     if (!imagesHost) return;
     imagesHost.innerHTML = '';
@@ -105,6 +114,9 @@ function initArticleForm(): void {
       imagesHost.appendChild(card);
     });
 
+    // 重建后把仍在进行的上传占位卡挂回末尾
+    for (const placeholder of pendingCards) imagesHost.appendChild(placeholder);
+
     if (imagesCount) imagesCount.textContent = String(state.images.length);
   }
 
@@ -119,22 +131,46 @@ function initArticleForm(): void {
 
   form.querySelector<HTMLInputElement>('[data-image-file]')?.addEventListener('change', async (event) => {
     const input = event.target as HTMLInputElement;
-    if (!input.files?.length) return;
+    const files = Array.from(input.files ?? []);
+    if (files.length === 0) return;
 
-    // 图集是多选批量传，耗时最长：进度面板负责反馈，这里锁住输入框防重复触发
+    // 原生的 value 先清掉，否则同一批文件再次选择不会触发 change
+    input.value = '';
+
+    // 每个文件先在网格里占一张同尺寸的卡，进度直接画在卡上（不弹浮层）
+    const placeholders = new Map<File, CardPlaceholder>();
+    if (imagesHost) {
+      for (const file of files) {
+        const placeholder = createCardPlaceholder(file.name);
+        placeholder.update({ stage: 'compress' });
+        placeholders.set(file, placeholder);
+        pendingCards.add(placeholder.el);
+        imagesHost.appendChild(placeholder.el);
+      }
+    }
+
     const label = input.closest('label');
     input.disabled = true;
     label?.classList.add('pointer-events-none', 'opacity-60');
 
     try {
-      const result = await uploadFiles(input.files, (message) =>
-        window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
+      const result = await uploadFiles(
+        files,
+        (message) => window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
+        {
+          onProgress: (file, _index, _total, state) => placeholders.get(file)?.update(state),
+        },
       );
+
       state.images.push(...result.urls);
-      renderImages();
+      renderImages(); // 内部会清空网格，占位卡随之移除
     } finally {
+      // 失败 / 中断时 renderImages 未必执行，这里兜底清掉残留占位卡
+      for (const placeholder of placeholders.values()) {
+        pendingCards.delete(placeholder.el);
+        placeholder.el.remove();
+      }
       input.disabled = false;
-      input.value = '';
       label?.classList.remove('pointer-events-none', 'opacity-60');
     }
   });
@@ -149,14 +185,16 @@ function initArticleForm(): void {
       const files = await pickFiles('image/*', false);
       if (files.length === 0) return;
 
-      // 进度由 uploadFiles 的进度面板统一呈现，这里只锁按钮防重复点击
+      // 单图字段没有列表可挂，进度直接写在按钮上：压缩中… → 上传中 45% → 处理中…
       const original = button.innerHTML;
       button.setAttribute('disabled', 'true');
       button.setAttribute('aria-busy', 'true');
 
       try {
-        const result = await uploadFiles(files, (message) =>
-          window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
+        const result = await uploadFiles(
+          files,
+          (message) => window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
+          { onProgress: (_file, _index, _total, state) => (button.textContent = progressLabel(state)) },
         );
         const url = result.urls[0];
         if (!url) return;

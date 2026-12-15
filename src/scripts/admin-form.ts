@@ -5,6 +5,7 @@
  */
 import { setValue } from './select';
 import { pickFiles, uploadFiles } from './upload';
+import { progressLabel } from './upload-progress';
 
 interface AdminRow {
   id?: number | string;
@@ -148,15 +149,20 @@ function initRows(root: ParentNode = document): void {
       const files = await pickFiles('image/*', false);
       if (files.length === 0) return;
 
-      // 进度由 uploadFiles 的进度面板统一呈现（压缩 → 上传 → 服务端处理），
-      // 这里只锁按钮防止重复点击，不再把按钮文字改成 '...'（会吃掉图标）
+      // 进度直接写在按钮上（压缩中… → 上传中 45% → 处理中…），并锁住防重复点击
       const original = button.innerHTML;
       button.setAttribute('disabled', 'true');
       button.setAttribute('aria-busy', 'true');
 
       try {
-        const result = await uploadFiles(files, (message) =>
-          window.toast?.(message || button.dataset.msgUpload || '', 'error'),
+        const result = await uploadFiles(
+          files,
+          (message) => window.toast?.(message || button.dataset.msgUpload || '', 'error'),
+          {
+            onProgress: (_file, _index, _total, state) => {
+              button.textContent = progressLabel(state);
+            },
+          },
         );
         const url = result.urls[0];
         if (!url) return;

@@ -1811,6 +1811,12 @@ const MIME_EXT: Record<string, string> = {
   'image/gif': 'gif',
   'image/avif': 'avif',
   'image/svg+xml': 'svg',
+  // 前端不再转码这些格式（浏览器没有对应编码器），原样上传到这里由 sharp 处理；
+  // 显式登记才能让 sourceExt / sourceMime 都拿到正确值，而不是退回文件名后缀猜测。
+  'image/heic': 'heic',
+  'image/heif': 'heif',
+  'image/bmp': 'bmp',
+  'image/tiff': 'tiff',
 };
 
 const EXT_MIME: Record<string, string> = {
@@ -1821,6 +1827,11 @@ const EXT_MIME: Record<string, string> = {
   gif: 'image/gif',
   avif: 'image/avif',
   svg: 'image/svg+xml',
+  heic: 'image/heic',
+  heif: 'image/heif',
+  bmp: 'image/bmp',
+  tif: 'image/tiff',
+  tiff: 'image/tiff',
 };
 
 export async function uploadFile(file: File, auth: AuthContext) {

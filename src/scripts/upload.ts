@@ -2,18 +2,18 @@
  * 图片上传（后台/前台共用）。
  *
  * 由 `admin-form.ts`（通用 CRUD 弹窗的 [data-upload-for]）、
- * `article-form.ts`（文章表单的图集 / 封面）与 `upload-progress` 面板共用，
+ * `article-form.ts`（文章表单的图集 / 封面）与个人资料页共用，
  * 避免多份 fetch 逻辑漂移。
  *
- * 三段耗时，全程有进度反馈（否则用户会以为点了没反应）：
+ * 三段耗时，逐文件回调进度（由调用方画在自己的列表项 / 按钮上）：
  *   1. compress —— 浏览器里先按原格式压小（见 ./image-preprocess）
  *   2. upload   —— 走网络，有真实百分比（XMLHttpRequest 才能拿到 upload 进度）
- *   3. process  —— 字节发完了，等服务端转 AVIF / 落盘，进度条转不定态
+ *   3. process  —— 字节发完了，等服务端转 AVIF / 落盘，进度转不定态
  *
  * 格式统一由后端决定：前端只做「变小」，不改后缀，落盘格式由 `saveUpload` 决定。
  */
 import { formatBytes, preprocessImage } from './image-preprocess';
-import { createUploadPanel, type UploadProgressState } from './upload-progress';
+import type { UploadState } from './upload-progress';
 
 const UPLOAD_URL = '/api/upload';
 
@@ -23,9 +23,17 @@ export interface UploadResult {
   message?: string;
 }
 
+/** 单个文件的上传进度回调：state 由 upload-progress 的展示组件渲染 */
+export type UploadProgressHandler = (
+  file: File,
+  index: number,
+  total: number,
+  state: UploadState,
+) => void;
+
 export interface UploadOptions {
-  /** 是否显示进度面板（默认显示） */
-  showProgress?: boolean;
+  /** 每个文件进入新阶段 / 上传百分比变化时回调 */
+  onProgress?: UploadProgressHandler;
 }
 
 interface PostResult {
@@ -113,50 +121,40 @@ export async function uploadFiles(
   const urls: string[] = [];
   let lastMessage: string | undefined;
 
-  const panel = options.showProgress === false ? null : createUploadPanel();
+  for (let i = 0; i < list.length; i++) {
+    const source = list[i];
+    const report = (state: UploadState): void =>
+      options.onProgress?.(source, i, list.length, state);
 
-  try {
-    for (let i = 0; i < list.length; i++) {
-      const source = list[i];
-      const base: Omit<UploadProgressState, 'stage'> = {
-        index: i + 1,
-        total: list.length,
-        filename: source.name,
-      };
+    // ---- 阶段 1：本地压缩
+    let file = source;
+    let detail: string | undefined;
+    report({ stage: 'compress' });
 
-      // ---- 阶段 1：本地压缩
-      let file = source;
-      let detail: string | undefined;
-      panel?.update({ ...base, stage: 'compress' });
-      try {
-        const pre = await preprocessImage(source);
-        file = pre.file;
-        detail = pre.converted
-          ? `${formatBytes(pre.originalSize)} → ${formatBytes(pre.size)}`
-          : formatBytes(pre.size);
-      } catch {
-        /* 预压缩失败不挡上传 */
-      }
-
-      // ---- 阶段 2 / 3：上传 + 服务端处理
-      panel?.update({ ...base, stage: 'upload', percent: 0, detail });
-
-      const result = await postFile(file, {
-        onUploadProgress: (percent) =>
-          panel?.update({ ...base, stage: 'upload', percent, detail }),
-        onUploaded: () => panel?.update({ ...base, stage: 'process', detail }),
-      });
-
-      if (result.ok && result.url) {
-        urls.push(result.url);
-      } else {
-        lastMessage = result.message ?? '';
-        if (lastMessage) onError?.(lastMessage);
-        else onError?.('');
-      }
+    try {
+      const pre = await preprocessImage(source);
+      file = pre.file;
+      detail = pre.converted
+        ? `${formatBytes(pre.originalSize)} → ${formatBytes(pre.size)}`
+        : formatBytes(pre.size);
+    } catch {
+      /* 预压缩失败不挡上传 */
     }
-  } finally {
-    panel?.close();
+
+    // ---- 阶段 2 / 3：上传 + 服务端处理
+    report({ stage: 'upload', percent: 0, detail });
+
+    const result = await postFile(file, {
+      onUploadProgress: (percent) => report({ stage: 'upload', percent, detail }),
+      onUploaded: () => report({ stage: 'process', detail }),
+    });
+
+    if (result.ok && result.url) {
+      urls.push(result.url);
+    } else {
+      lastMessage = result.message ?? '';
+      onError?.(lastMessage);
+    }
   }
 
   return { ok: urls.length > 0, urls, message: lastMessage };
