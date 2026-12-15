@@ -10,9 +10,10 @@
  *   2. upload   —— 走网络，有真实百分比（XMLHttpRequest 才能拿到 upload 进度）
  *   3. process  —— 字节发完了，等服务端转 AVIF / 落盘，进度转不定态
  *
- * 格式统一由后端决定：前端只做「变小」，不改后缀，落盘格式由 `saveUpload` 决定。
+ * 前端只做「变小」：JPEG 保持原格式，PNG 转 WebP 以减小传输体积；
+ * 最终落盘格式（AVIF）由 `saveUpload` 决定。
  */
-import { formatBytes, preprocessImage } from './image-preprocess';
+import { formatBytes, preprocessImages, type PreprocessResult } from './image-preprocess';
 import type { UploadState } from './upload-progress';
 
 const UPLOAD_URL = '/api/upload';
@@ -121,11 +122,11 @@ export function sortFilesByName<T extends File>(files: T[]): T[] {
 }
 
 /**
- * 逐个上传文件，返回成功的 URL 列表（失败的已抛出提示，不中断剩余文件）。
+ * 上传文件，返回成功的 URL 列表（失败的已抛出提示，不中断剩余文件）。
  *
- * 顺序上传而非并发：多张 20MB 图同时上传会把上行带宽切碎，
- * 单张的实际观感时间反而更长，进度也不好表达。
- * 上传前按文件名自然排序，避免图集出现 img10 排在 img2 前的错乱。
+ * 压缩在 worker 池里并发完成（见 preprocessImages），不占主线程；
+ * 上传仍串行 —— 多张 20MB 图同时上传会把上行带宽切碎，单张观感时间反而更长，
+ * 进度也不好表达。上传前按文件名自然排序，避免 img10 排在 img2 前的错乱。
  */
 export async function uploadFiles(
   files: FileList | File[],
@@ -136,30 +137,26 @@ export async function uploadFiles(
   const urls: string[] = [];
   let lastMessage: string | undefined;
 
+  const detailOf = (pre: PreprocessResult): string =>
+    pre.converted
+      ? `${formatBytes(pre.originalSize)} → ${formatBytes(pre.size)}`
+      : formatBytes(pre.size);
+
+  // ---- 阶段 1：并发预压缩（worker 池），每张完成即回传 compress 状态
+  const processed = await preprocessImages(list, (source, index, total, pre) => {
+    options.onProgress?.(source, index, total, { stage: 'compress', detail: detailOf(pre) });
+  });
+
+  // ---- 阶段 2 / 3：按排序后的原顺序串行上传
   for (let i = 0; i < list.length; i++) {
     const source = list[i];
+    const detail = detailOf(processed[i]);
     const report = (state: UploadState): void =>
       options.onProgress?.(source, i, list.length, state);
 
-    // ---- 阶段 1：本地压缩
-    let file = source;
-    let detail: string | undefined;
-    report({ stage: 'compress' });
-
-    try {
-      const pre = await preprocessImage(source);
-      file = pre.file;
-      detail = pre.converted
-        ? `${formatBytes(pre.originalSize)} → ${formatBytes(pre.size)}`
-        : formatBytes(pre.size);
-    } catch {
-      /* 预压缩失败不挡上传 */
-    }
-
-    // ---- 阶段 2 / 3：上传 + 服务端处理
     report({ stage: 'upload', percent: 0, detail });
 
-    const result = await postFile(file, {
+    const result = await postFile(processed[i].file, {
       onUploadProgress: (percent) => report({ stage: 'upload', percent, detail }),
       onUploaded: () => report({ stage: 'process', detail }),
     });
