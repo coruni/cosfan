@@ -12,7 +12,7 @@ import {
   setValue,
   upsertOption,
 } from './select';
-import { pickFiles, uploadFiles } from './upload';
+import { pickFiles, sortFilesByName, uploadFiles } from './upload';
 import { createCardPlaceholder, progressLabel, type CardPlaceholder } from './upload-progress';
 
 interface ArticleImageState {
@@ -131,7 +131,8 @@ function initArticleForm(): void {
 
   form.querySelector<HTMLInputElement>('[data-image-file]')?.addEventListener('change', async (event) => {
     const input = event.target as HTMLInputElement;
-    const files = Array.from(input.files ?? []);
+    // 按文件名自然排序后再建占位卡，和最终图集顺序保持一致
+    const files = sortFilesByName(Array.from(input.files ?? []));
     if (files.length === 0) return;
 
     // 原生的 value 先清掉，否则同一批文件再次选择不会触发 change

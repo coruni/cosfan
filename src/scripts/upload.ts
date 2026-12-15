@@ -107,17 +107,32 @@ function postFile(
 }
 
 /**
+ * 文件名自然排序比较器：数字段按数值比较，img2.png 排在 img10.png 前；
+ * 大小写 / 重音不敏感，避免仅因大小写造成跳序。
+ */
+const nameCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: 'base',
+});
+
+/** 按文件名自然排序，返回新数组（不改原数组）。图集上传靠它保持 1…10 的直觉顺序。 */
+export function sortFilesByName<T extends File>(files: T[]): T[] {
+  return [...files].sort((a, b) => nameCollator.compare(a.name, b.name));
+}
+
+/**
  * 逐个上传文件，返回成功的 URL 列表（失败的已抛出提示，不中断剩余文件）。
  *
  * 顺序上传而非并发：多张 20MB 图同时上传会把上行带宽切碎，
  * 单张的实际观感时间反而更长，进度也不好表达。
+ * 上传前按文件名自然排序，避免图集出现 img10 排在 img2 前的错乱。
  */
 export async function uploadFiles(
   files: FileList | File[],
   onError?: (message: string) => void,
   options: UploadOptions = {},
 ): Promise<UploadResult> {
-  const list = Array.from(files);
+  const list = sortFilesByName(Array.from(files));
   const urls: string[] = [];
   let lastMessage: string | undefined;
 
