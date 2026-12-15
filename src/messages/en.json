@@ -830,6 +830,7 @@
     "noDownloadResources": "No download resources yet. Please contact the site admin.",
     "coserLabel": "Coser",
     "tagsLabel": "Works",
+    "characterLabel": "Character",
     "contentLabel": "Content",
     "photoCount": "{count} photos",
     "downloadCount": "Download ({count})",
@@ -1224,6 +1225,7 @@
     "characters": {
       "title": "Characters",
       "description": "Manage characters: work, avatar, background and description",
+      "add": "New character",
       "searchPlaceholder": "Search characters...",
       "table": {
         "avatar": "Avatar",

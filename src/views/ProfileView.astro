@@ -454,8 +454,15 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
 
 <script>
   import '@/scripts/image-crop';
+  import { uploadFiles } from '@/scripts/upload';
 
-  const uploadUrl = '/api/upload';
+  // 客户端只取一个兜底文案，按 <html lang> 判断，避免把整份 i18n 词表打进浏览器包
+  const uploadFailedMsg = (document.documentElement.lang || 'zh')
+    .toLowerCase()
+    .startsWith('zh')
+    ? '上传失败'
+    : 'Upload failed';
+
   const cropDialog = document.getElementById('avatar-crop') as HTMLDialogElement | null;
   const editDialog = document.getElementById('edit-profile') as HTMLDialogElement | null;
   const valueInput = document.getElementById('avatar-value') as HTMLInputElement | null;
@@ -473,35 +480,31 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
 
   cropDialog?.addEventListener('crop:confirm', async (event) => {
     const detail = (event as CustomEvent<{ file: File }>).detail;
-    const formData = new FormData();
-    formData.append('file', detail.file);
 
     const submitButton = cropDialog.querySelector<HTMLButtonElement>('[data-crop-confirm]');
-    if (submitButton) submitButton.disabled = true;
+    if (submitButton) {
+      submitButton.disabled = true;
+      submitButton.setAttribute('aria-busy', 'true');
+    }
 
     try {
-      const response = await fetch(uploadUrl, {
-        method: 'POST',
-        body: formData,
-        headers: { Accept: 'application/json', 'X-Requested-With': 'fetch' },
-        credentials: 'same-origin',
-      });
-      const payload = (await response.json().catch(() => null)) as
-        | { ok?: boolean; url?: string; message?: string }
-        | null;
+      // 走统一的上传链路：压缩 → 上传进度 → 服务端处理，全程有反馈
+      const result = await uploadFiles([detail.file], (message) =>
+        window.toast?.(message || uploadFailedMsg, 'error'),
+      );
+      const url = result.urls[0];
+      if (!url) return;
 
-      if (!response.ok || !payload?.url) {
-        window.toast?.(payload?.message ?? '', 'error');
-        return;
-      }
-
-      applyAvatar(payload.url);
+      applyAvatar(url);
       cropDialog.close();
       if (editDialog && !editDialog.open) editDialog.showModal();
     } catch {
-      window.toast?.('', 'error');
+      window.toast?.(uploadFailedMsg, 'error');
     } finally {
-      if (submitButton) submitButton.disabled = false;
+      if (submitButton) {
+        submitButton.disabled = false;
+        submitButton.removeAttribute('aria-busy');
+      }
     }
   });
 </script>

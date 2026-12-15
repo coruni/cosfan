@@ -120,12 +120,23 @@ function initArticleForm(): void {
   form.querySelector<HTMLInputElement>('[data-image-file]')?.addEventListener('change', async (event) => {
     const input = event.target as HTMLInputElement;
     if (!input.files?.length) return;
-    const result = await uploadFiles(input.files, (message) =>
-      window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
-    );
-    state.images.push(...result.urls);
-    input.value = '';
-    renderImages();
+
+    // 图集是多选批量传，耗时最长：进度面板负责反馈，这里锁住输入框防重复触发
+    const label = input.closest('label');
+    input.disabled = true;
+    label?.classList.add('pointer-events-none', 'opacity-60');
+
+    try {
+      const result = await uploadFiles(input.files, (message) =>
+        window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
+      );
+      state.images.push(...result.urls);
+      renderImages();
+    } finally {
+      input.disabled = false;
+      input.value = '';
+      label?.classList.remove('pointer-events-none', 'opacity-60');
+    }
   });
 
   // 单图字段（封面等）：[data-upload-for] → 对应的输入框 + 预览
@@ -138,9 +149,10 @@ function initArticleForm(): void {
       const files = await pickFiles('image/*', false);
       if (files.length === 0) return;
 
-      const original = button.textContent;
+      // 进度由 uploadFiles 的进度面板统一呈现，这里只锁按钮防重复点击
+      const original = button.innerHTML;
       button.setAttribute('disabled', 'true');
-      button.textContent = '...';
+      button.setAttribute('aria-busy', 'true');
 
       try {
         const result = await uploadFiles(files, (message) =>
@@ -159,7 +171,8 @@ function initArticleForm(): void {
         }
       } finally {
         button.removeAttribute('disabled');
-        button.textContent = original;
+        button.removeAttribute('aria-busy');
+        button.innerHTML = original;
       }
     });
   });

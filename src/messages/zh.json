@@ -1225,6 +1225,7 @@
     "characters": {
       "title": "角色管理",
       "description": "管理角色资料：所属作品、头像、背景与简介",
+      "add": "新建角色",
       "searchPlaceholder": "搜索角色名称...",
       "table": {
         "avatar": "头像",

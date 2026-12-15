@@ -148,9 +148,11 @@ function initRows(root: ParentNode = document): void {
       const files = await pickFiles('image/*', false);
       if (files.length === 0) return;
 
-      const original = button.textContent;
+      // 进度由 uploadFiles 的进度面板统一呈现（压缩 → 上传 → 服务端处理），
+      // 这里只锁按钮防止重复点击，不再把按钮文字改成 '...'（会吃掉图标）
+      const original = button.innerHTML;
       button.setAttribute('disabled', 'true');
-      button.textContent = '...';
+      button.setAttribute('aria-busy', 'true');
 
       try {
         const result = await uploadFiles(files, (message) =>
@@ -172,7 +174,8 @@ function initRows(root: ParentNode = document): void {
         }
       } finally {
         button.removeAttribute('disabled');
-        button.textContent = original;
+        button.removeAttribute('aria-busy');
+        button.innerHTML = original;
       }
     });
   });
