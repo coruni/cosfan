@@ -155,6 +155,99 @@ class BaiduShareSource(SourceAdapter):
         return items
 
 
+class TeraBoxSource(SourceAdapter):
+    """TeraBox 分享链接：列目录 → 取直链 → 流式下载到工作目录。
+
+    匿名访问受限时可在设置里填浏览器里的 ndus Cookie；
+    PikPak 链接目前下载器会明确返回不支持。
+    """
+
+    kind = "terabox"
+    label = "TeraBox / PikPak 分享"
+
+    def fetch(
+        self,
+        sources: list[str],
+        *,
+        password: str = "",
+        cancel: CancelToken | None = None,
+        on_log: Callable[[str], None] | None = None,
+        on_progress: Callable[[int, str], None] | None = None,
+        on_plan: PlanCallback | None = None,
+    ) -> list[CollectedItem]:
+        import hashlib
+
+        from ..netdisk.terabox import TeraBoxDownloader, parse_share_ref
+
+        cookie = str(self.options.get("terabox_cookie", ""))
+        download_dir = Path(str(self.options.get("download_dir", "."))) / "terabox"
+        proxy = self.options.get("proxy") or {}
+        retries = int(self.options.get("retries", 3) or 3)
+
+        downloader = TeraBoxDownloader(
+            cookie,
+            retries=retries,
+            on_log=on_log,
+            proxy=proxy,
+        )
+        items: list[CollectedItem] = []
+        try:
+            for link in sources:
+                text = link.strip()
+                if not text:
+                    continue
+
+                try:
+                    ref = parse_share_ref(text)
+                    label = ref.surl or hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
+                except Exception:  # noqa: BLE001 - 解析失败交给下载器报错
+                    label = hashlib.sha1(text.encode("utf-8")).hexdigest()[:10]
+                dest = download_dir / label
+
+                if on_log:
+                    on_log(f"处理 TeraBox 分享: {text}")
+                report = downloader.download(
+                    text,
+                    dest,
+                    cancel=cancel,
+                    on_progress=on_progress,
+                    on_log=on_log,
+                )
+                if not report.ok or not report.path:
+                    if on_log:
+                        on_log(f"TeraBox 下载失败: {report.message or '未知错误'}")
+                    continue
+
+                root = Path(report.path)
+                if not root.exists():
+                    continue
+                if root.is_file():
+                    # 单文件直链：下载器返回的是文件路径而不是目录
+                    items.append(
+                        CollectedItem(name=root.stem, local_path=root, origin=text)
+                    )
+                    continue
+
+                entries = sorted(
+                    (p for p in root.iterdir() if not p.name.endswith(".part")),
+                    key=lambda p: p.name.lower(),
+                )
+                if len(entries) == 1:
+                    entry = entries[0]
+                    name = entry.stem if entry.is_file() else entry.name
+                    items.append(
+                        CollectedItem(name=name, local_path=entry, origin=text)
+                    )
+                else:
+                    # 多个顶层文件/目录一起作为一个处理项（打包成一个作品包）
+                    items.append(
+                        CollectedItem(name=label, local_path=root, origin=text)
+                    )
+        finally:
+            downloader.close()
+        return items
+
+
 class WebSource(SourceAdapter):
     """网页采集占位。
 
@@ -177,13 +270,14 @@ class WebSource(SourceAdapter):
     ) -> list[CollectedItem]:
         raise NotImplementedError(
             "网页采集尚未接入具体源站。请实现 WebSource.fetch()，"
-            "或在设置里改用「本地文件 / 百度分享链接」。"
+            "或在设置里改用「本地 / 百度 / TeraBox / Telegram」。"
         )
 
 
 SOURCES: dict[str, type[SourceAdapter]] = {
     LocalSource.kind: LocalSource,
     BaiduShareSource.kind: BaiduShareSource,
+    TeraBoxSource.kind: TeraBoxSource,
     WebSource.kind: WebSource,
 }
 

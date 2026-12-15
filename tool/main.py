@@ -85,6 +85,10 @@ def run_cli(args: argparse.Namespace) -> int:
     if args.no_skip_downloaded:
         settings.telegram_skip_downloaded = False
 
+    # TeraBox 采集参数
+    if getattr(args, "terabox_cookie", None):
+        settings.terabox_cookie = args.terabox_cookie.strip()
+
     # 代理参数
     if args.proxy:
         from app.core.proxy import ProxyError, parse_proxy_url
@@ -222,9 +226,9 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument(
         "-k",
         "--kind",
-        choices=["local", "baidu_share", "telegram"],
+        choices=["local", "baidu_share", "terabox", "telegram"],
         default="local",
-        help="输入源类型：local / baidu_share / telegram（默认 local）",
+        help="输入源类型：local / baidu_share / terabox / telegram（默认 local）",
     )
     parser.add_argument("-p", "--share-password", help="网盘分享提取码")
     parser.add_argument("--pack-password", help="覆盖打包密码")
@@ -244,6 +248,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--telegram-api-hash", help="Telegram api_hash")
     parser.add_argument("--telegram-phone", help="Telegram 手机号（带区号，如 +8613800138000）")
     parser.add_argument("--telegram-limit", type=int, help="频道一次最多翻几条消息（1-500，默认 50）")
+    parser.add_argument("--terabox-cookie", help="TeraBox 的 ndus Cookie（匿名访问受限时填写）")
     parser.add_argument("--no-skip-downloaded", action="store_true", help="忽略已下载清单，强制重新下载")
     parser.add_argument(
         "--proxy",

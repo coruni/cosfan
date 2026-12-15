@@ -684,7 +684,11 @@ export async function getWorks(query: { page?: number; limit?: number; name?: st
         where,
         include: {
           _count: { select: { articles: true, characters: true } },
-          characters: { select: { id: true, name: true }, take: 6, orderBy: { sort: 'asc' } },
+          characters: {
+            select: { id: true, name: true, avatar: true },
+            take: 6,
+            orderBy: { sort: 'asc' },
+          },
         },
         orderBy: { sort: 'asc' },
         skip: (page - 1) * limit,
@@ -702,7 +706,11 @@ export async function getWorks(query: { page?: number; limit?: number; name?: st
         avatar: row.avatar,
         status: row.status,
         articleCount: Number(row._count.articles),
-        characters: row.characters.map((item) => ({ id: Number(item.id), name: item.name })),
+        characters: row.characters.map((item) => ({
+          id: Number(item.id),
+          name: item.name,
+          avatar: item.avatar,
+        })),
       })),
       total,
       page,
@@ -1979,7 +1987,10 @@ export async function adminList<T>(
         }),
         db.character.count({ where }),
       ]);
-      rows = (rows as any[]).map(toJson);
+      rows = (rows as any[]).map((row) => ({
+        ...toJson(row),
+        articleCount: row._count?.articles ?? 0,
+      }));
       break;
     }
     case '/order': {
