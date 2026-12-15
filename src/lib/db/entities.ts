@@ -1,5 +1,6 @@
 import { randomBytes } from 'node:crypto';
 import { getDb } from './client';
+import { localizeProfileImages } from '../storage/remote';
 
 /**
  * 分类（coser）/ 作品 / 角色的 find-or-create。
@@ -69,10 +70,12 @@ export async function ensureCategory(db: Db, name: string, profile?: EntityProfi
     orderBy: { id: 'asc' },
   });
   if (existing) {
-    const patch = missingProfile(
-      existing as unknown as Record<string, unknown>,
-      profile,
-      ['description', 'avatar', 'background', 'cover'],
+    const patch = await localizeProfileImages(
+      missingProfile(
+        existing as unknown as Record<string, unknown>,
+        profile,
+        ['description', 'avatar', 'background', 'cover'],
+      ),
     );
     if (Object.keys(patch).length === 0) return { row: existing, state: 'reused' as const };
     const row = await db.category.update({ where: { id: existing.id }, data: patch });
@@ -83,7 +86,9 @@ export async function ensureCategory(db: Db, name: string, profile?: EntityProfi
     name,
     slug: slugOf(name),
     status: 'ENABLED',
-    ...wantedProfile(profile, ['description', 'avatar', 'background', 'cover']),
+    ...(await localizeProfileImages(
+      wantedProfile(profile, ['description', 'avatar', 'background', 'cover']),
+    )),
   };
 
   for (let attempt = 0; attempt < 3; attempt += 1) {
@@ -106,10 +111,12 @@ export async function ensureWork(db: Db, name: string, profile?: EntityProfile) 
     orderBy: { id: 'asc' },
   });
   if (existing) {
-    const patch = missingProfile(
-      existing as unknown as Record<string, unknown>,
-      profile,
-      ['description', 'avatar', 'background', 'cover'],
+    const patch = await localizeProfileImages(
+      missingProfile(
+        existing as unknown as Record<string, unknown>,
+        profile,
+        ['description', 'avatar', 'background', 'cover'],
+      ),
     );
     if (Object.keys(patch).length === 0) return { row: existing, state: 'reused' as const };
     const row = await db.work.update({ where: { id: existing.id }, data: patch });
@@ -120,7 +127,9 @@ export async function ensureWork(db: Db, name: string, profile?: EntityProfile) 
     data: {
       name,
       status: 'ENABLED',
-      ...wantedProfile(profile, ['description', 'avatar', 'background', 'cover']),
+      ...(await localizeProfileImages(
+        wantedProfile(profile, ['description', 'avatar', 'background', 'cover']),
+      )),
     },
   });
   return { row, state: 'created' as const };
@@ -141,10 +150,12 @@ export async function ensureCharacter(
     orderBy: { id: 'asc' },
   });
   if (existing) {
-    const patch = missingProfile(
-      existing as unknown as Record<string, unknown>,
-      profile,
-      ['description', 'avatar', 'background'],
+    const patch = await localizeProfileImages(
+      missingProfile(
+        existing as unknown as Record<string, unknown>,
+        profile,
+        ['description', 'avatar', 'background'],
+      ),
     );
     if (Object.keys(patch).length === 0) return { row: existing, state: 'reused' as const };
     const row = await db.character.update({ where: { id: existing.id }, data: patch });
@@ -155,7 +166,9 @@ export async function ensureCharacter(
     data: {
       name,
       ...(workId ? { workId } : {}),
-      ...wantedProfile(profile, ['description', 'avatar', 'background']),
+      ...(await localizeProfileImages(
+        wantedProfile(profile, ['description', 'avatar', 'background']),
+      )),
     },
   });
   return { row, state: 'created' as const };

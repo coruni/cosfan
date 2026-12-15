@@ -17,6 +17,7 @@ import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
 import { ensureDefaultConfigsOnce } from '../config/bootstrap';
 import { clean, ensureCategory, ensureCharacter } from '../db/entities';
+import { localizeProfileImages } from '../storage/remote';
 import { verifyTurnstileToken } from '../turnstile';
 import * as M from '../db/mappers';
 import type { AuthContext } from './auth-context';
@@ -2122,7 +2123,9 @@ export async function adminRequest<T>(
 
     case '/category': {
       if (method === 'DELETE') return del('category');
-      const data = pick(['name', 'description', 'avatar', 'cover', 'background', 'slug', 'status']);
+      const data = await localizeProfileImages(
+        pick(['name', 'description', 'avatar', 'cover', 'background', 'slug', 'status']),
+      );
       if (body.sort !== undefined) data.sort = intOf(body.sort);
       if (method === 'PATCH') {
         const row = await db.category.update({ where: { id: BigInt(id) }, data });
@@ -2134,7 +2137,9 @@ export async function adminRequest<T>(
 
     case '/parody': {
       if (method === 'DELETE') return del('work');
-      const data = pick(['name', 'description', 'cover', 'avatar', 'background', 'status']);
+      const data = await localizeProfileImages(
+        pick(['name', 'description', 'cover', 'avatar', 'background', 'status']),
+      );
       if (body.sort !== undefined) data.sort = intOf(body.sort);
       if (method === 'PATCH') {
         const row = await db.work.update({ where: { id: BigInt(id) }, data });
@@ -2146,7 +2151,9 @@ export async function adminRequest<T>(
 
     case '/character': {
       if (method === 'DELETE') return del('character');
-      const data = pick(['name', 'description', 'avatar', 'background']);
+      const data = await localizeProfileImages(
+        pick(['name', 'description', 'avatar', 'background']),
+      );
       if (body.sort !== undefined) data.sort = intOf(body.sort);
       if (body.workId !== undefined) data.workId = intOf(body.workId) ? BigInt(intOf(body.workId)) : null;
       if (method === 'PATCH') {
