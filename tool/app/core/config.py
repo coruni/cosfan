@@ -192,6 +192,10 @@ class AppSettings:
     # 已下载过的消息文件跳过（按消息 ID + 文件序号缓存）
     telegram_skip_downloaded: bool = True
 
+    # ---- TeraBox / PikPak 分享下载 ----
+    # 匿名访问有时会被要求登录；填浏览器里的 ndus 值或整段 Cookie 即可
+    terabox_cookie: str = ""
+
     # ---- 代理 ----
     # 代理类型：socks5 / socks4 / http / mtproxy
     proxy_type: str = "socks5"

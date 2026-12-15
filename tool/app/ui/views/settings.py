@@ -39,7 +39,7 @@ SECTION_KEYS: dict[str, tuple[str, ...]] = {
     "site": ("site",),
     "telegram": ("telegram",),
     "proxy": ("proxy",),
-    "transfer": ("share", "transfer"),
+    "transfer": ("terabox", "share", "transfer"),
 }
 
 
@@ -398,6 +398,26 @@ def _site(app: Any) -> Any:
     )
 
 
+def _terabox(app: Any) -> Any:
+    return ui.settings_group(
+        "TeraBox / PikPak 采集",
+        [
+            _text(
+                app,
+                "terabox_cookie",
+                "ndus Cookie",
+                hint="可选：匿名访问被要求登录时，从浏览器请求头复制 ndus 的值或整段 Cookie",
+                secure=True,
+                mono=True,
+            ),
+            common.hint(
+                "采集页切换到「TeraBox / PikPak 分享」类型后粘贴分享链接；"
+                "PikPak 链接目前仅识别，暂不支持自动下载。"
+            ),
+        ],
+    )
+
+
 def _share(app: Any) -> Any:
     return ui.settings_group(
         "分享链接",
@@ -692,6 +712,7 @@ SECTION_PARTS: dict[str, Any] = {
     "exif": _exif,
     "site": _site,
     "telegram": _telegram,
+    "terabox": _terabox,
     "proxy": _proxy,
     "share": _share,
     "transfer": _transfer,

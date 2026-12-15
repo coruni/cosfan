@@ -477,6 +477,7 @@ pages/api/admin/[resource]  →  统一承接 _action=create|update|delete，写
 | `/article/[id]` | 文章详情 + 评论 + 相关推荐 |
 | `/search` | 搜索（标题 / Coser / 作品 / 角色，附 Coser 与角色建议） |
 | `/nsfw` | NSFW 专区（未登录显示锁定卡） |
+| `/parody` | 作品浏览（作品卡片 + 关联角色头像/昵称） |
 | `/parody/[id]` | 作品详情 + 角色筛选 + 图集分页 |
 | `/download/cosplay/[id]` | 下载页（Turnstile 人机验证 → 网盘链接 / 提取码复制） |
 | `/vip` | 会员套餐（按配置过滤价格、三种支付方式） |
@@ -488,7 +489,7 @@ pages/api/admin/[resource]  →  统一承接 _action=create|update|delete，写
 
 以上全部支持 `/en` 前缀。
 
-**后台**：`/dashboard`、`/dashboard/{users,cosers,articles,parodies,orders,payments,comments,permissions,roles,settings}`、`/dashboard/articles/new`、`/dashboard/articles/[id]/edit`。
+**后台**：`/dashboard`、`/dashboard/{users,cosers,articles,characters,parodies,orders,payments,comments,permissions,roles,settings}`、`/dashboard/articles/new`、`/dashboard/articles/[id]/edit`。
 
 **BFF 接口**（同源，浏览器只与本服务通信）
 

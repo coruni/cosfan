@@ -11,6 +11,7 @@ import MainLayout from '@/layouts/MainLayout.astro';
 import ArticleGrid from '@/components/article/ArticleGrid.astro';
 import AdSlot from '@/components/common/AdSlot.astro';
 import SectionHeader from '@/components/common/SectionHeader.astro';
+import CoserCard from '@/components/common/CoserCard.astro';
 import EmptyState from '@/components/common/EmptyState.astro';
 import Avatar from '@/components/ui/Avatar.astro';
 import Button from '@/components/ui/Button.astro';
@@ -240,26 +241,15 @@ const jsonLd = [
               <Icon name="arrow-right" size={14} />
             </Button>
           </SectionHeader>
-          <div class="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-6 xl:grid-cols-8">
-            {cosers.map((coser) => (
-              <a
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {cosers.map((coser, index) => (
+              <CoserCard
                 href={to(`/cosers/${coser.id}`)}
-                class="group flex flex-col items-center gap-2 rounded-xl bg-card p-3 text-center shadow-xs transition-shadow hover:shadow-md"
-              >
-                <Avatar
-                  src={coser.avatar || coser.cover}
-                  alt={t('component.article.avatar', { name: coser.name })}
-                  fallback={coser.name}
-                  size="lg"
-                  class="size-14"
-                />
-                <span class="w-full truncate text-[13px] font-medium transition-colors group-hover:text-primary">
-                  {coser.name}
-                </span>
-                <span class="text-muted-foreground text-[11px]">
-                  {t('home.sets', { count: coser.articleCount ?? 0 })}
-                </span>
-              </a>
+                name={coser.name || ''}
+                image={coser.avatar || coser.cover}
+                countText={t('home.sets', { count: coser.articleCount ?? 0 })}
+                priority={index < 8}
+              />
             ))}
           </div>
         </section>
@@ -271,13 +261,13 @@ const jsonLd = [
       works.length > 0 && (
         <section aria-labelledby="popular-works">
           <SectionHeader title={t('home.popularWorks')} headingId="popular-works" />
-          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 xl:grid-cols-6">
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
             {works.map((work) => (
               <a
                 href={to(`/parody/${work.id}`)}
                 class="group overflow-hidden rounded-xl border border-border bg-card transition-shadow hover:shadow-md"
               >
-                <figure class="relative aspect-[3/2] overflow-hidden bg-muted">
+                <figure class="relative aspect-3/4 overflow-hidden bg-muted">
                   {work.cover ? (
                     <img
                       src={work.cover}

@@ -1,0 +1,51 @@
+---
+/**
+ * Coser 卡片：宽高与列表页文章卡（ArticleCard）一致。
+ * 只保留头像/封面、名称、套数三个已有元素，不额外堆叠信息。
+ */
+import Icon from '@/components/ui/Icon.astro';
+
+interface Props {
+  href: string;
+  name: string;
+  image?: string | null;
+  countText: string;
+  priority?: boolean;
+}
+
+const { href, name, image, countText, priority = false } = Astro.props;
+---
+
+<a href={href} class="group block h-full">
+  <article class="hover:bg-muted/60 h-full overflow-hidden rounded-xl transition-colors">
+    <div class="flex h-full flex-col">
+      <figure class="bg-muted relative aspect-3/4 overflow-hidden">
+        {
+          image ? (
+            <img
+              src={image}
+              alt={name}
+              class="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+              sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 16vw"
+              loading={priority ? 'eager' : 'lazy'}
+            />
+          ) : (
+            <div class="flex h-full w-full items-center justify-center">
+              <Icon name="user" size={32} class="text-muted-foreground/40" />
+            </div>
+          )
+        }
+      </figure>
+      <div class="px-2.5 pt-2">
+        <h3 class="group-hover:text-primary line-clamp-2 text-[13px] leading-snug font-medium transition-colors">
+          {name}
+        </h3>
+      </div>
+      <div class="px-2.5 pt-1.5 pb-2">
+        <div class="flex h-5 items-center">
+          <span class="text-muted-foreground truncate text-[11px]">{countText}</span>
+        </div>
+      </div>
+    </div>
+  </article>
+</a>

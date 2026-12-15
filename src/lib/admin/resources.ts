@@ -54,6 +54,8 @@ export interface AdminField {
   type: FieldType;
   required?: boolean;
   options?: Array<{ value: string; label: string }>;
+  /** 动态选项来源（如 works）：由 AdminListView 在渲染前填充 options */
+  optionsKey?: 'works';
   placeholder?: string;
 }
 
@@ -87,6 +89,7 @@ export const ADMIN_PATHS: Record<string, string> = {
   users: '/user',
   categories: '/category',
   articles: '/article',
+  characters: '/character',
   parodies: '/parody',
   orders: '/order',
   payments: '/payment/user',
@@ -240,6 +243,56 @@ export function createResources(t: Translator): Record<string, AdminResource> {
         { key: 'views', label: t('articles.table.viewsLikesComments'), type: 'text' },
         { key: 'status', label: t('users.table.status'), type: 'badge', map },
         { key: 'createdAt', label: t('articles.table.createdAt'), type: 'date' },
+      ],
+    },
+
+    characters: {
+      key: 'characters',
+      path: ADMIN_PATHS.characters,
+      title: t('admin.characters.title'),
+      description: t('admin.characters.description'),
+      searchKey: 'name',
+      searchPlaceholder: t('admin.characters.searchPlaceholder'),
+      nameKey: 'name',
+      canCreate: true,
+      canEdit: true,
+      canDelete: true,
+      columns: [
+        { key: 'id', label: 'ID', type: 'id' },
+        { key: 'avatar', label: t('admin.characters.table.avatar'), type: 'image' },
+        { key: 'name', label: t('admin.characters.table.character'), type: 'text' },
+        { key: 'work.name', label: t('admin.characters.table.work'), type: 'text' },
+        { key: 'description', label: t('admin.characters.table.description'), type: 'muted', maxLength: 40 },
+        { key: 'articleCount', label: t('admin.characters.table.articles'), type: 'text' },
+        { key: 'sort', label: t('admin.characters.table.sort'), type: 'text' },
+      ],
+      createFields: [
+        { name: 'name', label: t('admin.characters.form.name'), type: 'text', required: true },
+        {
+          name: 'workId',
+          label: t('admin.characters.form.work'),
+          type: 'select',
+          optionsKey: 'works',
+          placeholder: t('admin.characters.form.workPlaceholder'),
+        },
+        { name: 'description', label: t('admin.characters.form.description'), type: 'textarea' },
+        { name: 'avatar', label: t('admin.characters.form.avatar'), type: 'image' },
+        { name: 'background', label: t('admin.characters.form.background'), type: 'image' },
+        { name: 'sort', label: t('admin.characters.form.sort'), type: 'number' },
+      ],
+      editFields: [
+        { name: 'name', label: t('admin.characters.form.name'), type: 'text', required: true },
+        {
+          name: 'workId',
+          label: t('admin.characters.form.work'),
+          type: 'select',
+          optionsKey: 'works',
+          placeholder: t('admin.characters.form.workPlaceholder'),
+        },
+        { name: 'description', label: t('admin.characters.form.description'), type: 'textarea' },
+        { name: 'avatar', label: t('admin.characters.form.avatar'), type: 'image' },
+        { name: 'background', label: t('admin.characters.form.background'), type: 'image' },
+        { name: 'sort', label: t('admin.characters.form.sort'), type: 'number' },
       ],
     },
 

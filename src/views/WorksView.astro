@@ -1,0 +1,148 @@
+---
+/**
+ * 作品浏览页：作品卡片网格 + 首个关联角色（头像 + 昵称）。
+ * 卡片宽高与列表页（ArticleCard）一致，不额外堆叠其它元素。
+ */
+import MainLayout from '@/layouts/MainLayout.astro';
+import Pagination from '@/components/ui/Pagination.astro';
+import EmptyState from '@/components/common/EmptyState.astro';
+import Icon from '@/components/ui/Icon.astro';
+import Avatar from '@/components/ui/Avatar.astro';
+import { getWorks } from '@/lib/api/endpoints';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath, withQuery } from '@/lib/i18n';
+import { breadcrumbJsonLd } from '@/lib/seo';
+import { PAGE_SIZE, SITE_URL } from '@/lib/constants';
+import { pageContainer } from '@/lib/layout';
+
+interface WorkCardItem {
+  id: number;
+  name: string;
+  cover?: string | null;
+  avatar?: string | null;
+  characters?: Array<{ id: number; name: string; avatar?: string | null }>;
+}
+
+const ctx = await pageContext(Astro);
+const { locale, t, session, config, pathname } = ctx;
+
+const page = intParam(Astro.url, 'page', 1);
+const works = await getWorks({ page, limit: PAGE_SIZE });
+const workList = works.data as WorkCardItem[];
+const total = works.meta.total;
+const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
+const basePath = localizePath('/parody', locale);
+
+const seo = ctx.seo({
+  title: t('worksPage.title'),
+  description: t('worksPage.description'),
+  canonical: basePath,
+});
+
+const jsonLd = breadcrumbJsonLd([
+  { name: config?.site_name || 'Home', url: SITE_URL },
+  { name: t('worksPage.title'), url: `${SITE_URL}${basePath}` },
+]);
+---
+
+<MainLayout
+  {seo}
+  {locale}
+  path="/parody"
+  {t}
+  {session}
+  {config}
+  {pathname}
+  {jsonLd}
+>
+  <div class={pageContainer('default', 'space-y-6')}>
+    <div class="flex items-baseline gap-3">
+      <h1 class="text-2xl font-bold">{t('worksPage.title')}</h1>
+      {
+        total > 0 && (
+          <span class="text-muted-foreground text-sm">
+            {t('worksPage.totalWorks', { total })}
+          </span>
+        )
+      }
+    </div>
+
+    {
+      workList.length === 0 ? (
+        <EmptyState title={t('worksPage.empty')} icon="library" />
+      ) : (
+        <>
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {workList.map((work, index) => {
+              const cover = work.cover || work.avatar || '';
+              const character = work.characters?.[0];
+              return (
+                <a
+                  href={localizePath(`/parody/${work.id}`, locale)}
+                  class="block h-full"
+                >
+                  <article class="group h-full overflow-hidden rounded-lg bg-card shadow-xs transition-all duration-300 hover:shadow-lg">
+                    <div class="bg-card text-card-foreground flex h-full flex-col rounded-lg border-0 py-0">
+                      <figure class="relative aspect-3/4 overflow-hidden bg-muted">
+                        {cover ? (
+                          <img
+                            src={cover}
+                            alt={work.name}
+                            class="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
+                            sizes="(max-width: 640px) 50vw, (max-width: 1024px) 25vw, 16vw"
+                            loading={index < 6 ? 'eager' : 'lazy'}
+                            decoding="async"
+                          />
+                        ) : (
+                          <div class="flex h-full items-center justify-center">
+                            <Icon name="library" size={32} class="text-muted-foreground/40" />
+                          </div>
+                        )}
+                      </figure>
+
+                      <div class="px-2.5 pt-2">
+                        <h3 class="line-clamp-2 text-[13px] leading-snug font-medium transition-colors group-hover:text-primary">
+                          {work.name}
+                        </h3>
+                      </div>
+
+                      <div class="px-2.5 pt-1.5 pb-2">
+                        <div class="flex h-5 items-center">
+                          {character && (
+                            <div class="flex min-w-0 items-center gap-1.5">
+                              <Avatar
+                                src={character.avatar}
+                                alt={character.name}
+                                fallback={character.name}
+                                size="sm"
+                                class="h-5 w-5"
+                              />
+                              <span class="text-muted-foreground truncate text-[11px]">
+                                {character.name}
+                              </span>
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    </div>
+                  </article>
+                </a>
+              );
+            })}
+          </div>
+
+          <Pagination
+            class="mt-8"
+            page={page}
+            totalPages={totalPages}
+            buildUrl={(target) =>
+              withQuery(basePath, { page: target > 1 ? target : undefined })
+            }
+            {t}
+            caption={t('pagination.pageInfo', { page, total: totalPages })}
+          />
+        </>
+      )
+    }
+  </div>
+</MainLayout>

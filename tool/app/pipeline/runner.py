@@ -191,6 +191,8 @@ class Pipeline:
                 storage=self._make_baidu_storage(),
                 settings=self.settings,
                 proxy=self._http_proxy(),
+                terabox_cookie=self.settings.terabox_cookie,
+                retries=self.settings.download_retries,
                 request_code=self.request_code,
                 request_password=self.request_password,
             )

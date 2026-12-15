@@ -24,7 +24,7 @@ import TableHead from '@/components/ui/TableHead.astro';
 import TableCell from '@/components/ui/TableCell.astro';
 import Pagination from '@/components/ui/Pagination.astro';
 import EmptyState from '@/components/common/EmptyState.astro';
-import { adminList } from '@/lib/api/endpoints';
+import { adminList, getWorks } from '@/lib/api/endpoints';
 import { createResources, pick, type AdminColumn, type AdminField, type AdminResource } from '@/lib/admin/resources';
 import { pageContext, intParam } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
@@ -41,10 +41,31 @@ const ctx = await pageContext(Astro);
 
 const { locale, t, session, config, pathname } = ctx;
 
-const resource: AdminResource | undefined = createResources(t)[resourceKey];
+const resources = createResources(t);
+const resource: AdminResource | undefined = resources[resourceKey];
 if (!resource) {
   // 资源 key 由页面硬编码传入，缺失说明是配置错误，直接暴露而不是静默渲染空表
   throw new Error(`[admin] 未注册的资源：${resourceKey}`);
+}
+
+// 需要动态选项的资源（如角色的「所属作品」）：渲染前一次性拉好作品列表
+const dynamicFields = [
+  ...(resource.createFields ?? []),
+  ...(resource.editFields ?? []),
+].filter((field) => field.optionsKey === 'works');
+if (dynamicFields.length > 0) {
+  const works = await getWorks({ page: 1, limit: 200 });
+  const workList = works.data as Array<{ id?: number; name?: string }>;
+  const options = [
+    {
+      value: '',
+      label: locale === 'zh' ? '无作品（独立角色）' : 'No work (standalone)',
+    },
+    ...workList
+      .filter((work) => work?.id !== undefined)
+      .map((work) => ({ value: String(work.id), label: work.name ?? `#${work.id}` })),
+  ];
+  for (const field of dynamicFields) field.options = options;
 }
 
 const PAGE_SIZE = 10;

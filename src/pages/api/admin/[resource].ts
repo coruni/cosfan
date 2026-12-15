@@ -92,6 +92,7 @@ export async function POST(context: APIContext): Promise<Response> {
   // 数据变更后清掉相关缓存，避免前台看到旧列表
   const prefixes = new Set<string>();
   if (key === 'categories') prefixes.add('coser');
+  if (key === 'characters') prefixes.add('character');
   if (key === 'parodies') prefixes.add('work');
   if (key === 'articles') {
     prefixes.add('article');

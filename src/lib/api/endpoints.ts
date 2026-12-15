@@ -24,6 +24,7 @@ import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
 import { ensureDefaultConfigsOnce } from '../config/bootstrap';
 import { clean, ensureCategory, ensureCharacter } from '../db/entities';
+import { localizeProfileImages } from '../storage/remote';
 import { verifyTurnstileToken } from '../turnstile';
 import * as M from '../db/mappers';
 import type { AuthContext } from './auth-context';
@@ -734,7 +735,11 @@ export async function getWorks(query: { page?: number; limit?: number; name?: st
         where,
         include: {
           _count: { select: { articles: true, characters: true } },
-          characters: { select: { id: true, name: true }, take: 6, orderBy: { sort: 'asc' } },
+          characters: {
+            select: { id: true, name: true, avatar: true },
+            take: 6,
+            orderBy: { sort: 'asc' },
+          },
         },
         orderBy: { sort: 'asc' },
         skip: (page - 1) * limit,
@@ -752,7 +757,11 @@ export async function getWorks(query: { page?: number; limit?: number; name?: st
         avatar: row.avatar,
         status: row.status,
         articleCount: Number(row._count.articles),
-        characters: row.characters.map((item) => ({ id: Number(item.id), name: item.name })),
+        characters: row.characters.map((item) => ({
+          id: Number(item.id),
+          name: item.name,
+          avatar: item.avatar,
+        })),
       })),
       total,
       page,
@@ -2053,7 +2062,10 @@ export async function adminList<T>(
         }),
         db.character.count({ where }),
       ]);
-      rows = (rows as any[]).map(toJson);
+      rows = (rows as any[]).map((row) => ({
+        ...toJson(row),
+        articleCount: row._count?.articles ?? 0,
+      }));
       break;
     }
     case '/order': {
@@ -2197,7 +2209,9 @@ export async function adminRequest<T>(
 
     case '/category': {
       if (method === 'DELETE') return del('category');
-      const data = pick(['name', 'description', 'avatar', 'cover', 'background', 'slug', 'status']);
+      const data = await localizeProfileImages(
+        pick(['name', 'description', 'avatar', 'cover', 'background', 'slug', 'status']),
+      );
       if (body.sort !== undefined) data.sort = intOf(body.sort);
       if (method === 'PATCH') {
         const row = await db.category.update({ where: { id: BigInt(id) }, data });
@@ -2209,7 +2223,9 @@ export async function adminRequest<T>(
 
     case '/parody': {
       if (method === 'DELETE') return del('work');
-      const data = pick(['name', 'description', 'cover', 'avatar', 'background', 'status']);
+      const data = await localizeProfileImages(
+        pick(['name', 'description', 'cover', 'avatar', 'background', 'status']),
+      );
       if (body.sort !== undefined) data.sort = intOf(body.sort);
       if (method === 'PATCH') {
         const row = await db.work.update({ where: { id: BigInt(id) }, data });
@@ -2221,7 +2237,9 @@ export async function adminRequest<T>(
 
     case '/character': {
       if (method === 'DELETE') return del('character');
-      const data = pick(['name', 'description', 'avatar', 'background']);
+      const data = await localizeProfileImages(
+        pick(['name', 'description', 'avatar', 'background']),
+      );
       if (body.sort !== undefined) data.sort = intOf(body.sort);
       if (body.workId !== undefined) data.workId = intOf(body.workId) ? BigInt(intOf(body.workId)) : null;
       if (method === 'PATCH') {

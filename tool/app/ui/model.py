@@ -15,6 +15,7 @@ from ..pipeline.runner import STAGES
 SOURCE_KINDS: list[tuple[str, str]] = [
     ("local", "本地文件 / 目录"),
     ("baidu_share", "百度分享链接"),
+    ("terabox", "TeraBox / PikPak 分享"),
     ("telegram", "Telegram 文件"),
 ]
 KIND_LABEL: dict[str, str] = dict(SOURCE_KINDS)
@@ -23,11 +24,13 @@ KIND_OF_LABEL: dict[str, str] = {label: key for key, label in SOURCE_KINDS}
 KIND_SHORT: dict[str, str] = {
     "local": "本地",
     "baidu_share": "百度",
+    "terabox": "TeraBox",
     "telegram": "TG",
 }
 KIND_ICON: dict[str, str] = {
     "local": "folder",
     "baidu_share": "cloud",
+    "terabox": "cloud",
     "telegram": "send",
 }
 

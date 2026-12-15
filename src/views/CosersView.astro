@@ -4,6 +4,7 @@ import Breadcrumbs from '@/components/common/Breadcrumbs.astro';
 import EmptyState from '@/components/common/EmptyState.astro';
 import Pagination from '@/components/ui/Pagination.astro';
 import Icon from '@/components/ui/Icon.astro';
+import CoserCard from '@/components/common/CoserCard.astro';
 import Button from '@/components/ui/Button.astro';
 import { getCosers } from '@/lib/api/endpoints';
 import { pageContext, intParam } from '@/lib/page';
@@ -93,40 +94,16 @@ const seo = ctx.seo({
         <EmptyState title={t('coser.empty')} icon="user" />
       ) : (
         <>
-          <div class="grid grid-cols-2 gap-x-6 gap-y-6 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
-            {cosers.data.map((coser, index) => {
-              const avatar = coser.avatar || coser.cover;
-              return (
-                <a
-                  href={localizePath(`/cosers/${coser.id}`, locale)}
-                  class="hover:bg-muted/60 group flex items-center gap-3 rounded-xl px-3 py-2 transition-colors"
-                >
-                  <div class="bg-muted relative h-9 w-9 shrink-0 overflow-hidden rounded-full">
-                    {avatar ? (
-                      <img
-                        src={avatar}
-                        alt={coser.name || ''}
-                        class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-                        sizes="36px"
-                        loading={index < 8 ? 'eager' : 'lazy'}
-                      />
-                    ) : (
-                      <div class="flex h-full w-full items-center justify-center">
-                        <Icon name="user" size={24} class="text-muted-foreground/50" />
-                      </div>
-                    )}
-                  </div>
-                  <div class="flex min-w-0 items-baseline gap-1.5">
-                    <span class="group-hover:text-primary truncate text-[15px] font-medium transition-colors">
-                      {coser.name}
-                    </span>
-                    <span class="text-muted-foreground shrink-0 text-sm">
-                      · {t('coser.worksCount', { count: coser.articleCount ?? 0 })}
-                    </span>
-                  </div>
-                </a>
-              );
-            })}
+          <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+            {cosers.data.map((coser, index) => (
+              <CoserCard
+                href={localizePath(`/cosers/${coser.id}`, locale)}
+                name={coser.name || ''}
+                image={coser.avatar || coser.cover}
+                countText={`· ${t('coser.worksCount', { count: coser.articleCount ?? 0 })}`}
+                priority={index < 8}
+              />
+            ))}
           </div>
 
           <p class="text-muted-foreground text-sm">

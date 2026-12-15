@@ -239,11 +239,11 @@ const jsonLd = personJsonLd({
       pageArticles.length === 0 ? (
         <EmptyState title={t('coser.noWorks')} />
       ) : (
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {pageArticles.map((article) => (
             <a
               href={localizePath(`/article/${article.id}`, locale)}
-              class="group bg-muted relative block aspect-[4/3] overflow-hidden rounded-md"
+              class="group bg-muted relative block aspect-3/4 overflow-hidden rounded-md"
             >
               {article.cover ? (
                 <img

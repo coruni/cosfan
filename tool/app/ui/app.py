@@ -340,6 +340,7 @@ class CollectionApp(pz.App):
         return {
             "local": "粘贴目录 / 压缩包路径，回车添加",
             "baidu_share": "粘贴 https://pan.baidu.com/s/xxxx 链接，回车添加",
+            "terabox": "粘贴 TeraBox / PikPak 分享链接（可带提取码），回车添加",
             "telegram": "粘贴 t.me 消息链接（单个文件）或频道链接（批量），回车添加",
         }.get(self.kind, "粘贴地址，回车添加")
 
@@ -1323,6 +1324,7 @@ class CollectionApp(pz.App):
             "telegram_api_hash": s.telegram_api_hash,
             "telegram_phone": s.telegram_phone,
             "telegram_channel_limit": str(s.telegram_channel_limit),
+            "terabox_cookie": s.terabox_cookie,
             "proxy_type": s.proxy_type or "socks5",
             "proxy_host": s.proxy_host,
             "proxy_port": str(s.proxy_port or ""),
@@ -1456,6 +1458,7 @@ class CollectionApp(pz.App):
             s.telegram_skip_downloaded = self.flags.get(
                 "telegram_skip_downloaded", s.telegram_skip_downloaded
             )
+            s.terabox_cookie = f.get("terabox_cookie", "").strip()
 
             s.proxy_type = f.get("proxy_type", "socks5") or "socks5"
             s.proxy_host = f.get("proxy_host", "").strip()

@@ -222,7 +222,11 @@ function init(): void {
         target.closest<HTMLElement>('[data-sheet]') ?? qs('[data-sheet][data-open="true"]');
       panel?.removeAttribute('data-open');
       syncScrollLock();
-      event.preventDefault();
+      // 抽屉里的导航是 <a href> 链接：只关抽屉，不能阻止跳转；
+      // 关闭按钮 / 遮罩不是链接，才阻止默认行为。
+      const isLink =
+        sheetCloser instanceof HTMLAnchorElement && sheetCloser.hasAttribute('href');
+      if (!isLink) event.preventDefault();
       return;
     }
 

@@ -198,8 +198,10 @@
       "comments": "评论管理",
       "settings": "系统设置",
       "backToFront": "返回前台",
-      "media": "媒体管理"
-    }
+      "media": "媒体管理",
+      "characters": "角色管理"
+    },
+    "works": "作品"
   },
   "home": {
     "latestArticles": "最新图集",
@@ -1219,6 +1221,28 @@
     },
     "users": {
       "add": "新建用户"
+    },
+    "characters": {
+      "title": "角色管理",
+      "description": "管理角色资料：所属作品、头像、背景与简介",
+      "searchPlaceholder": "搜索角色名称...",
+      "table": {
+        "avatar": "头像",
+        "character": "角色",
+        "work": "所属作品",
+        "description": "简介",
+        "articles": "图集数",
+        "sort": "排序"
+      },
+      "form": {
+        "name": "角色名称",
+        "work": "所属作品",
+        "workPlaceholder": "选择所属作品（可选）",
+        "description": "角色简介",
+        "avatar": "头像 URL",
+        "background": "背景 URL",
+        "sort": "排序"
+      }
     }
   },
   "period": {
@@ -1249,5 +1273,11 @@
   "imageCropDialog": {
     "cancel": "取消",
     "confirm": "确认裁剪"
+  },
+  "worksPage": {
+    "title": "作品",
+    "description": "浏览全部作品与关联角色",
+    "totalWorks": "共 {total} 部作品",
+    "empty": "暂无作品"
   }
 }

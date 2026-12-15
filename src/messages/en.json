@@ -198,8 +198,10 @@
       "comments": "Comment Management",
       "settings": "System Settings",
       "backToFront": "Back to Frontend",
-      "media": "Media"
-    }
+      "media": "Media",
+      "characters": "Character Management"
+    },
+    "works": "Works"
   },
   "home": {
     "latestArticles": "Latest Galleries",
@@ -1218,6 +1220,28 @@
     },
     "users": {
       "add": "New user"
+    },
+    "characters": {
+      "title": "Characters",
+      "description": "Manage characters: work, avatar, background and description",
+      "searchPlaceholder": "Search characters...",
+      "table": {
+        "avatar": "Avatar",
+        "character": "Character",
+        "work": "Work",
+        "description": "Description",
+        "articles": "Galleries",
+        "sort": "Sort"
+      },
+      "form": {
+        "name": "Character name",
+        "work": "Work",
+        "workPlaceholder": "Select a work (optional)",
+        "description": "Description",
+        "avatar": "Avatar URL",
+        "background": "Background URL",
+        "sort": "Sort"
+      }
     }
   },
   "period": {
@@ -1248,5 +1272,11 @@
   "imageCropDialog": {
     "cancel": "Cancel",
     "confirm": "Apply crop"
+  },
+  "worksPage": {
+    "title": "Works",
+    "description": "Browse all works and their characters",
+    "totalWorks": "{total} works",
+    "empty": "No works yet"
   }
 }
