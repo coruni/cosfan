@@ -2,8 +2,15 @@
 chcp 65001 >nul
 setlocal enabledelayedexpansion
 set "SCRIPT=%~dp0pack_tool.py"
+rem 支持: 拖拽文件/文件夹进窗口, 多选, 压缩包(7z/zip/rar...)解压后打包
 
-rem --- 1) 先试 py 启动器 ---
+rem --- 0) 优先用已装 tkinter 的常见独立 Python ---
+if exist "%LOCALAPPDATA%\Programs\Python\Python315\python.exe" (
+  "%LOCALAPPDATA%\Programs\Python\Python315\python.exe" "%SCRIPT%"
+  goto :end
+)
+
+rem --- 1) 再试 py 启动器 ---
 py -3 -c "import tkinter" >nul 2>&1
 if %errorlevel%==0 (
   py -3 "%SCRIPT%"
@@ -14,10 +21,10 @@ rem --- 2) 逐个试 PATH 里的 python, 找带 tkinter 的那个 ---
 for /f "delims=" %%P in ('where python 2^>nul') do (
   "%%P" -c "import tkinter" >nul 2>&1
   if !errorlevel!==0 (
-    echo Skipping python without tkinter: %%P
-  ) else (
     "%%P" "%SCRIPT%"
     goto :end
+  ) else (
+    echo Skipping python without tkinter: %%P
   )
 )
 

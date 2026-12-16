@@ -143,7 +143,6 @@ function initArticleForm(): void {
     if (imagesHost) {
       for (const file of files) {
         const placeholder = createCardPlaceholder(file.name);
-        placeholder.update({ stage: 'compress' });
         placeholders.set(file, placeholder);
         pendingCards.add(placeholder.el);
         imagesHost.appendChild(placeholder.el);

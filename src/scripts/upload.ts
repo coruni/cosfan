@@ -5,15 +5,14 @@
  * `article-form.ts`（文章表单的图集 / 封面）与个人资料页共用，
  * 避免多份 fetch 逻辑漂移。
  *
- * 三段耗时，逐文件回调进度（由调用方画在自己的列表项 / 按钮上）：
- *   1. compress —— 浏览器里先按原格式压小（见 ./image-preprocess）
- *   2. upload   —— 走网络，有真实百分比（XMLHttpRequest 才能拿到 upload 进度）
- *   3. process  —— 字节发完了，等服务端转 AVIF / 落盘，进度转不定态
+ * 两段耗时，逐文件回调进度（由调用方画在自己的列表项 / 按钮上）：
+ *   1. upload  —— 原图走网络，有真实百分比（XMLHttpRequest 才能拿到 upload 进度）
+ *   2. process —— 字节发完了，等服务端转 AVIF / 落盘，进度转不定态
  *
- * 前端只做「变小」：JPEG 保持原格式，PNG 转 WebP 以减小传输体积；
- * 最终落盘格式（AVIF）由 `saveUpload` 决定。
+ * 前端不再预压缩：原图直接上传，压缩与格式转换统一交给后端 sharp
+ * （见 src/lib/media/optimize.ts）。这样 AVIF / WebP 等已压缩格式不会被二次编码，
+ * 也避免浏览器端重编码带来的画质损失与重复劳动。
  */
-import { formatBytes, preprocessImages, type PreprocessResult } from './image-preprocess';
 import type { UploadState } from './upload-progress';
 
 const UPLOAD_URL = '/api/upload';
@@ -124,8 +123,8 @@ export function sortFilesByName<T extends File>(files: T[]): T[] {
 /**
  * 上传文件，返回成功的 URL 列表（失败的已抛出提示，不中断剩余文件）。
  *
- * 压缩在 worker 池里并发完成（见 preprocessImages），不占主线程；
- * 上传仍串行 —— 多张 20MB 图同时上传会把上行带宽切碎，单张观感时间反而更长，
+ * 原图直接上传，不做浏览器端预压缩；压缩 / 转 AVIF 全部由后端处理。
+ * 上传串行 —— 多张 20MB 图同时上传会把上行带宽切碎，单张观感时间反而更长，
  * 进度也不好表达。上传前按文件名自然排序，避免 img10 排在 img2 前的错乱。
  */
 export async function uploadFiles(
@@ -137,28 +136,17 @@ export async function uploadFiles(
   const urls: string[] = [];
   let lastMessage: string | undefined;
 
-  const detailOf = (pre: PreprocessResult): string =>
-    pre.converted
-      ? `${formatBytes(pre.originalSize)} → ${formatBytes(pre.size)}`
-      : formatBytes(pre.size);
-
-  // ---- 阶段 1：并发预压缩（worker 池），每张完成即回传 compress 状态
-  const processed = await preprocessImages(list, (source, index, total, pre) => {
-    options.onProgress?.(source, index, total, { stage: 'compress', detail: detailOf(pre) });
-  });
-
-  // ---- 阶段 2 / 3：按排序后的原顺序串行上传
+  // 逐张串行上传：原文件不经任何前端编码，直接交给 /api/upload
   for (let i = 0; i < list.length; i++) {
     const source = list[i];
-    const detail = detailOf(processed[i]);
     const report = (state: UploadState): void =>
       options.onProgress?.(source, i, list.length, state);
 
-    report({ stage: 'upload', percent: 0, detail });
+    report({ stage: 'upload', percent: 0 });
 
-    const result = await postFile(processed[i].file, {
-      onUploadProgress: (percent) => report({ stage: 'upload', percent, detail }),
-      onUploaded: () => report({ stage: 'process', detail }),
+    const result = await postFile(source, {
+      onUploadProgress: (percent) => report({ stage: 'upload', percent }),
+      onUploaded: () => report({ stage: 'process' }),
     });
 
     if (result.ok && result.url) {

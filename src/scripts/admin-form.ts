@@ -261,7 +261,7 @@ function initRows(root: ParentNode = document): void {
       const files = await pickFiles('image/*', false);
       if (files.length === 0) return;
 
-      // 进度直接写在按钮上（压缩中… → 上传中 45% → 处理中…），并锁住防重复点击
+      // 进度直接写在按钮上（上传中 45% → 处理中…），并锁住防重复点击
       const original = button.innerHTML;
       button.setAttribute('disabled', 'true');
       button.setAttribute('aria-busy', 'true');

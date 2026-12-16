@@ -490,7 +490,7 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
     }
 
     try {
-      // 走统一的上传链路：进度写在确认按钮上（压缩中… → 上传中 45% → 处理中…）
+      // 走统一的上传链路：进度写在确认按钮上（上传中 45% → 处理中…）
       const result = await uploadFiles(
         [detail.file],
         (message) => window.toast?.(message || uploadFailedMsg, 'error'),

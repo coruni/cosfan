@@ -4,12 +4,12 @@
  * 设计取舍：进度属于「这一张图」，所以要长在这张图的位置上，而不是飘在
  * 屏幕角落。两种形态：
  *   - 图集批量上传 → 每个文件在图片网格里先占一张同尺寸占位卡，卡内进度条
- *   - 单图字段（封面 / 头像）→ 直接把按钮文字换成「压缩中… / 上传中 45%」
+ *   - 单图字段（封面 / 头像）→ 直接把按钮文字换成「上传中 45% / 处理中…」
  *
  * 模态弹窗在 top layer，浮层还容易被挡住/串位置，原位展示没有这个问题。
  */
 
-export type UploadStage = 'compress' | 'upload' | 'process';
+export type UploadStage = 'upload' | 'process';
 
 export interface UploadState {
   stage: UploadStage;
@@ -25,12 +25,11 @@ export function isZh(): boolean {
 }
 
 function stageText(state: UploadState, zh: boolean): string {
-  if (state.stage === 'compress') return zh ? '压缩中…' : 'Compressing…';
   if (state.stage === 'process') return zh ? '处理中…' : 'Processing…';
   return zh ? '上传中' : 'Uploading';
 }
 
-/** 按钮文案：`压缩中…` / `上传中 45%` / `处理中…` */
+/** 按钮文案：`上传中 45%` / `处理中…` */
 export function progressLabel(state: UploadState, zh = isZh()): string {
   const base = stageText(state, zh);
   return state.stage === 'upload' && typeof state.percent === 'number'
