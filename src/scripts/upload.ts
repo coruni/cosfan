@@ -38,27 +38,32 @@ export interface UploadOptions {
 
 interface PostResult {
   ok: boolean;
-  url?: string;
+  /** 每个文件对应的 url，与输入同序；失败项为 null */
+  results: Array<string | null>;
+  urls: string[];
   message?: string;
 }
 
 /** 上传接口的响应体（服务端见 src/pages/api/upload.ts） */
 interface UploadPayload {
   ok?: boolean;
+  /** 兼容单文件调用方 */
   url?: string;
+  urls?: string[];
+  results?: Array<string | null>;
   message?: string;
 }
 
 /**
- * 单文件上传，带上传阶段进度。
+ * 一次性上传全部文件：一个 FormData 装下所有 file，只发一个 POST。
  *
  * 用 XMLHttpRequest 而不是 fetch：fetch 至今没有 request body 的上传进度事件，
  * 大图上传时完全没法告诉用户「已经传了多少」。
  */
-function postFile(
-  file: File,
+function postFiles(
+  files: File[],
   handlers: {
-    /** 上传字节百分比 0~100 */
+    /** 整体上传字节百分比 0~100 */
     onUploadProgress?: (percent: number) => void;
     /** 请求体已全部发出，开始等服务端响应 */
     onUploaded?: () => void;
@@ -77,7 +82,7 @@ function postFile(
       handlers.onUploadProgress?.(Math.round((event.loaded / event.total) * 100));
     });
 
-    // 字节发完 ≠ 上传完成：服务端还要转 AVIF、写存储、登记媒体库
+    // 字节发完 ≠ 上传完成：服务端还要逐个转 AVIF、写存储、登记媒体库
     xhr.upload.addEventListener('load', () => {
       handlers.onUploaded?.();
     });
@@ -89,19 +94,26 @@ function postFile(
       } catch {
         payload = null;
       }
+      const httpOk = xhr.status >= 200 && xhr.status < 300;
+      const urls = payload?.urls ?? (payload?.url ? [payload.url] : []);
+      // 老后端没有 results 时退化为按顺序取 urls（能覆盖全成功场景）
+      const results =
+        payload?.results ?? files.map((_, i) => urls[i] ?? null);
       resolve({
-        ok: xhr.status >= 200 && xhr.status < 300 && Boolean(payload?.ok && payload.url),
-        url: payload?.url,
+        ok: httpOk && Boolean(payload?.ok) && urls.length > 0,
+        results,
+        urls,
         message: payload?.message,
       });
     });
 
-    xhr.addEventListener('error', () => resolve({ ok: false }));
-    xhr.addEventListener('timeout', () => resolve({ ok: false }));
-    xhr.addEventListener('abort', () => resolve({ ok: false }));
+    const fail = (): PostResult => ({ ok: false, results: [], urls: [] });
+    xhr.addEventListener('error', () => resolve(fail()));
+    xhr.addEventListener('timeout', () => resolve(fail()));
+    xhr.addEventListener('abort', () => resolve(fail()));
 
     const formData = new FormData();
-    formData.append('file', file, file.name);
+    for (const file of files) formData.append('file', file, file.name);
     xhr.send(formData);
   });
 }
@@ -121,11 +133,12 @@ export function sortFilesByName<T extends File>(files: T[]): T[] {
 }
 
 /**
- * 上传文件，返回成功的 URL 列表（失败的已抛出提示，不中断剩余文件）。
+ * 上传文件，返回成功的 URL 列表（失败的已抛出提示，不中断其余文件）。
  *
  * 原图直接上传，不做浏览器端预压缩；压缩 / 转 AVIF 全部由后端处理。
- * 上传串行 —— 多张 20MB 图同时上传会把上行带宽切碎，单张观感时间反而更长，
- * 进度也不好表达。上传前按文件名自然排序，避免 img10 排在 img2 前的错乱。
+ * 所有文件装进同一个请求一次性上传（见 postFiles）；XHR 只能给出整体字节
+ * 进度，因此把同一个百分比广播给每张占位卡，它们同步推进。
+ * 成功的 URL 按文件名自然排序后的原顺序返回。
  */
 export async function uploadFiles(
   files: FileList | File[],
@@ -133,26 +146,29 @@ export async function uploadFiles(
   options: UploadOptions = {},
 ): Promise<UploadResult> {
   const list = sortFilesByName(Array.from(files));
+  if (list.length === 0) return { ok: false, urls: [] };
+
+  // 一次性上传：整体进度同步喂给每一张卡的回调
+  const reportAll = (state: UploadState): void => {
+    for (let i = 0; i < list.length; i++) {
+      options.onProgress?.(list[i], i, list.length, state);
+    }
+  };
+
+  reportAll({ stage: 'upload', percent: 0 });
+  const posted = await postFiles(list, {
+    onUploadProgress: (percent) => reportAll({ stage: 'upload', percent }),
+    onUploaded: () => reportAll({ stage: 'process' }),
+  });
+
   const urls: string[] = [];
   let lastMessage: string | undefined;
-
-  // 逐张串行上传：原文件不经任何前端编码，直接交给 /api/upload
   for (let i = 0; i < list.length; i++) {
-    const source = list[i];
-    const report = (state: UploadState): void =>
-      options.onProgress?.(source, i, list.length, state);
-
-    report({ stage: 'upload', percent: 0 });
-
-    const result = await postFile(source, {
-      onUploadProgress: (percent) => report({ stage: 'upload', percent }),
-      onUploaded: () => report({ stage: 'process' }),
-    });
-
-    if (result.ok && result.url) {
-      urls.push(result.url);
+    const url = posted.results[i];
+    if (url) {
+      urls.push(url);
     } else {
-      lastMessage = result.message ?? '';
+      lastMessage = posted.message ?? '';
       onError?.(lastMessage);
     }
   }
