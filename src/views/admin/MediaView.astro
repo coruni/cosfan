@@ -15,6 +15,7 @@ import EmptyState from '@/components/common/EmptyState.astro';
 import Pagination from '@/components/ui/Pagination.astro';
 import { mediaPageData } from '@/lib/media';
 import { EXPOSURE_LEVELS, exposureLabel, bakeCoverageStats } from '@/lib/media';
+import { badgeClass } from '@/components/ui/variants';
 import { pageContext, intParam } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
 
@@ -25,7 +26,9 @@ const isZh = locale === 'zh';
 const PAGE_SIZE = 24;
 const page = intParam(Astro.url, 'page', 1);
 const exposureFilter = Astro.url.searchParams.get('exposure') ?? '';
-const bakedFilter = Astro.url.searchParams.get('baked') ?? '';
+// 默认只看原图：烘焙图是模糊派生图，混在审核列表里会干扰暴露等级判断。
+// 显式 baked=1 看烘焙图、baked=all 看全部。
+const bakedFilter = Astro.url.searchParams.get('baked') || '0';
 const keyword = Astro.url.searchParams.get('q') ?? '';
 
 const basePath = localizePath('/dashboard/media', locale);
@@ -34,7 +37,7 @@ const { list, stats } = await mediaPageData({
   page,
   limit: PAGE_SIZE,
   exposure: exposureFilter || undefined,
-  baked: bakedFilter || undefined,
+  baked: bakedFilter === 'all' ? undefined : bakedFilter,
   keyword: keyword || undefined,
 });
 
@@ -79,6 +82,11 @@ function fmtSize(bytes: number | null): string {
 }
 
 const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposureLabel(lv, locale) }));
+
+// 客户端局部更新 badge 时复用的完整 class（与服务端 badgeClass 同源，避免手抄漂移）
+const exposureBadgeClass: Record<string, string> = Object.fromEntries(
+  EXPOSURE_LEVELS.map((lv) => [lv, badgeClass(EXPOSURE_VARIANT[lv] ?? 'outline', 'text-[10px]')]),
+);
 ---
 
 <AdminLayout {seo} {locale} {t} {session} {config} {pathname} active="/dashboard/media">
@@ -91,11 +99,11 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
         </p>
       </div>
       <div class="flex flex-wrap gap-2 text-sm">
-        <Badge variant="outline">{isZh ? '总数' : 'Total'} {stats.total}</Badge>
-        <Badge variant="secondary">{isZh ? '烘焙图' : 'Baked'} {stats.baked}</Badge>
-        <Badge variant="outline">{isZh ? '原图' : 'Original'} {stats.original}</Badge>
-        <Badge variant="destructive">{isZh ? '明确裸露' : 'Explicit'} {stats.byExposure.EXPLICIT ?? 0}</Badge>
-        <Badge variant="outline">{isZh ? '未审' : 'Unreviewed'} {stats.byExposure.UNREVIEWED ?? 0}</Badge>
+        <Badge variant="outline">{isZh ? '总数' : 'Total'} <span data-stat="total">{stats.total}</span></Badge>
+        <Badge variant="secondary">{isZh ? '烘焙图' : 'Baked'} <span data-stat="baked">{stats.baked}</span></Badge>
+        <Badge variant="outline">{isZh ? '原图' : 'Original'} <span data-stat="original">{stats.original}</span></Badge>
+        <Badge variant="destructive">{isZh ? '明确裸露' : 'Explicit'} <span data-stat="explicit">{stats.byExposure.EXPLICIT ?? 0}</span></Badge>
+        <Badge variant="outline">{isZh ? '未审' : 'Unreviewed'} <span data-stat="unreviewed">{stats.byExposure.UNREVIEWED ?? 0}</span></Badge>
       </div>
     </div>
 
@@ -167,14 +175,14 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
               href={buildUrl({ exposure: lv, page: undefined })}
               class={`rounded px-2 py-1 text-xs ${exposureFilter === lv ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}
             >
-              {exposureLabel(lv, locale)} {stats.byExposure[lv] ?? 0}
+              {exposureLabel(lv, locale)} <span data-exposure-count={lv}>{stats.byExposure[lv] ?? 0}</span>
             </a>
           ))}
         </div>
 
         <div class="flex items-center gap-1">
           <span class="text-muted-foreground mr-1 text-xs">{isZh ? '类型' : 'Type'}:</span>
-          <a href={buildUrl({ baked: undefined, page: undefined })} class={`rounded px-2 py-1 text-xs ${!bakedFilter ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
+          <a href={buildUrl({ baked: 'all', page: undefined })} class={`rounded px-2 py-1 text-xs ${bakedFilter === 'all' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
             {isZh ? '全部' : 'All'}
           </a>
           <a href={buildUrl({ baked: '1', page: undefined })} class={`rounded px-2 py-1 text-xs ${bakedFilter === '1' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
@@ -199,14 +207,28 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
           {list.data.map((m) => (
             <div class="bg-card overflow-hidden rounded-lg border shadow-sm" data-media-id={m.id}>
               <div class="bg-muted relative aspect-square">
-                <img src={m.url} alt={m.filename ?? ''} loading="lazy" class="size-full object-cover" />
+                <img
+                  src={m.url}
+                  alt={m.filename ?? ''}
+                  loading="lazy"
+                  decoding="async"
+                  fetchpriority="low"
+                  class="size-full object-cover"
+                />
                 <div class="absolute left-1 top-1 flex flex-col gap-1">
-                  <Badge variant={EXPOSURE_VARIANT[m.exposure] ?? 'outline'} class="text-[10px]">
+                  <Badge
+                    variant={EXPOSURE_VARIANT[m.exposure] ?? 'outline'}
+                    class="text-[10px]"
+                    data-exposure-badge
+                    data-exposure={m.exposure}
+                  >
                     {exposureLabel(m.exposure, locale)}
                   </Badge>
-                  {m.isBaked && (
-                    <Badge class="text-[10px]" variant="secondary">{isZh ? '烘焙' : 'Baked'}</Badge>
-                  )}
+                  <Badge
+                    class={`text-[10px] ${m.isBaked ? '' : 'hidden'}`}
+                    variant="secondary"
+                    data-baked-badge
+                  >{isZh ? '烘焙' : 'Baked'}</Badge>
                 </div>
               </div>
               <div class="space-y-2 p-2">
@@ -221,6 +243,8 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
                 <select
                   class="bg-muted h-7 w-full rounded px-1 text-xs"
                   data-media-exposure={m.id}
+                  data-exposure={m.exposure}
+                  data-locale={locale}
                 >
                   {exposureOptions.map((opt) => (
                     <option value={opt.value} selected={opt.value === m.exposure}>{opt.label}</option>
@@ -231,6 +255,7 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
                   type="button"
                   data-media-baked={m.id}
                   data-baked={String(m.isBaked)}
+                  data-locale={locale}
                   class={`w-full rounded px-2 py-1 text-xs ${m.isBaked ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`}
                 >
                   {m.isBaked ? (isZh ? '✓ 烘焙图（点击取消）' : '✓ Baked (click to clear)') : (isZh ? '标记为烘焙图' : 'Mark as baked')}
@@ -251,12 +276,16 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
       <Pagination page={page} totalPages={totalPages} buildUrl={(p) => buildUrl({ page: p > 1 ? p : undefined })} {t} />
     )}
   </div>
+
+  <!-- 暴露等级徽章的完整 class，由服务端 badgeClass 生成，供客户端局部更新复用 -->
+  <script type="application/json" id="exposure-badge-classes" set:html={JSON.stringify(exposureBadgeClass)}></script>
 </AdminLayout>
 
 <script>
   /**
    * 行内交互：改暴露等级 / 切换烘焙标记。
-   * 事件委托，无框架。
+   * 事件委托，无框架。成功后局部更新 DOM —— 不再整页 reload（改一张图
+   * 就重载整页会重新查库 + 重新解码整屏大图，非常浪费时间）。
    */
   async function postMedia(body: Record<string, unknown>): Promise<{ ok?: boolean; message?: string } | null> {
     try {
@@ -271,23 +300,107 @@ const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposur
     }
   }
 
+  // badge 完整 class 由服务端注入（同源 badgeClass，避免手抄漂移）
+  let exposureBadgeClass: Record<string, string> = {};
+  try {
+    const el = document.getElementById('exposure-badge-classes');
+    if (el) exposureBadgeClass = JSON.parse(el.textContent ?? '{}') as Record<string, string>;
+  } catch {
+    exposureBadgeClass = {};
+  }
+
+  // 与服务端 EXPOSURE_VARIANT / exposureLabel 保持一致（仅 5 个值，内联避免额外请求）
+  const EXPOSURE_VARIANT: Record<string, string> = {
+    UNREVIEWED: 'outline',
+    SAFE: 'secondary',
+    SUGGESTIVE: 'default',
+    PARTIAL: 'default',
+    EXPLICIT: 'destructive',
+  };
+  const EXPOSURE_LABEL: Record<string, { zh: string; en: string }> = {
+    UNREVIEWED: { zh: '未审', en: 'Unreviewed' },
+    SAFE: { zh: '安全', en: 'Safe' },
+    SUGGESTIVE: { zh: '擦边', en: 'Suggestive' },
+    PARTIAL: { zh: '部分暴露', en: 'Partial' },
+    EXPLICIT: { zh: '明确裸露', en: 'Explicit' },
+  };
+
+  /** 更新顶部统计 / 筛选条里的计数（带正负偏移） */
+  function bumpStat(name: string, delta: number): void {
+    const el = document.querySelector<HTMLElement>(`[data-stat="${name}"]`);
+    if (el) el.textContent = String(Math.max(0, Number(el.textContent ?? '0') + delta));
+  }
+  function bumpExposureCount(level: string, delta: number): void {
+    const el = document.querySelector<HTMLElement>(`[data-exposure-count="${level}"]`);
+    if (el) el.textContent = String(Math.max(0, Number(el.textContent ?? '0') + delta));
+  }
+
   document.querySelectorAll<HTMLSelectElement>('[data-media-exposure]').forEach((sel) => {
     sel.addEventListener('change', async () => {
       const id = sel.dataset.mediaExposure;
-      const exposure = sel.value;
-      const r = await postMedia({ _action: 'setExposure', id, exposure });
-      if (r?.ok) window.location.reload();
-      else window.toast?.(r?.message ?? '更新失败', 'error');
+      const next = sel.value;
+      const prev = sel.dataset.exposure ?? '';
+      const zh = sel.dataset.locale !== 'en';
+      const card = sel.closest<HTMLElement>('[data-media-id]');
+      sel.disabled = true;
+      const r = await postMedia({ _action: 'setExposure', id, exposure: next });
+      sel.disabled = false;
+      if (!r?.ok) {
+        sel.value = prev; // 失败回滚选择
+        window.toast?.(r?.message ?? '更新失败', 'error');
+        return;
+      }
+
+      // badge：文案 + 配色
+      const badge = card?.querySelector<HTMLElement>('[data-exposure-badge]');
+      if (badge) {
+        badge.dataset.variant = EXPOSURE_VARIANT[next] ?? 'outline';
+        badge.dataset.exposure = next;
+        badge.className = exposureBadgeClass[next] ?? badge.className;
+        badge.textContent = EXPOSURE_LABEL[next] ? EXPOSURE_LABEL[next][zh ? 'zh' : 'en'] : next;
+      }
+      // 统计：筛选条各等级计数 + 顶部「明确裸露 / 未审」
+      if (prev !== next) {
+        bumpExposureCount(prev, -1);
+        bumpExposureCount(next, 1);
+        if (prev === 'EXPLICIT') bumpStat('explicit', -1);
+        if (next === 'EXPLICIT') bumpStat('explicit', 1);
+        if (prev === 'UNREVIEWED') bumpStat('unreviewed', -1);
+        if (next === 'UNREVIEWED') bumpStat('unreviewed', 1);
+      }
+      sel.dataset.exposure = next;
+      window.toast?.(r.message ?? (zh ? '已更新暴露等级' : 'Exposure updated'), 'success');
     });
   });
 
   document.querySelectorAll<HTMLButtonElement>('[data-media-baked]').forEach((btn) => {
     btn.addEventListener('click', async () => {
       const id = btn.dataset.mediaBaked;
-      const next = btn.dataset.baked !== 'true';
+      const prev = btn.dataset.baked === 'true';
+      const next = !prev;
+      const zh = btn.dataset.locale !== 'en';
+      const card = btn.closest<HTMLElement>('[data-media-id]');
+      btn.disabled = true;
       const r = await postMedia({ _action: 'setBaked', id, isBaked: next });
-      if (r?.ok) window.location.reload();
-      else window.toast?.(r?.message ?? '更新失败', 'error');
+      btn.disabled = false;
+      if (!r?.ok) {
+        window.toast?.(r?.message ?? '更新失败', 'error');
+        return;
+      }
+
+      // 按钮样式 + 文案
+      btn.dataset.baked = String(next);
+      btn.className = `w-full rounded px-2 py-1 text-xs ${next ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`;
+      btn.textContent = next
+        ? zh ? '✓ 烘焙图（点击取消）' : '✓ Baked (click to clear)'
+        : zh ? '标记为烘焙图' : 'Mark as baked';
+      // 卡片上的烘焙 badge 显隐（用 class 而非 hidden，避免被 inline-flex 覆盖）
+      const bakedBadge = card?.querySelector<HTMLElement>('[data-baked-badge]');
+      if (bakedBadge) bakedBadge.classList.toggle('hidden', !next);
+      // 顶部统计：烘焙图 / 原图 一增一减
+      bumpStat('baked', next ? 1 : -1);
+      bumpStat('original', next ? -1 : 1);
+      window.toast?.(r.message ?? (zh ? '已更新烘焙标记' : 'Baked flag updated'), 'success');
     });
   });
 

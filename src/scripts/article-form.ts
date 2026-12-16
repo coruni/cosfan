@@ -77,45 +77,85 @@ function initArticleForm(): void {
    */
   const pendingCards = new Set<HTMLElement>();
 
+  /**
+   * 构造单张图卡。
+   *
+   * 关键：序号由 order 参数传入、事件里按 url 动态定位下标，而不是闭包捕获
+   * 固定 index —— 这样卡片可以安全复用/增量追加，重排后不会指向旧位置。
+   *
+   * decoding="async" 让浏览器把大图（后端转出的 2560px AVIF）解码放到后台线程，
+   * fetchpriority="low" 避免图集缩略图抢占其它资源的带宽/解码优先级，
+   * 二者一起消除「传完几十张后整页卡住」的渲染瓶颈。
+   */
+  function createImageCard(url: string, order: number): HTMLElement {
+    const card = document.createElement('div');
+    card.className = 'group relative overflow-hidden rounded-lg border bg-muted';
+    card.dataset.imageUrl = url;
+    card.innerHTML = `
+      <img src="${url}" alt="" class="aspect-3/4 w-full object-cover" loading="lazy" decoding="async" fetchpriority="low" />
+      <div class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/60 p-1 opacity-0 transition-opacity group-hover:opacity-100">
+        <button type="button" data-move="up" class="rounded px-1.5 py-0.5 text-xs text-white hover:bg-white/20">↑</button>
+        <button type="button" data-move="down" class="rounded px-1.5 py-0.5 text-xs text-white hover:bg-white/20">↓</button>
+        <button type="button" data-remove class="rounded px-1.5 py-0.5 text-xs text-white hover:bg-white/20">✕</button>
+      </div>
+      <span class="absolute top-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">${order}</span>
+    `;
+
+    // 用 url 反查下标：卡片可被增量追加，事件绑定时不锁定位置
+    const indexOf = (): number => state.images.indexOf(url);
+
+    card.querySelector('[data-remove]')?.addEventListener('click', () => {
+      const i = indexOf();
+      if (i < 0) return;
+      state.images.splice(i, 1);
+      renderImages();
+    });
+    card.querySelector('[data-move="up"]')?.addEventListener('click', () => {
+      const i = indexOf();
+      if (i <= 0) return;
+      const [item] = state.images.splice(i, 1);
+      state.images.splice(i - 1, 0, item);
+      renderImages();
+    });
+    card.querySelector('[data-move="down"]')?.addEventListener('click', () => {
+      const i = indexOf();
+      if (i < 0 || i >= state.images.length - 1) return;
+      const [item] = state.images.splice(i, 1);
+      state.images.splice(i + 1, 0, item);
+      renderImages();
+    });
+
+    return card;
+  }
+
   function renderImages(): void {
     if (!imagesHost) return;
     imagesHost.innerHTML = '';
 
-    state.images.forEach((url, index) => {
-      const card = document.createElement('div');
-      card.className = 'group relative overflow-hidden rounded-lg border bg-muted';
-      card.innerHTML = `
-        <img src="${url}" alt="" class="aspect-3/4 w-full object-cover" loading="lazy" />
-        <div class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/60 p-1 opacity-0 transition-opacity group-hover:opacity-100">
-          <button type="button" data-move="up" class="rounded px-1.5 py-0.5 text-xs text-white hover:bg-white/20">↑</button>
-          <button type="button" data-move="down" class="rounded px-1.5 py-0.5 text-xs text-white hover:bg-white/20">↓</button>
-          <button type="button" data-remove class="rounded px-1.5 py-0.5 text-xs text-white hover:bg-white/20">✕</button>
-        </div>
-        <span class="absolute top-1 left-1 rounded bg-black/60 px-1.5 py-0.5 text-[10px] text-white">${index + 1}</span>
-      `;
-
-      card.querySelector('[data-remove]')?.addEventListener('click', () => {
-        state.images.splice(index, 1);
-        renderImages();
-      });
-      card.querySelector('[data-move="up"]')?.addEventListener('click', () => {
-        if (index === 0) return;
-        const [item] = state.images.splice(index, 1);
-        state.images.splice(index - 1, 0, item);
-        renderImages();
-      });
-      card.querySelector('[data-move="down"]')?.addEventListener('click', () => {
-        if (index >= state.images.length - 1) return;
-        const [item] = state.images.splice(index, 1);
-        state.images.splice(index + 1, 0, item);
-        renderImages();
-      });
-
-      imagesHost.appendChild(card);
-    });
+    // 用 DocumentFragment 一次性插入：N 张卡只触发一次 reflow，而非 N 次
+    const fragment = document.createDocumentFragment();
+    state.images.forEach((url, index) => fragment.appendChild(createImageCard(url, index + 1)));
+    imagesHost.appendChild(fragment);
 
     // 重建后把仍在进行的上传占位卡挂回末尾
     for (const placeholder of pendingCards) imagesHost.appendChild(placeholder);
+
+    if (imagesCount) imagesCount.textContent = String(state.images.length);
+  }
+
+  /**
+   * 上传成功后增量追加新图：已有的卡片（及其已解码的位图）原样保留，
+   * 只构造新增的几张，避免 renderImages 全量重建导致的重复解码卡顿。
+   * 新卡插在占位卡之前，随后 finally 移除占位卡，顺序自然正确。
+   */
+  function appendImages(urls: string[]): void {
+    if (!imagesHost || urls.length === 0) return;
+    const firstNewIndex = state.images.length - urls.length;
+    const fragment = document.createDocumentFragment();
+    urls.forEach((url, i) => fragment.appendChild(createImageCard(url, firstNewIndex + i + 1)));
+
+    const firstPending = pendingCards.values().next().value as HTMLElement | undefined;
+    imagesHost.insertBefore(fragment, firstPending ?? null);
 
     if (imagesCount) imagesCount.textContent = String(state.images.length);
   }
@@ -163,7 +203,8 @@ function initArticleForm(): void {
       );
 
       state.images.push(...result.urls);
-      renderImages(); // 内部会清空网格，占位卡随之移除
+      // 增量追加：保留已解码的旧图卡，只渲染本次新上传的图，避免整页重排卡顿
+      appendImages(result.urls);
     } finally {
       // 失败 / 中断时 renderImages 未必执行，这里兜底清掉残留占位卡
       for (const placeholder of placeholders.values()) {
