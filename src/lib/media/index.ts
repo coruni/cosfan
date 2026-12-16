@@ -40,6 +40,7 @@ export {
   optimizeUploadImage,
   type UploadOptimizeResult,
 } from './optimize';
+export { THUMB_WIDTHS, normalizeThumbWidth, thumbUrl } from './thumb-url';
 export {
   loadBlurThreshold,
   isExposureJudged,

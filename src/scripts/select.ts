@@ -58,6 +58,13 @@ function optionNodes(panel: HTMLElement): HTMLElement[] {
   return Array.from(panel.querySelectorAll<HTMLElement>('[data-select-option]'));
 }
 
+/**
+ * 当前高亮选项节点缓存（按面板）。
+ * 下拉可能带 100~200 个选项，鼠标在面板上移动时若每次都遍历全部节点清除高亮，
+ * 会造成明显掉帧；这里只切换「旧高亮 → 新高亮」两个节点。
+ */
+const activeNodes = new WeakMap<HTMLElement, HTMLElement | null>();
+
 /** 当前可见且可选的选项（过滤掉检索隐藏项与 disabled 项） */
 function visibleOptions(panel: HTMLElement): HTMLElement[] {
   return optionNodes(panel).filter(
@@ -65,26 +72,31 @@ function visibleOptions(panel: HTMLElement): HTMLElement[] {
   );
 }
 
-/** 高亮第 index 个可见选项；index < 0 表示清空高亮 */
-function setActive(el: HTMLElement, index: number): void {
-  const { panel, trigger } = parts(el);
-  if (!panel) return;
+function setActiveNode(el: HTMLElement, panel: HTMLElement, node: HTMLElement | null): void {
+  const previous = activeNodes.get(panel);
+  if (previous && previous !== node) previous.dataset.active = 'false';
 
-  optionNodes(panel).forEach((node) => {
-    node.dataset.active = 'false';
-  });
-
-  const active = visibleOptions(panel)[index];
-  if (!active) {
+  const trigger = parts(el).trigger;
+  if (!node) {
+    activeNodes.delete(panel);
     delete panel.dataset.activeValue;
     trigger?.removeAttribute('aria-activedescendant');
     return;
   }
 
-  active.dataset.active = 'true';
-  active.scrollIntoView({ block: 'nearest' });
-  panel.dataset.activeValue = active.dataset.value ?? '';
-  if (trigger && active.id) trigger.setAttribute('aria-activedescendant', active.id);
+  activeNodes.set(panel, node);
+  node.dataset.active = 'true';
+  node.scrollIntoView({ block: 'nearest' });
+  panel.dataset.activeValue = node.dataset.value ?? '';
+  if (trigger && node.id) trigger.setAttribute('aria-activedescendant', node.id);
+}
+
+/** 高亮第 index 个可见选项；index < 0 表示清空高亮 */
+function setActive(el: HTMLElement, index: number): void {
+  const { panel } = parts(el);
+  if (!panel) return;
+  const active = index >= 0 ? visibleOptions(panel)[index] ?? null : null;
+  setActiveNode(el, panel, active);
 }
 
 function activeIndex(el: HTMLElement): number {
@@ -239,6 +251,7 @@ export function setOptions(
   if (placeholder !== undefined) el.dataset.placeholder = placeholder;
 
   panel.replaceChildren(...options.map(makeOptionNode), makeEmptyNode());
+  activeNodes.delete(panel);
   hydrateIds(el);
   ensureEmpty(el);
   setValue(el, value ?? '', true);
@@ -416,6 +429,9 @@ function close(el: HTMLElement, focusTrigger = false, commitCustom = false): voi
   panel.dataset.open = 'false';
   el.dataset.open = 'false';
   trigger?.setAttribute('aria-expanded', 'false');
+  const previousActive = activeNodes.get(panel);
+  if (previousActive) previousActive.dataset.active = 'false';
+  activeNodes.delete(panel);
   trigger?.removeAttribute('aria-activedescendant');
   delete panel.dataset.activeValue;
   resetPanel(panel);
@@ -691,7 +707,9 @@ export function initSelect(el: HTMLElement): void {
   panel.addEventListener('mousemove', (event) => {
     const node = (event.target as HTMLElement | null)?.closest<HTMLElement>('[data-select-option]');
     if (!node || node.dataset.disabled === 'true' || node.dataset.hidden === 'true') return;
-    setActive(el, visibleOptions(panel).indexOf(node));
+    // 只切换高亮的两个节点，避免每次移动鼠标都全量遍历选项
+    if (activeNodes.get(panel) === node) return;
+    setActiveNode(el, panel, node);
   });
 
   if (el.dataset.remote) bindRemote(el, trigger);

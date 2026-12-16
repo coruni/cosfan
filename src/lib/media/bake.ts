@@ -438,12 +438,13 @@ export async function bakeCoverageStats(): Promise<{
       if (isExposureJudged(g.exposure) && isBakeEligible(g.exposure, threshold)) eligible += g._count._all;
     }
     // 每个派生的 bakedFromId 视为一张已烘焙的原图（去重）
-    const bakedRows = await db.mediaAsset.findMany({
+    // 按 bakedFromId 分组计数，不再把全表已烘焙行读进内存做 Set 去重
+    const bakedGroups = await db.mediaAsset.groupBy({
+      by: ['bakedFromId'],
       where: { isBaked: true, bakedFromId: { not: null } },
-      select: { bakedFromId: true },
+      _count: { _all: true },
     });
-    const bakedSet = new Set(bakedRows.map((r) => String(r.bakedFromId)));
-    const baked = bakedSet.size;
+    const baked = bakedGroups.length;
     const pending = Math.max(eligible - baked, 0);
     return { threshold, eligible, baked, pending };
   } catch {

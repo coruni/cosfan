@@ -286,10 +286,12 @@ AVIF_SPEED_BALANCED = 8   # 均衡
 AVIF_SPEED_QUALITY = None # 原画质最优(最慢, 体积最小)
 
 
-def make_web_avif(files, web_dir, quality, ffmpeg, log, speed=None, workers=4):
+def make_web_avif(files, web_dir, quality, ffmpeg, log, speed=None, workers=4,
+                  max_edge=0):
     """
     把图片转成 avif 存到 web_dir, 文件名沿用原序号(001.jpg -> 001.avif)。
     只转图片; 优先 Pillow(speed 参数 + 多线程加速), 无 Pillow 时降级 ffmpeg libaom。
+    max_edge>0 时按长边等比缩放(只缩小不放大), 用于网页瘦身。
     失败不中断主流程, 只记警告。
     """
     from concurrent.futures import ThreadPoolExecutor
@@ -321,6 +323,11 @@ def make_web_avif(files, web_dir, quality, ffmpeg, log, speed=None, workers=4):
                 with PILImage.open(src) as im:
                     if im.mode not in ("RGB", "RGBA"):
                         im = im.convert("RGB")
+                    if max_edge and max(im.size) > max_edge:
+                        ratio = max_edge / max(im.size)
+                        new_size = (max(1, round(im.width * ratio)),
+                                    max(1, round(im.height * ratio)))
+                        im = im.resize(new_size, PILImage.LANCZOS)
                     kw = {"quality": quality}
                     if speed is not None:
                         kw["speed"] = speed
@@ -333,9 +340,13 @@ def make_web_avif(files, web_dir, quality, ffmpeg, log, speed=None, workers=4):
                 crf = max(10, min(50, int(round(63 - quality * 0.5))))
                 cmd = [
                     ffmpeg, "-y", "-hide_banner", "-loglevel", "error",
-                    "-i", str(src), "-c:v", "libaom-av1", "-crf", str(crf),
-                    "-cpu-used", "8", "-row-mt", "1", "-frames:v", "1", str(dst),
+                    "-i", str(src),
                 ]
+                if max_edge:
+                    cmd += ["-vf", f"scale='if(gt(iw,ih),{max_edge},-1)':"
+                                     f"'if(gt(iw,ih),-1,{max_edge})'"]
+                cmd += ["-c:v", "libaom-av1", "-crf", str(crf),
+                        "-cpu-used", "8", "-row-mt", "1", "-frames:v", "1", str(dst)]
                 proc = subprocess.run(cmd, capture_output=True, text=True,
                                       encoding="utf-8", errors="replace", timeout=180)
                 ok = proc.returncode == 0 and dst.exists() and dst.stat().st_size > 0
@@ -356,8 +367,9 @@ def make_web_avif(files, web_dir, quality, ffmpeg, log, speed=None, workers=4):
             if not ok:
                 log(f"[警告] avif 转换失败: {src.name}")
     speed_label = {10: "快", 8: "均衡", None: "原画质"}.get(speed, str(speed))
+    edge_label = f"长边<={max_edge}" if max_edge else "原尺寸"
     log(f"[avif] web 副本完成: 成功 {done} 张, 失败 {fail} 张, 速度={speed_label}, "
-        f"并发={n_workers} -> {web_dir}")
+        f"{edge_label}, 并发={n_workers} -> {web_dir}")
     return web_dir
 
 
@@ -450,7 +462,7 @@ def prepare_workspace(entry, sevenzip, unzip_pwd, log):
 
 def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
                 delete_original, log, do_avif=False, avif_quality=60,
-                avif_speed=None):
+                avif_speed=None, avif_max_edge=0):
     """
     处理单个条目, 返回产物路径。失败时抛异常, 不删原件。
 
@@ -505,7 +517,7 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
             if do_avif:
                 sub_web = web_dir / rel if str(rel) != "." else web_dir
                 make_web_avif(renamed, sub_web, avif_quality, ffmpeg, log,
-                              speed=avif_speed)
+                              speed=avif_speed, max_edge=avif_max_edge)
 
         log(f"图片合计 {total_img} 张, 分布于 {len(dirs)} 个目录。")
 
@@ -626,6 +638,17 @@ class App:
                                values=["快", "均衡", "原画质"], state="readonly")
         spd_box.pack(side="left", padx=(4, 2))
         ttk.Label(speed_row, text="快=多线程加速(推荐) / 原画质=最慢最小",
+                  foreground="#666").pack(side="left", padx=4)
+
+        size_row = ttk.Frame(f_opt)
+        size_row.pack(fill="x", padx=8, pady=(0, 3))
+        ttk.Label(size_row, text="网页尺寸:").pack(side="left")
+        self.var_avif_edge = tk.StringVar(value="长边1080")
+        edge_box = ttk.Combobox(size_row, textvariable=self.var_avif_edge, width=10,
+                                values=["长边1080", "长边1200", "长边1600", "长边2000", "原尺寸"],
+                                state="readonly")
+        edge_box.pack(side="left", padx=(4, 2))
+        ttk.Label(size_row, text="按长边等比缩放, 只缩不放; 网页图 1080 够用",
                   foreground="#666").pack(side="left", padx=4)
 
         row = ttk.Frame(f_opt)
@@ -766,11 +789,16 @@ class App:
         speed_map = {"快": AVIF_SPEED_FAST, "均衡": AVIF_SPEED_BALANCED,
                      "原画质": AVIF_SPEED_QUALITY}
         avif_speed = speed_map.get(self.var_avif_speed.get(), AVIF_SPEED_FAST)
+        edge_map = {"长边1080": 1080, "长边1200": 1200, "长边1600": 1600,
+                    "长边2000": 2000, "原尺寸": 0}
+        avif_edge = edge_map.get(self.var_avif_edge.get(), 1080)
+        edge_label = self.var_avif_edge.get()
         msg = (f"共 {len(self.entries)} 个条目, 每个各出一个 .7z.lz4。\n"
                "文件夹内文件会被原地重命名为 001/002/... (打包后该文件夹被删除)。\n")
         if do_avif:
             msg += (f"同时生成 web 用 avif 副本到『名字_web/』"
-                    f"(质量 {avif_q}, 速度 {self.var_avif_speed.get()}), 不进包、不会被删。\n")
+                    f"(质量 {avif_q}, 速度 {self.var_avif_speed.get()}, {edge_label}), "
+                    f"不进包、不会被删。\n")
         if delete:
             msg += "成功后删除全部原件(文件夹/压缩包/散文件); 失败则保留。\n"
         else:
@@ -793,13 +821,14 @@ class App:
         t = threading.Thread(
             target=self._worker,
             args=(list(self.entries), password, unzip_pwd, ffmpeg,
-                  self.sevenzip, do_strip, delete, do_avif, avif_q, avif_speed),
+                  self.sevenzip, do_strip, delete, do_avif, avif_q, avif_speed,
+                  avif_edge),
             daemon=True,
         )
         t.start()
 
     def _worker(self, entries, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
-                delete, do_avif, avif_q, avif_speed):
+                delete, do_avif, avif_q, avif_speed, avif_edge):
         ok = fail = 0
         try:
             for idx, entry in enumerate(entries, 1):
@@ -808,7 +837,7 @@ class App:
                     process_one(entry, password, unzip_pwd, ffmpeg, sevenzip,
                                 do_strip, delete, self._log,
                                 do_avif=do_avif, avif_quality=avif_q,
-                                avif_speed=avif_speed)
+                                avif_speed=avif_speed, avif_max_edge=avif_edge)
                     ok += 1
                 except Exception as exc:  # noqa: BLE001
                     fail += 1

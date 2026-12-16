@@ -3,6 +3,7 @@
  * 图片与下载资源是动态列表，由脚本维护状态，提交时整体以 JSON 发给 /api/admin/articles。
  */
 import { parseNetdiskShare } from '@/lib/netdisk';
+import { thumbUrl } from '@/lib/media/thumb-url';
 import {
   createSelect,
   focusSelect,
@@ -91,8 +92,11 @@ function initArticleForm(): void {
     const card = document.createElement('div');
     card.className = 'group relative overflow-hidden rounded-lg border bg-muted';
     card.dataset.imageUrl = url;
+    // 卡片只有 200px 左右宽：用服务端缩略图（480px WebP）代替 2560px 原图，
+    // 避免几十张图一次性整张解码吃满 CPU/内存导致编辑页滚动、输入卡顿。
+    const preview = thumbUrl(url, 480);
     card.innerHTML = `
-      <img src="${url}" alt="" class="aspect-3/4 w-full object-cover" loading="lazy" decoding="async" fetchpriority="low" />
+      <img src="${preview}" alt="" class="aspect-3/4 w-full object-cover" loading="lazy" decoding="async" fetchpriority="low" />
       <div class="absolute inset-x-0 bottom-0 flex items-center justify-center gap-1 bg-black/60 p-1 opacity-0 transition-opacity group-hover:opacity-100">
         <button type="button" data-move="up" class="rounded px-1.5 py-0.5 text-xs text-white hover:bg-white/20">↑</button>
         <button type="button" data-move="down" class="rounded px-1.5 py-0.5 text-xs text-white hover:bg-white/20">↓</button>
@@ -245,7 +249,7 @@ function initArticleForm(): void {
         const name = target.dataset.field ?? target.name;
         const preview = form?.querySelector<HTMLImageElement>(`[data-preview="${name}"]`);
         if (preview) {
-          preview.src = url;
+          preview.src = thumbUrl(url, 240);
           preview.hidden = false;
         }
       } finally {
@@ -360,6 +364,13 @@ function initArticleForm(): void {
     }
 
     const empty = [{ value: '', label: '-' }];
+    // 没有选作品时不再拉全量角色（可能上千条）：清空即可，跨作品检索由输入关键字触发 remote。
+    // preserve=true（编辑态首载）保留已渲染的当前角色选项，避免把已有选择清掉。
+    if (!workId) {
+      if (!preserve) setOptions(characterSelect, empty, '');
+      return;
+    }
+
     // 编辑态首载保留当前角色；切换作品时则清空，避免留下不属于该作品的角色
     const current = preserve ? getValue(characterSelect) : '';
     setOptions(characterSelect, empty, current);

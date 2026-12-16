@@ -15,6 +15,7 @@ import Switch from '@/components/ui/Switch.astro';
 import Dialog from '@/components/ui/Dialog.astro';
 import Icon from '@/components/ui/Icon.astro';
 import { getCosers, getWorks } from '@/lib/api/endpoints';
+import { thumbUrl } from '@/lib/media/thumb-url';
 import { pageContext } from '@/lib/page';
 import { localizePath } from '@/lib/i18n';
 import type { Article } from '@/lib/validation/models';
@@ -30,14 +31,37 @@ const ctx = await pageContext(Astro);
 
 const { locale, t, session, config, pathname } = ctx;
 
+// 首屏只渲染少量常用选项；完整数据量可能上千条，全部塞进 DOM 会让新建文章页
+// 体积、初始化与下拉交互都变慢。其余通过下拉输入触发 remote 检索（服务端按 q 查库）。
+const INITIAL_OPTION_LIMIT = 20;
+
 const [cosers, works] = await Promise.all([
-  getCosers({ page: 1, limit: 200 }),
-  getWorks({ page: 1, limit: 200 }),
+  getCosers({ page: 1, limit: INITIAL_OPTION_LIMIT }),
+  getWorks({ page: 1, limit: INITIAL_OPTION_LIMIT }),
 ]);
+
+const coserOptions = cosers.data.map((coser) => ({
+  value: String(coser.id),
+  label: coser.name,
+}));
 
 const workOptions = (works.data as Array<{ id?: number; name?: string }>)
   .filter((item) => item?.id !== undefined)
   .map((item) => ({ value: String(item.id), label: item.name ?? `#${item.id}` }));
+
+// 编辑态：当前已选 Coser / 作品可能不在前 20 条里，补进选项，避免下拉显示为空
+if (
+  article?.coser &&
+  !coserOptions.some((option) => option.value === String(article.coser!.id))
+) {
+  coserOptions.unshift({ value: String(article.coser.id), label: article.coser.name });
+}
+if (
+  article?.work &&
+  !workOptions.some((option) => option.value === String(article.work!.id))
+) {
+  workOptions.unshift({ value: String(article.work.id), label: article.work.name || `#${article.work.id}` });
+}
 
 const title = mode === 'edit' ? t('articles.editArticle') : t('admin.articles.add');
 const description =
@@ -116,10 +140,7 @@ const STATUS_OPTIONS = [
                   placeholder={t('admin.searchPlaceholder')}
                   remote="/api/admin-options/cosers"
                   allowCustom
-                  options={cosers.data.map((coser) => ({
-                    value: String(coser.id),
-                    label: coser.name,
-                  }))}
+                  options={coserOptions}
                 />
                 <Button
                   type="button"
@@ -246,7 +267,7 @@ const STATUS_OPTIONS = [
                 data-preview="cover"
                 alt=""
                 class="bg-muted size-16 rounded object-cover"
-                src={article?.cover ?? undefined}
+                src={article?.cover ? thumbUrl(article.cover, 240) : undefined}
                 hidden={!article?.cover}
               />
             </div>
@@ -305,6 +326,7 @@ const STATUS_OPTIONS = [
                   name="workId"
                   value={article?.work?.id ? String(article.work.id) : undefined}
                   placeholder={locale === 'zh' ? '选择作品' : 'Select work'}
+                  remote="/api/admin-options/works"
                   options={workOptions}
                 />
                 <Button

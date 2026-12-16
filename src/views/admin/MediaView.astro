@@ -14,7 +14,7 @@ import Icon from '@/components/ui/Icon.astro';
 import EmptyState from '@/components/common/EmptyState.astro';
 import Pagination from '@/components/ui/Pagination.astro';
 import { mediaPageData } from '@/lib/media';
-import { EXPOSURE_LEVELS, exposureLabel, bakeCoverageStats } from '@/lib/media';
+import { EXPOSURE_LEVELS, exposureLabel, bakeCoverageStats, thumbUrl } from '@/lib/media';
 import { badgeClass } from '@/components/ui/variants';
 import { pageContext, intParam } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
@@ -33,15 +33,16 @@ const keyword = Astro.url.searchParams.get('q') ?? '';
 
 const basePath = localizePath('/dashboard/media', locale);
 
-const { list, stats } = await mediaPageData({
-  page,
-  limit: PAGE_SIZE,
-  exposure: exposureFilter || undefined,
-  baked: bakedFilter === 'all' ? undefined : bakedFilter,
-  keyword: keyword || undefined,
-});
-
-const bake = await bakeCoverageStats();
+const [{ list, stats }, bake] = await Promise.all([
+  mediaPageData({
+    page,
+    limit: PAGE_SIZE,
+    exposure: exposureFilter || undefined,
+    baked: bakedFilter === 'all' ? undefined : bakedFilter,
+    keyword: keyword || undefined,
+  }),
+  bakeCoverageStats(),
+]);
 const THRESHOLD_LABEL: Record<string, string> = {
   OFF: isZh ? '关闭' : 'Off',
   PARTIAL: isZh ? '部分暴露以上' : 'Partial+',
@@ -208,7 +209,7 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
             <div class="bg-card overflow-hidden rounded-lg border shadow-sm" data-media-id={m.id}>
               <div class="bg-muted relative aspect-square">
                 <img
-                  src={m.url}
+                  src={thumbUrl(m.url, 480)}
                   alt={m.filename ?? ''}
                   loading="lazy"
                   decoding="async"
