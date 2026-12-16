@@ -22,6 +22,7 @@ export {
   type BlurParams,
 } from './options';
 export {
+  findMediaByHash,
   registerMediaAsset,
   registerMediaBatch,
   applyModerationToMedia,

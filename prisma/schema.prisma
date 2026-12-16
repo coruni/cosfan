@@ -489,6 +489,9 @@ model ModerationJob {
 model MediaAsset {
   id             BigInt   @id @default(autoincrement())
   url            String   @unique
+  /// 上传原文件字节的 SHA-256（内容去重键）。可空：历史数据无 hash；
+  /// PostgreSQL 的唯一索引允许多个 NULL，不会互相冲突。
+  contentHash    String?  @unique @map("content_hash") @db.VarChar(64)
   filename       String?  @db.VarChar(200)
   mime           String?  @db.VarChar(80)
   size           Int?

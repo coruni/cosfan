@@ -20,6 +20,28 @@ export interface RegisterMediaInput {
   height?: number;
   role?: 'COVER' | 'GALLERY' | 'AVATAR' | 'OTHER';
   articleId?: number | null;
+  /** 上传原文件字节的 SHA-256，用于内容去重（见 findMediaByHash） */
+  contentHash?: string;
+}
+
+/**
+ * 按内容 hash 查已存在的媒体，命中则返回其 url —— 用于上传去重：
+ * 同一份原图重复上传时直接复用旧地址，跳过压缩与落盘。
+ * hash 为 null 的历史记录不参与（PostgreSQL 唯一索引允许多个 NULL）。
+ */
+export async function findMediaByHash(contentHash: string): Promise<string | null> {
+  const db = getDb();
+  if (!db || !contentHash) return null;
+  try {
+    const row = await db.mediaAsset.findUnique({
+      where: { contentHash },
+      select: { url: true },
+    });
+    return row?.url ?? null;
+  } catch (error) {
+    console.warn('[media] 按 hash 查重失败', error);
+    return null;
+  }
 }
 
 /**
@@ -32,6 +54,7 @@ export async function registerMediaAsset(input: RegisterMediaInput): Promise<num
 
   const articleId = input.articleId ? BigInt(input.articleId) : null;
   const base = {
+    ...(input.contentHash ? { contentHash: input.contentHash } : {}),
     ...(input.filename !== undefined ? { filename: input.filename } : {}),
     ...(input.mime !== undefined ? { mime: input.mime } : {}),
     ...(input.size !== undefined ? { size: input.size } : {}),

@@ -3007,6 +3007,7 @@ export type ModerationJobScalarFieldEnum = (typeof ModerationJobScalarFieldEnum)
 export const MediaAssetScalarFieldEnum = {
   id: 'id',
   url: 'url',
+  contentHash: 'contentHash',
   filename: 'filename',
   mime: 'mime',
   size: 'size',

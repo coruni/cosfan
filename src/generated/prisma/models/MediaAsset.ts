@@ -51,6 +51,7 @@ export type MediaAssetSumAggregateOutputType = {
 export type MediaAssetMinAggregateOutputType = {
   id: bigint | null
   url: string | null
+  contentHash: string | null
   filename: string | null
   mime: string | null
   size: number | null
@@ -71,6 +72,7 @@ export type MediaAssetMinAggregateOutputType = {
 export type MediaAssetMaxAggregateOutputType = {
   id: bigint | null
   url: string | null
+  contentHash: string | null
   filename: string | null
   mime: string | null
   size: number | null
@@ -91,6 +93,7 @@ export type MediaAssetMaxAggregateOutputType = {
 export type MediaAssetCountAggregateOutputType = {
   id: number
   url: number
+  contentHash: number
   filename: number
   mime: number
   size: number
@@ -133,6 +136,7 @@ export type MediaAssetSumAggregateInputType = {
 export type MediaAssetMinAggregateInputType = {
   id?: true
   url?: true
+  contentHash?: true
   filename?: true
   mime?: true
   size?: true
@@ -153,6 +157,7 @@ export type MediaAssetMinAggregateInputType = {
 export type MediaAssetMaxAggregateInputType = {
   id?: true
   url?: true
+  contentHash?: true
   filename?: true
   mime?: true
   size?: true
@@ -173,6 +178,7 @@ export type MediaAssetMaxAggregateInputType = {
 export type MediaAssetCountAggregateInputType = {
   id?: true
   url?: true
+  contentHash?: true
   filename?: true
   mime?: true
   size?: true
@@ -280,6 +286,7 @@ export type MediaAssetGroupByArgs<ExtArgs extends runtime.Types.Extensions.Inter
 export type MediaAssetGroupByOutputType = {
   id: bigint
   url: string
+  contentHash: string | null
   filename: string | null
   mime: string | null
   size: number | null
@@ -323,6 +330,7 @@ export type MediaAssetWhereInput = {
   NOT?: Prisma.MediaAssetWhereInput | Prisma.MediaAssetWhereInput[]
   id?: Prisma.BigIntFilter<"MediaAsset"> | bigint | number
   url?: Prisma.StringFilter<"MediaAsset"> | string
+  contentHash?: Prisma.StringNullableFilter<"MediaAsset"> | string | null
   filename?: Prisma.StringNullableFilter<"MediaAsset"> | string | null
   mime?: Prisma.StringNullableFilter<"MediaAsset"> | string | null
   size?: Prisma.IntNullableFilter<"MediaAsset"> | number | null
@@ -346,6 +354,7 @@ export type MediaAssetWhereInput = {
 export type MediaAssetOrderByWithRelationInput = {
   id?: Prisma.SortOrder
   url?: Prisma.SortOrder
+  contentHash?: Prisma.SortOrderInput | Prisma.SortOrder
   filename?: Prisma.SortOrderInput | Prisma.SortOrder
   mime?: Prisma.SortOrderInput | Prisma.SortOrder
   size?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -369,6 +378,7 @@ export type MediaAssetOrderByWithRelationInput = {
 export type MediaAssetWhereUniqueInput = Prisma.AtLeast<{
   id?: bigint | number
   url?: string
+  contentHash?: string
   AND?: Prisma.MediaAssetWhereInput | Prisma.MediaAssetWhereInput[]
   OR?: Prisma.MediaAssetWhereInput[]
   NOT?: Prisma.MediaAssetWhereInput | Prisma.MediaAssetWhereInput[]
@@ -390,11 +400,12 @@ export type MediaAssetWhereUniqueInput = Prisma.AtLeast<{
   article?: Prisma.XOR<Prisma.ArticleNullableScalarRelationFilter, Prisma.ArticleWhereInput> | null
   bakedFrom?: Prisma.XOR<Prisma.MediaAssetNullableScalarRelationFilter, Prisma.MediaAssetWhereInput> | null
   derivatives?: Prisma.MediaAssetListRelationFilter
-}, "id" | "url">
+}, "id" | "url" | "contentHash">
 
 export type MediaAssetOrderByWithAggregationInput = {
   id?: Prisma.SortOrder
   url?: Prisma.SortOrder
+  contentHash?: Prisma.SortOrderInput | Prisma.SortOrder
   filename?: Prisma.SortOrderInput | Prisma.SortOrder
   mime?: Prisma.SortOrderInput | Prisma.SortOrder
   size?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -423,6 +434,7 @@ export type MediaAssetScalarWhereWithAggregatesInput = {
   NOT?: Prisma.MediaAssetScalarWhereWithAggregatesInput | Prisma.MediaAssetScalarWhereWithAggregatesInput[]
   id?: Prisma.BigIntWithAggregatesFilter<"MediaAsset"> | bigint | number
   url?: Prisma.StringWithAggregatesFilter<"MediaAsset"> | string
+  contentHash?: Prisma.StringNullableWithAggregatesFilter<"MediaAsset"> | string | null
   filename?: Prisma.StringNullableWithAggregatesFilter<"MediaAsset"> | string | null
   mime?: Prisma.StringNullableWithAggregatesFilter<"MediaAsset"> | string | null
   size?: Prisma.IntNullableWithAggregatesFilter<"MediaAsset"> | number | null
@@ -443,6 +455,7 @@ export type MediaAssetScalarWhereWithAggregatesInput = {
 export type MediaAssetCreateInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -464,6 +477,7 @@ export type MediaAssetCreateInput = {
 export type MediaAssetUncheckedCreateInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -485,6 +499,7 @@ export type MediaAssetUncheckedCreateInput = {
 export type MediaAssetUpdateInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -506,6 +521,7 @@ export type MediaAssetUpdateInput = {
 export type MediaAssetUncheckedUpdateInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -527,6 +543,7 @@ export type MediaAssetUncheckedUpdateInput = {
 export type MediaAssetCreateManyInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -547,6 +564,7 @@ export type MediaAssetCreateManyInput = {
 export type MediaAssetUpdateManyMutationInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -565,6 +583,7 @@ export type MediaAssetUpdateManyMutationInput = {
 export type MediaAssetUncheckedUpdateManyInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -600,6 +619,7 @@ export type MediaAssetNullableScalarRelationFilter = {
 export type MediaAssetCountOrderByAggregateInput = {
   id?: Prisma.SortOrder
   url?: Prisma.SortOrder
+  contentHash?: Prisma.SortOrder
   filename?: Prisma.SortOrder
   mime?: Prisma.SortOrder
   size?: Prisma.SortOrder
@@ -630,6 +650,7 @@ export type MediaAssetAvgOrderByAggregateInput = {
 export type MediaAssetMaxOrderByAggregateInput = {
   id?: Prisma.SortOrder
   url?: Prisma.SortOrder
+  contentHash?: Prisma.SortOrder
   filename?: Prisma.SortOrder
   mime?: Prisma.SortOrder
   size?: Prisma.SortOrder
@@ -650,6 +671,7 @@ export type MediaAssetMaxOrderByAggregateInput = {
 export type MediaAssetMinOrderByAggregateInput = {
   id?: Prisma.SortOrder
   url?: Prisma.SortOrder
+  contentHash?: Prisma.SortOrder
   filename?: Prisma.SortOrder
   mime?: Prisma.SortOrder
   size?: Prisma.SortOrder
@@ -788,6 +810,7 @@ export type MediaAssetUncheckedUpdateManyWithoutBakedFromNestedInput = {
 export type MediaAssetCreateWithoutArticleInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -808,6 +831,7 @@ export type MediaAssetCreateWithoutArticleInput = {
 export type MediaAssetUncheckedCreateWithoutArticleInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -857,6 +881,7 @@ export type MediaAssetScalarWhereInput = {
   NOT?: Prisma.MediaAssetScalarWhereInput | Prisma.MediaAssetScalarWhereInput[]
   id?: Prisma.BigIntFilter<"MediaAsset"> | bigint | number
   url?: Prisma.StringFilter<"MediaAsset"> | string
+  contentHash?: Prisma.StringNullableFilter<"MediaAsset"> | string | null
   filename?: Prisma.StringNullableFilter<"MediaAsset"> | string | null
   mime?: Prisma.StringNullableFilter<"MediaAsset"> | string | null
   size?: Prisma.IntNullableFilter<"MediaAsset"> | number | null
@@ -877,6 +902,7 @@ export type MediaAssetScalarWhereInput = {
 export type MediaAssetCreateWithoutDerivativesInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -897,6 +923,7 @@ export type MediaAssetCreateWithoutDerivativesInput = {
 export type MediaAssetUncheckedCreateWithoutDerivativesInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -922,6 +949,7 @@ export type MediaAssetCreateOrConnectWithoutDerivativesInput = {
 export type MediaAssetCreateWithoutBakedFromInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -942,6 +970,7 @@ export type MediaAssetCreateWithoutBakedFromInput = {
 export type MediaAssetUncheckedCreateWithoutBakedFromInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -983,6 +1012,7 @@ export type MediaAssetUpdateToOneWithWhereWithoutDerivativesInput = {
 export type MediaAssetUpdateWithoutDerivativesInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1003,6 +1033,7 @@ export type MediaAssetUpdateWithoutDerivativesInput = {
 export type MediaAssetUncheckedUpdateWithoutDerivativesInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1039,6 +1070,7 @@ export type MediaAssetUpdateManyWithWhereWithoutBakedFromInput = {
 export type MediaAssetCreateManyArticleInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -1058,6 +1090,7 @@ export type MediaAssetCreateManyArticleInput = {
 export type MediaAssetUpdateWithoutArticleInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1078,6 +1111,7 @@ export type MediaAssetUpdateWithoutArticleInput = {
 export type MediaAssetUncheckedUpdateWithoutArticleInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1098,6 +1132,7 @@ export type MediaAssetUncheckedUpdateWithoutArticleInput = {
 export type MediaAssetUncheckedUpdateManyWithoutArticleInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1117,6 +1152,7 @@ export type MediaAssetUncheckedUpdateManyWithoutArticleInput = {
 export type MediaAssetCreateManyBakedFromInput = {
   id?: bigint | number
   url: string
+  contentHash?: string | null
   filename?: string | null
   mime?: string | null
   size?: number | null
@@ -1136,6 +1172,7 @@ export type MediaAssetCreateManyBakedFromInput = {
 export type MediaAssetUpdateWithoutBakedFromInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1156,6 +1193,7 @@ export type MediaAssetUpdateWithoutBakedFromInput = {
 export type MediaAssetUncheckedUpdateWithoutBakedFromInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1176,6 +1214,7 @@ export type MediaAssetUncheckedUpdateWithoutBakedFromInput = {
 export type MediaAssetUncheckedUpdateManyWithoutBakedFromInput = {
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   url?: Prisma.StringFieldUpdateOperationsInput | string
+  contentHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   filename?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   mime?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   size?: Prisma.NullableIntFieldUpdateOperationsInput | number | null
@@ -1226,6 +1265,7 @@ export type MediaAssetCountOutputTypeCountDerivativesArgs<ExtArgs extends runtim
 export type MediaAssetSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   url?: boolean
+  contentHash?: boolean
   filename?: boolean
   mime?: boolean
   size?: boolean
@@ -1250,6 +1290,7 @@ export type MediaAssetSelect<ExtArgs extends runtime.Types.Extensions.InternalAr
 export type MediaAssetSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   url?: boolean
+  contentHash?: boolean
   filename?: boolean
   mime?: boolean
   size?: boolean
@@ -1272,6 +1313,7 @@ export type MediaAssetSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ex
 export type MediaAssetSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
   url?: boolean
+  contentHash?: boolean
   filename?: boolean
   mime?: boolean
   size?: boolean
@@ -1294,6 +1336,7 @@ export type MediaAssetSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ex
 export type MediaAssetSelectScalar = {
   id?: boolean
   url?: boolean
+  contentHash?: boolean
   filename?: boolean
   mime?: boolean
   size?: boolean
@@ -1311,7 +1354,7 @@ export type MediaAssetSelectScalar = {
   updatedAt?: boolean
 }
 
-export type MediaAssetOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "url" | "filename" | "mime" | "size" | "width" | "height" | "role" | "articleId" | "isBaked" | "bakedFromId" | "exposure" | "exposureScore" | "moderationStatus" | "violations" | "createdAt" | "updatedAt", ExtArgs["result"]["mediaAsset"]>
+export type MediaAssetOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "url" | "contentHash" | "filename" | "mime" | "size" | "width" | "height" | "role" | "articleId" | "isBaked" | "bakedFromId" | "exposure" | "exposureScore" | "moderationStatus" | "violations" | "createdAt" | "updatedAt", ExtArgs["result"]["mediaAsset"]>
 export type MediaAssetInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   article?: boolean | Prisma.MediaAsset$articleArgs<ExtArgs>
   bakedFrom?: boolean | Prisma.MediaAsset$bakedFromArgs<ExtArgs>
@@ -1337,6 +1380,11 @@ export type $MediaAssetPayload<ExtArgs extends runtime.Types.Extensions.Internal
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: bigint
     url: string
+    /**
+     * 上传原文件字节的 SHA-256（内容去重键）。可空：历史数据无 hash；
+     * PostgreSQL 的唯一索引允许多个 NULL，不会互相冲突。
+     */
+    contentHash: string | null
     filename: string | null
     mime: string | null
     size: number | null
@@ -1804,6 +1852,7 @@ export interface Prisma__MediaAssetClient<T, Null = never, ExtArgs extends runti
 export interface MediaAssetFieldRefs {
   readonly id: Prisma.FieldRef<"MediaAsset", 'BigInt'>
   readonly url: Prisma.FieldRef<"MediaAsset", 'String'>
+  readonly contentHash: Prisma.FieldRef<"MediaAsset", 'String'>
   readonly filename: Prisma.FieldRef<"MediaAsset", 'String'>
   readonly mime: Prisma.FieldRef<"MediaAsset", 'String'>
   readonly size: Prisma.FieldRef<"MediaAsset", 'Int'>

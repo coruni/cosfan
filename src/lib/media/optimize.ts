@@ -5,7 +5,9 @@
  * 就存一个 20MB 的 PNG，站点流量全烧在未压缩的原始图上。
  *
  * 现在上传后先过一道编码：
- *   - JPEG / PNG / WebP / AVIF / TIFF / HEIC（sharp 能解的）→ AVIF
+ *   - JPEG / PNG / TIFF / HEIC（sharp 能解且未压缩的）→ AVIF
+ *   - AVIF / WebP → **原样保留**：已是压缩格式，二次编码收益为负
+ *     （耗时翻倍、有画质损失；13 张 AVIF 串行重编码足以触发网关 100s 超时）
  *   - 动图（GIF / 动态 WebP）→ **原样保留**，转 AVIF 会丢动画帧
  *   - SVG → 原样保留（矢量，转位图反而是退化）
  *
@@ -48,8 +50,21 @@ const DEFAULTS: UploadOptimizeOptions = {
   effort: 4,
 };
 
-/** 不处理的输入类型：矢量与动图 */
-const PASSTHROUGH_MIME = new Set(['image/svg+xml', 'image/gif']);
+/**
+ * 不重编码的输入类型：
+ *   - 矢量（SVG）、动图（GIF / 动态 WebP）—— 转 AVIF 会丢帧或退化
+ *   - 已压缩格式（AVIF / WebP）—— 二次编码只会更慢、更大、掉画质
+ *
+ * AVIF/WebP 同时按 MIME 与扩展名判断：浏览器给的 file.type 有时为空或
+ * application/octet-stream，单靠 MIME 会漏判。
+ */
+const PASSTHROUGH_MIME = new Set([
+  'image/svg+xml',
+  'image/gif',
+  'image/avif',
+  'image/webp',
+]);
+const PASSTHROUGH_EXT = new Set(['svg', 'gif', 'avif', 'webp']);
 
 function clamp(n: number, min: number, max: number): number {
   return Math.min(max, Math.max(min, n));
@@ -113,7 +128,9 @@ export async function optimizeUploadImage(
 
   const opts = await loadOptions();
   if (!opts.enabled) return passthrough('已关闭');
-  if (PASSTHROUGH_MIME.has(mime)) return passthrough('矢量图/动图不转换');
+  if (PASSTHROUGH_MIME.has(mime) || PASSTHROUGH_EXT.has(ext)) {
+    return passthrough('矢量图/动图/已压缩格式不转换');
+  }
   if (input.length === 0) return passthrough('空文件');
 
   let sharp: typeof import('sharp').default;

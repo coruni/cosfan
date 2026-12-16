@@ -8,10 +8,12 @@
  */
 import type { z } from 'zod';
 import path from 'node:path';
+import { createHash } from 'node:crypto';
 import { cached, cacheKey, cacheDel, cacheInvalidate } from '../cache';
 import { getChannel, loadPaymentConfig } from '../payment';
 import { enqueueArticleModeration } from '../moderation';
 import {
+  findMediaByHash,
   registerMediaAsset,
   registerMediaBatch,
   resolveBakedMap,
@@ -1840,6 +1842,27 @@ export async function uploadFile(file: File, auth: AuthContext) {
   return saveUpload(file);
 }
 
+/** saveUpload 的统一返回形状（落盘 / 去重命中 / 失败共用，便于调用方读取 message） */
+interface SaveUploadResult {
+  ok: boolean;
+  url?: string;
+  message?: string;
+  dedup?: boolean;
+  storage?: string;
+  backendId?: string;
+  fallback?: boolean;
+  converted?: boolean;
+  originalSize?: number;
+  size?: number;
+}
+
+/**
+ * 同一份内容的并发上传去重：批量上传里几张相同的图同时进来时，
+ * 只让第一个真正落盘，其余 await 同一个 Promise 拿同一个 URL。
+ * 与 remote.ts 的 inflight 同理——查库去重挡不住「都还没落盘」的并发窗口。
+ */
+const uploadInflight = new Map<string, Promise<SaveUploadResult>>();
+
 /**
  * 保存一个上传文件并返回可访问 URL。
  *
@@ -1847,13 +1870,53 @@ export async function uploadFile(file: File, auth: AuthContext) {
  * （见 lib/storage）；这里只负责大小校验与媒体库登记。
  * 与 uploadFile 共用同一套逻辑，区别只在于不做会话校验——
  * 调用方（如 /api/ingest/upload）需自行完成鉴权。
+ *
+ * 内容去重：先按原文件字节的 SHA-256 查媒体库，命中则直接复用已存 URL，
+ * 跳过压缩与落盘（也顺带省掉最耗时的 sharp 编码，避免网关超时）。
  */
-export async function saveUpload(file: File) {
+export async function saveUpload(file: File): Promise<SaveUploadResult> {
   if (file.size > MAX_UPLOAD_BYTES) return { ok: false, url: undefined as string | undefined, message: '文件超过 20MB' };
 
+  const raw = Buffer.from(await file.arrayBuffer());
+  const contentHash = createHash('sha256').update(raw).digest('hex');
+
+  // 同一 hash 的请求（含查库 + 落盘）合并成一个任务：
+  // 先到的负责查库/落盘，后到的直接 await 同一个 Promise，
+  // 避免「查库 miss → 另一个请求已落盘 → 自己又落一份」的竞态。
+  const pending = uploadInflight.get(contentHash);
+  if (pending) {
+    const result = await pending;
+    return { ...result, dedup: true };
+  }
+
+  const task = (async () => {
+    // 已落盘的相同内容：直接复用旧 URL，跳过压缩与落盘
+    const existing = await findMediaByHash(contentHash);
+    if (existing) {
+      return {
+        ok: true as const,
+        url: existing,
+        dedup: true,
+        message: undefined,
+        originalSize: raw.length,
+        size: raw.length,
+      };
+    }
+    return saveUploadCore(file, raw, contentHash);
+  })();
+
+  uploadInflight.set(contentHash, task);
+  try {
+    return await task;
+  } finally {
+    uploadInflight.delete(contentHash);
+  }
+}
+
+/** 真正落盘：压缩 → 存存储 → 登记媒体库（带 contentHash）。仅由 saveUpload 调用。 */
+async function saveUploadCore(file: File, raw: Buffer, contentHash: string): Promise<SaveUploadResult> {
   const sourceExt = (MIME_EXT[file.type] ?? (file.name.split('.').pop() ?? 'bin')).toLowerCase();
   const sourceMime = file.type || EXT_MIME[sourceExt] || 'application/octet-stream';
-  const raw = Buffer.from(await file.arrayBuffer());
 
   // 上传即压缩：位图统一转 AVIF（动图 / SVG / sharp 解不了的保持原样）。
   // 早前这里是原样落盘，用户传 20MB PNG 就真存 20MB PNG。
@@ -1869,7 +1932,7 @@ export async function saveUpload(file: File) {
     filename: file.name || undefined,
   });
   if (!stored.ok || !stored.url) {
-    return { ok: false, url: undefined as string | undefined, message: stored.message ?? '上传失败' };
+    return { ok: false as const, url: undefined as string | undefined, message: stored.message ?? '上传失败' };
   }
 
   const url = stored.url;
@@ -1883,10 +1946,11 @@ export async function saveUpload(file: File) {
     width: optimized.width,
     height: optimized.height,
     role: 'OTHER',
+    contentHash,
   }).catch(() => null);
 
   return {
-    ok: true,
+    ok: true as const,
     url,
     storage: stored.storage,
     backendId: stored.backendId,

@@ -8,6 +8,12 @@ import { enqueueBake } from '@/lib/media';
 export const prerender = false;
 
 /**
+ * 落盘并发上限：sharp 编码本身会开多线程，并发过高会吃满服务器 CPU / 内存，
+ * 反而拖慢整体响应（并可能触发 Cloudflare 的 100s 源站超时）。
+ */
+const UPLOAD_CONCURRENCY = 3;
+
+/**
  * 图片上传：一次请求可带多个 file → 逐个落盘（本地 / S3）→ 返回 url 列表。
  *
  * 前端图集是一次性把所有文件放进同一个 FormData 传上来的（见 scripts/upload.ts），
@@ -40,23 +46,33 @@ export async function POST(context: APIContext): Promise<Response> {
     return json({ ok: false, message: t('validation.required') }, 422);
   }
 
-  // 逐个落盘：单个失败不中断其余。results 与输入文件等长且同序，
+  // 有界并发落盘：共享游标取任务，一张完成立刻接下一张，空出的连接不闲置。
+  // 单个失败不中断其余；results 按索引回填，与输入文件等长且同序，
   // 成功项为 url、失败项为 null，前端据此精确知道哪一张失败。
-  const results: Array<string | null> = [];
-  const urls: string[] = [];
+  const results: Array<string | null> = new Array(files.length);
+  let cursor = 0;
   let lastMessage: string | undefined;
-  for (const file of files) {
-    const result = await uploadFile(file, session.auth);
-    if (result.ok && result.url) {
-      results.push(result.url);
-      urls.push(result.url);
-      void enqueueBake(result.url);
-    } else {
-      results.push(null);
-      lastMessage = result.message ?? t('toast.uploadFailed');
+
+  async function worker(): Promise<void> {
+    while (cursor < files.length) {
+      const i = cursor++;
+      const file = files[i];
+      const result = await uploadFile(file, session.auth);
+      if (result.ok && result.url) {
+        results[i] = result.url;
+        void enqueueBake(result.url);
+      } else {
+        results[i] = null;
+        lastMessage = result.message ?? t('toast.uploadFailed');
+      }
     }
   }
 
+  await Promise.all(
+    Array.from({ length: Math.min(UPLOAD_CONCURRENCY, files.length) }, () => worker()),
+  );
+
+  const urls = results.filter((u): u is string => Boolean(u));
   if (urls.length === 0) {
     return json(
       { ok: false, results, urls, message: lastMessage ?? t('toast.uploadFailed') },
