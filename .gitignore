@@ -41,3 +41,4 @@ pnpm-debug.log*
 # 调试截图
 .shots/
 tool/bin/ffmpeg*
+tool/bin/telethon/session.session
