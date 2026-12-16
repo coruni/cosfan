@@ -6,7 +6,8 @@
  * - 单实例内串行处理（一个任务跑完再取下一个），避免同一进程里并发打爆审核服务。
  * - 领取任务用 `updateMany where status=PENDING` 做乐观锁（多进程部署也不重复消费）。
  * - 失败按指数退避重试，超过上限置 FAILED，绝不无限重试。
- * - 审核发现 NSFW 命中 → 把 article.isNsfw 置 true（满足「明确 nsfw 图片内容标记 nsfw」）。
+ * - 审核发现 NSFW 命中 → 把 article.isNsfw 置 true；NSFW 门槛为 PARTIAL（部分暴露）
+ *   及以上，SUGGESTIVE（擦边）/ SAFE 不标记。
  * - 单篇图片超过 `OPENMODERATE_MAX_IMAGES`（每批上限）时不截断丢弃：进度存在
  *   `moderation_jobs.result`，任务放回 PENDING 分批续跑，直到所有图片都审完。
  * - 文章在续跑间隙被修改（updatedAt 变化）时丢弃旧进度，按最新内容从头审。
@@ -18,7 +19,7 @@ import { getDb } from '../db/client';
 import { env } from '../env';
 import { isModerationConfigured, moderateImageBase64, type ModerationViolation } from './client';
 import { cacheDel, cacheKey } from '../cache';
-import { applyModerationToMedia, classifyExposure, isNsfwLevel, isBakeEligible, ensureBakedBatch, loadBlurThreshold } from '../media';
+import { applyModerationToMedia, classifyExposure, isNsfwLevel, isNsfwViolation, isBakeEligible, ensureBakedBatch, loadBlurThreshold } from '../media';
 import { loadModerationOptions, loadNsfwLabels } from '../media/options';
 
 const MAX_ATTEMPTS = 5;
@@ -71,16 +72,6 @@ async function urlToBase64(url: string): Promise<string | null> {
   } catch {
     return null;
   }
-}
-
-/** 判断一条违规是否属于 NSFW 类别（类别列表可在后台「内容」分组里调） */
-function isNsfwViolation(v: ModerationViolation, labels: string[]): boolean {
-  const name = v.name.toLowerCase();
-  const parent = (v.parent ?? '').toLowerCase();
-  return labels.some((label) => {
-    const l = label.toLowerCase();
-    return name === l || name.includes(l) || parent === l || parent.includes(l);
-  });
 }
 
 /** 待审图片集合：封面 + 图集（去重，不再截断；分批由调用方控制） */
@@ -253,7 +244,9 @@ async function runJob(jobId: bigint): Promise<void> {
       }
 
       progress.images.push({ url, ok: true, isSafe: r.isSafe, violations: r.violations });
-      if (!r.isSafe && r.violations.some((v) => isNsfwViolation(v, nsfwLabels))) {
+      // NSFW 判定：PARTIAL(部分暴露)/EXPLICIT(明确裸露) 才算；SUGGESTIVE(擦边)/SAFE 不算。
+      // 两条路径：① 单条违规按等级+精确匹配的标签判定 ② 整图归类后的最高等级判定。
+      if (!r.isSafe && r.violations.some((v) => isNsfwViolation(v, nsfwLabels, moderationOptions))) {
         progress.imageNsfw = true;
       }
       // 回填媒体库：该图暴露等级（明确裸露 / 部分暴露 / 擦边 / 安全）

@@ -13,7 +13,8 @@
  *     调低 → 更敏感，更多图被判为敏感并生成模糊图（漏放少、误报多）；
  *     调高 → 更保守，少误报，但弱命中的敏感图可能按 SAFE 处理、直接露原图。
  *   content_moderation_labels —— 暴露等级关键字表（JSON），可覆盖下面的默认表。
- *   content_moderation_nsfw_labels —— 命中即把文章标记为 NSFW 的类别（逗号分隔）。
+ *   content_moderation_nsfw_labels —— 命中即把文章标记为 NSFW 的类别（逗号分隔，整名精确匹配）。
+ *   NSFW 门槛：PARTIAL（部分暴露）及以上算，SUGGESTIVE（擦边）/ SAFE 不算。
  */
 import type { ModerationViolation } from '../moderation/client';
 
@@ -164,11 +165,49 @@ export function classifyExposure(
 }
 
 /**
- * 该暴露等级是否应把文章标记为 NSFW（明确裸露才算「明确 nsfw」）。
- * PARTIAL/SUGGESTIVE 只在媒体分级里体现，不强推文章进 NSFW 区。
+ * 该暴露等级是否应把文章标记为 NSFW。
+ * NSFW 门槛 = PARTIAL（部分暴露）及以上，即 PARTIAL / EXPLICIT 算 NSFW；
+ * SUGGESTIVE（擦边）/ SAFE / UNREVIEWED 不算。
  */
 export function isNsfwLevel(level: ExposureLevel): boolean {
-  return level === 'EXPLICIT';
+  return EXPOSURE_RANK[level] >= EXPOSURE_RANK.PARTIAL;
+}
+
+/** 类别名归一：去首尾空白 / 转小写 / 连字符与空格统一为下划线 */
+function normalizeLabel(s: unknown): string {
+  return String(s ?? '').trim().toLowerCase().replace(/[\s-]+/g, '_');
+}
+
+/**
+ * 一条违规是否足以把文章标记为 NSFW。
+ *
+ * 规则（擦边不入 NSFW，部分暴露算）：
+ *  1. 置信度门槛：站点门槛与审核服务自带阈值取更严者，弱命中直接忽略；
+ *  2. 满足以下任一即为 NSFW：
+ *     a. 单条归类达到 PARTIAL 及以上（SUGGESTIVE 擦边 / SAFE 不算）；
+ *     b. 类别名/父类别精确命中 nsfwLabels（归一大小写/连字符/空格后整名相等），
+ *        用于让后台自定义标签生效，且不再用子串包含误伤 partial_nudity。
+ */
+export function isNsfwViolation(
+  v: ModerationViolation,
+  nsfwLabels: string[],
+  options?: Partial<ModerationOptions>,
+): boolean {
+  const minConfidence = options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
+  const confidence = Number(v.confidence ?? 0);
+  const gate = Math.max(minConfidence, Number(v.threshold ?? 0) || 0);
+  if (confidence < gate) return false;
+
+  // (a) 等级判定：classifyExposure 的有序规则已把 partial_nudity 归 PARTIAL、
+  // bikini 归 SUGGESTIVE，这里直接复用同一套等级门槛。
+  if (isNsfwLevel(classifyExposure([v], options).exposure)) return true;
+
+  // (b) 自定义标签：整名精确匹配，不用 includes（否则 partial_nudity 命中 nudity）
+  const labels = (nsfwLabels ?? []).map(normalizeLabel).filter(Boolean);
+  if (labels.length === 0) return false;
+  const name = normalizeLabel(v.name);
+  const parent = normalizeLabel(v.parent ?? '');
+  return labels.some((l) => l === name || l === parent);
 }
 
 /** 人类可读标签（后台展示用） */

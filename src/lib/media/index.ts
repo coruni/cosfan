@@ -7,6 +7,7 @@ export {
   classifyExposure,
   parseLabelRules,
   isNsfwLevel,
+  isNsfwViolation,
   exposureLabel,
   DEFAULT_LABEL_RULES,
   DEFAULT_MIN_CONFIDENCE,
