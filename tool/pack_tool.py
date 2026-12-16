@@ -478,7 +478,7 @@ def prepare_workspace(entry, sevenzip, unzip_pwd, log):
 
 
 def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
-                delete_original, log, do_avif=False, avif_quality=60,
+                delete_original, log, do_avif=False, avif_quality=80,
                 avif_speed=None, avif_max_edge=0):
     """
     处理单个条目, 返回产物路径。失败时抛异常, 不删原件。
@@ -728,7 +728,7 @@ class App:
         ttk.Checkbutton(avif_row, text="生成 web 用 avif 副本 (只转图片, 放『名字_web/』文件夹)",
                         variable=self.var_avif).pack(side="left")
         ttk.Label(avif_row, text="质量:").pack(side="left", padx=(10, 2))
-        self.var_avif_q = tk.StringVar(value="60")
+        self.var_avif_q = tk.StringVar(value="80")
         qbox = ttk.Combobox(avif_row, textvariable=self.var_avif_q, width=6,
                             values=["40", "60", "80"], state="readonly")
         qbox.pack(side="left")
