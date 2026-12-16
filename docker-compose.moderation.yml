@@ -6,7 +6,7 @@
 #   OPENMODERATE_URL=http://127.0.0.1:8000
 #   OPENMODERATE_API_KEY=change-me        # 与下面保持一致
 #   OPENMODERATE_WORKER=true              # 站点进程内是否启动审核 worker
-#   OPENMODERATE_NSFW_LABELS=nudity,sexual,nsfw  # 命中这些类别即标记文章 isNsfw
+#   OPENMODERATE_NSFW_LABELS=nudity,sexual_activity,sexual_display  # 命中这些类别即标记文章 isNsfw（擦边 suggestive 不算）
 services:
   openmoderate:
     image: ghcr.io/karammm/openmoderate:latest

@@ -7,7 +7,22 @@
  *
  * 接口：POST /v1/moderate/json
  *   入参 {"image_base64": "<b64>"} 或 {"url": "..."}（url 默认关闭）
- *   返回 {"source","is_safe","violations":[{"name","confidence","parent","threshold"}],"labels":[...]}
+ *   返回 {
+ *     "source": null,
+ *     "is_safe": true,
+ *     "violations": [{"name","confidence","parent","threshold"}],  // 仅超阈值
+ *     "labels":     [{"name","confidence","parent","threshold"}]   // 全量
+ *   }
+ *
+ * 注意两个数组的语义差别（判定边界就建立在这上面）：
+ *   violations —— 只有**置信度超过该类别自身 threshold** 的项，是服务的正式结论；
+ *   labels     —— 全部类别连同置信度，含大量未达阈值的低分噪声
+ *                 （实测纯色图 nudity 也能到 0.29，服务阈值 0.5）。
+ * 因此判定一律以 violations 为准，labels 只作为排障依据（回答「为什么没判敏感」）。
+ *
+ * `parent` 是官方分级轴，实测取值与 /v1/categories 一致：
+ *   explicit（nudity / sexual_activity）、suggestive（suggestive）、
+ *   violence（violence / gore / weapons）、hate、drugs、self_harm、substances。
  *
  * 这里一律走 base64 上传（不依赖目标服务的 URL 抓取白名单，也不把内网地址暴露给它）。
  */
@@ -25,7 +40,10 @@ export interface ModerationResult {
   /** 目标服务不可达 / 未配置时为 false */
   skipped?: boolean;
   isSafe: boolean;
+  /** 超阈值的类别（判定依据） */
   violations: ModerationViolation[];
+  /** 全量类别（排障用，不参与判定） */
+  labels?: ModerationViolation[];
   source?: string;
   message?: string;
 }
@@ -33,6 +51,30 @@ export interface ModerationResult {
 /** 审核服务是否已配置（未配置时上层直接跳过，不产生网络请求） */
 export function isModerationConfigured(): boolean {
   return Boolean(env.moderation.baseUrl);
+}
+
+/** 把服务返回的违规项规整成统一结构，丢弃无效项 */
+function normalizeItems(raw: unknown): ModerationViolation[] {
+  if (!Array.isArray(raw)) return [];
+  const out: ModerationViolation[] = [];
+  for (const item of raw) {
+    if (!item || typeof item !== 'object') continue;
+    const rec = item as Record<string, unknown>;
+    const name = String(rec.name ?? '').trim();
+    if (!name) continue;
+    const confidence = Number(rec.confidence ?? 0);
+    if (!Number.isFinite(confidence)) continue;
+    out.push({
+      name,
+      parent: rec.parent ? String(rec.parent) : undefined,
+      confidence,
+      threshold:
+        rec.threshold !== undefined && rec.threshold !== null && Number.isFinite(Number(rec.threshold))
+          ? Number(rec.threshold)
+          : undefined,
+    });
+  }
+  return out;
 }
 
 /**
@@ -68,7 +110,8 @@ export async function moderateImageBase64(base64: string, source?: string): Prom
   const text = await res.text();
   let payload: {
     is_safe?: boolean;
-    violations?: Array<{ name: string; confidence?: number; parent?: string; threshold?: number }>;
+    violations?: unknown;
+    labels?: unknown;
     source?: string;
     detail?: unknown;
   } = {};
@@ -79,26 +122,25 @@ export async function moderateImageBase64(base64: string, source?: string): Prom
   }
 
   if (!res.ok) {
+    const detail = typeof payload?.detail === 'string' ? payload.detail : text.slice(0, 160);
     return {
       ok: false,
       isSafe: true,
       violations: [],
       source,
-      message: `审核服务返回 ${res.status}：${text.slice(0, 160)}`,
+      message: `审核服务返回 ${res.status}：${detail}`,
     };
   }
 
-  const violations = (payload.violations ?? []).map((v) => ({
-    name: String(v.name ?? ''),
-    parent: v.parent ? String(v.parent) : undefined,
-    confidence: Number(v.confidence ?? 0),
-    threshold: v.threshold !== undefined ? Number(v.threshold) : undefined,
-  }));
+  const violations = normalizeItems(payload.violations);
+  const labels = normalizeItems(payload.labels);
 
   return {
     ok: true,
-    isSafe: payload.is_safe !== false,
+    // 以 violations 是否为空为准：服务自己算好的结论，避免被 labels 里的低分噪声干扰
+    isSafe: payload.is_safe !== false && violations.length === 0,
     violations,
-    source: payload.source ?? source,
+    labels,
+    source: payload.source ?? source ?? undefined,
   };
 }

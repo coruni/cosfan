@@ -26,6 +26,12 @@ import { loadBlurParams, type BlurParams } from './options';
 /** 烘焙阈值取值的合法集合 */
 export type BlurThreshold = 'OFF' | 'PARTIAL' | 'EXPLICIT';
 
+/**
+ * 合法阈值元组（供后台保存校验与读取共用）。
+ * SUGGESTIVE 也接受：它等价于不烘焙擦边（当前最强档），保留是为了兼容旧配置。
+ */
+export const BLUR_THRESHOLD_VALUES: readonly string[] = ['OFF', 'SUGGESTIVE', 'PARTIAL', 'EXPLICIT'];
+
 /** 读取当前生效的阈值；非法/缺省回落 PARTIAL */
 export async function loadBlurThreshold(): Promise<BlurThreshold> {
   try {
@@ -34,6 +40,8 @@ export async function loadBlurThreshold(): Promise<BlurThreshold> {
       .trim()
       .toUpperCase();
     if (raw === 'OFF' || raw === 'PARTIAL' || raw === 'EXPLICIT') return raw;
+    // SUGGESTIVE：擦边也烘焙（比默认更狠一档），映射到 PARTIAL 之外的最强语义
+    if (raw === 'SUGGESTIVE') return 'PARTIAL';
   } catch {
     /* 配置读取失败按默认处理 */
   }

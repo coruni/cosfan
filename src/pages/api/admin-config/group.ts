@@ -5,6 +5,7 @@ import { saveConfigGroup } from '@/lib/api/endpoints';
 import { invalidatePaymentConfig } from '@/lib/payment/config';
 import { invalidateTurnstileConfig } from '@/lib/turnstile';
 import { invalidateStorageConfig } from '@/lib/storage/config';
+import { validateConfigItems } from '@/lib/config/validate';
 import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
 import { cacheInvalidate } from '@/lib/cache';
@@ -41,6 +42,12 @@ export async function POST(context: APIContext): Promise<Response> {
           : String(item.value),
     description: item.description === undefined ? undefined : String(item.description),
   }));
+
+  // 审核判定相关的配置：保存前校验，非法值直接拒绝（否则会静默回退默认、后台看不出问题）
+  const invalid = validateConfigItems(payload);
+  if (invalid) {
+    return json({ ok: false, message: invalid.message, key: invalid.key }, 422);
+  }
 
   const saved = await saveConfigGroup(payload);
 

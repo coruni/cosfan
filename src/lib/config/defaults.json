@@ -123,13 +123,13 @@
     "key": "content_moderation_labels",
     "value": "",
     "group": "content",
-    "remark": "暴露等级关键字表 JSON（留空用内置表）：{\"PARTIAL\":[...],\"SUGGESTIVE\":[...],\"EXPLICIT\":[...]}"
+    "remark": "暴露等级关键字表 JSON（仅 parent 缺失时作为回退；留空用内置表）：{\"PARTIAL\":[...],\"SUGGESTIVE\":[...],\"EXPLICIT\":[...]}"
   },
   {
     "key": "content_moderation_nsfw_labels",
     "value": "",
     "group": "content",
-    "remark": "命中即把文章标记为 NSFW 的违规类别（逗号分隔，留空用环境变量 OPENMODERATE_NSFW_LABELS）"
+    "remark": "额外升格为 NSFW 的违规类别（逗号分隔，按段精确匹配；留空用 OPENMODERATE_NSFW_LABELS，默认 nudity,sexual_activity,sexual_display；擦边 suggestive 不算）"
   },
   {
     "key": "content_blur_sigma",

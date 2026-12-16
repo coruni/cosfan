@@ -98,8 +98,14 @@ export const env = {
     worker: (read('OPENMODERATE_WORKER') ?? 'true') !== 'false',
     /** 每批最多审核多少张图（含封面+图集）；超出部分自动分批续审，不会丢弃 */
     maxImages: Number(read('OPENMODERATE_MAX_IMAGES') ?? 30) || 30,
-    /** NSFW 判定命中即标记 isNsfw 的违规类别（openmoderate 的 name/parent） */
-    nsfwLabels: (read('OPENMODERATE_NSFW_LABELS') ?? 'nudity,sexual,nsfw')
+    /**
+     * 额外升格为 NSFW 的类别（openmoderate 的 name/parent，按段精确匹配）。
+     *
+     * 默认只列「擦边以上」的性相关类别：
+     *   nudity / sexual_activity / sexual_display —— parent 均为 explicit。
+     * 刻意不含 suggestive（擦边）与 nsfw 之类的空词（服务并不产出 nsfw 类别）。
+     */
+    nsfwLabels: (read('OPENMODERATE_NSFW_LABELS') ?? 'nudity,sexual_activity,sexual_display')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),

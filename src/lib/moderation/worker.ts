@@ -244,14 +244,17 @@ async function runJob(jobId: bigint): Promise<void> {
       }
 
       progress.images.push({ url, ok: true, isSafe: r.isSafe, violations: r.violations });
-      // NSFW 判定：PARTIAL(部分暴露)/EXPLICIT(明确裸露) 才算；SUGGESTIVE(擦边)/SAFE 不算。
-      // 两条路径：① 单条违规按等级+精确匹配的标签判定 ② 整图归类后的最高等级判定。
-      if (!r.isSafe && r.violations.some((v) => isNsfwViolation(v, nsfwLabels, moderationOptions))) {
-        progress.imageNsfw = true;
-      }
-      // 回填媒体库：该图暴露等级（明确裸露 / 部分暴露 / 擦边 / 安全）
+
+      // NSFW 判定（边界）：以「超阈值违规」为主体，擦边及以上分类决定是否标记。
+      //   PARTIAL(部分暴露) / EXPLICIT(明确裸露) → 算 NSFW
+      //   SUGGESTIVE(擦边) / SAFE / 暴力血腥等非性相关 → 不算
+      // 判定只看 violations：labels 是全量噪声（纯色图 nudity 也能到 0.29），不参与定档。
       const cls = classifyExposure(r.violations, moderationOptions);
       if (isNsfwLevel(cls.exposure)) progress.imageNsfw = true;
+      // 兜底：后台自定义 nsfwLabels 或 parent 缺失时按名称升格
+      if (r.violations.some((v) => isNsfwViolation(v, nsfwLabels, moderationOptions))) {
+        progress.imageNsfw = true;
+      }
       // 必须 await：否则媒体库可能一直停留在 UNREVIEWED（旧实现 fire-and-forget 且只 updateMany）
       await applyModerationToMedia(url, r.violations, moderationOptions, Number(article.id)).catch(
         (error) => console.warn('[moderation] 回填媒体库失败', url, error),
