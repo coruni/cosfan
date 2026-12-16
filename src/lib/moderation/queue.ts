@@ -21,8 +21,10 @@ export interface EnqueueResult {
  * 入队一条文章审核任务。
  *
  * - 审核未配置 → 不建任务，返回 skipped（发布流程完全不受影响）
- * - 同一篇文章已有 PENDING/RUNNING 任务 → 复用，不重复堆任务
- *   （文章被反复编辑保存时，避免队列里堆一串过期的审核）
+ * - 同一篇文章已有 PENDING 任务 → 复用，不重复堆任务
+ * - 已有 RUNNING 任务 → **不复用，另建一条 PENDING**：正在跑的任务读取的是旧快照，
+ *   若文章在运行期间被修改（新增/替换图片），必须靠这条后续任务补审。
+ *   （worker 间是串行消费的，PENDING 任务会在当前任务结束后按最新内容执行）
  */
 export async function enqueueArticleModeration(articleId: number): Promise<EnqueueResult> {
   if (!isModerationConfigured()) {
@@ -36,7 +38,7 @@ export async function enqueueArticleModeration(articleId: number): Promise<Enque
     const existing = await db.moderationJob.findFirst({
       where: {
         articleId: BigInt(articleId),
-        status: { in: ['PENDING', 'RUNNING'] },
+        status: 'PENDING',
       },
       orderBy: { id: 'desc' },
     });

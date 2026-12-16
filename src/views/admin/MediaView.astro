@@ -266,6 +266,16 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
                     📄 {m.articleTitle}
                   </div>
                 )}
+                {m.articleId && m.exposure === 'UNREVIEWED' && (
+                  <button
+                    type="button"
+                    data-requeue-article={m.articleId}
+                    data-locale={locale}
+                    class="bg-muted text-muted-foreground w-full rounded px-2 py-1 text-xs hover:opacity-80 disabled:opacity-50"
+                  >
+                    {isZh ? '重新审核文章图片' : 'Re-review article images'}
+                  </button>
+                )}
               </div>
             </div>
           ))}
@@ -402,6 +412,33 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
       bumpStat('baked', next ? 1 : -1);
       bumpStat('original', next ? -1 : 1);
       window.toast?.(r.message ?? (zh ? '已更新烘焙标记' : 'Baked flag updated'), 'success');
+    });
+  });
+
+  // 单张未审图 → 重审其所属文章（复用审核队列，文章全部图片按批补齐）
+  document.querySelectorAll<HTMLButtonElement>('[data-requeue-article]').forEach((btn) => {
+    btn.addEventListener('click', async () => {
+      const articleId = Number(btn.dataset.requeueArticle);
+      const zh = btn.dataset.locale !== 'en';
+      if (!articleId) return;
+      btn.disabled = true;
+      try {
+        const res = await fetch('/api/admin/moderation', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json', Accept: 'application/json' },
+          body: JSON.stringify({ _action: 'requeue', articleId }),
+        });
+        const r = (await res.json().catch(() => null)) as { ok?: boolean; message?: string } | null;
+        if (!res.ok || !r?.ok) {
+          window.toast?.(r?.message ?? (zh ? '操作失败' : 'Failed'), 'error');
+          btn.disabled = false;
+          return;
+        }
+        window.toast?.(r.message ?? (zh ? '已加入审核队列' : 'Queued for moderation'), 'success');
+      } catch {
+        window.toast?.(zh ? '操作失败' : 'Failed', 'error');
+        btn.disabled = false;
+      }
     });
   });
 

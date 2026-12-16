@@ -4,4 +4,4 @@
 export { isModerationConfigured, moderateImageBase64 } from './client';
 export type { ModerationResult, ModerationViolation } from './client';
 export { enqueueArticleModeration, moderationQueueStats } from './queue';
-export { startModerationWorker, stopModerationWorker } from './worker';
+export { startModerationWorker, stopModerationWorker, reapStaleModerationJobs } from './worker';

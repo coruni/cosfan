@@ -96,7 +96,7 @@ export const env = {
     apiKey: read('OPENMODERATE_API_KEY') ?? '',
     /** 审核 worker 是否随站点进程启动（默认开，可独立进程关闭） */
     worker: (read('OPENMODERATE_WORKER') ?? 'true') !== 'false',
-    /** 单篇最多审核多少张图（含封面+图集），避免超大图集拖垮队列 */
+    /** 每批最多审核多少张图（含封面+图集）；超出部分自动分批续审，不会丢弃 */
     maxImages: Number(read('OPENMODERATE_MAX_IMAGES') ?? 30) || 30,
     /** NSFW 判定命中即标记 isNsfw 的违规类别（openmoderate 的 name/parent） */
     nsfwLabels: (read('OPENMODERATE_NSFW_LABELS') ?? 'nudity,sexual,nsfw')

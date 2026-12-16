@@ -2409,7 +2409,8 @@ export async function adminRequest<T>(
         });
         await cacheDel(cacheKey.article(id), cacheKey.articleList(''));
         // 把封面 + 图集登记进媒体库（幂等；显式传入 articleId 以确保回链正确）
-        void registerSavedArticleMedia(id, body.cover, images).catch(() => {});
+        // await：确保媒体记录先于审核回填存在（worker 侧 upsert 兜底，这里避免竞态）
+        await registerSavedArticleMedia(id, body.cover, images).catch(() => {});
         // 发布/编辑后：仅当状态为 PUBLISHED 时入队审核。
         // 不 await —— 入队自身是毫秒级 DB 写入，但仍 fire-and-forget 兜住任何异常，
         // 确保审核链路的任何问题都不会影响发布响应。
@@ -2436,7 +2437,7 @@ export async function adminRequest<T>(
         },
       });
       await cacheDel(cacheKey.articleList(''));
-      void registerSavedArticleMedia(Number(row.id), body.cover, images).catch(() => {});
+      await registerSavedArticleMedia(Number(row.id), body.cover, images).catch(() => {});
       if (String(body.status ?? 'DRAFT') === 'PUBLISHED') {
         void enqueueArticleModeration(Number(row.id)).catch(() => {});
       }

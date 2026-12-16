@@ -2,7 +2,8 @@
 chcp 65001 >nul
 setlocal enabledelayedexpansion
 set "SCRIPT=%~dp0pack_tool.py"
-rem 支持: 拖拽文件/文件夹进窗口, 多选, 压缩包(7z/zip/rar...)解压后打包
+rem 支持: Telegram下载(telethon) / 拖拽 / 多选 / 压缩包解压 / 001重命名 / 去备注 / avif副本 / 双层7z+LZ4
+rem 注意: Telegram 下载需要 telethon (已装在 Python315)
 
 rem --- 0) 优先用已装 tkinter 的常见独立 Python ---
 if exist "%LOCALAPPDATA%\Programs\Python\Python315\python.exe" (

@@ -79,36 +79,51 @@ export async function registerMediaAsset(input: RegisterMediaInput): Promise<num
   }
 }
 
-/** 按 url 批量登记（文章封面 + 图集用） */
+/** 按 url 批量登记（文章封面 + 图集用）；分小批并发 upsert，避免大图集串行拖慢且保证 await 完成 */
 export async function registerMediaBatch(
   urls: Array<{ url: string; role: 'COVER' | 'GALLERY' }>,
   articleId: number,
 ): Promise<void> {
-  for (const item of urls) {
-    if (!item.url) continue;
-    await registerMediaAsset({ url: item.url, role: item.role, articleId });
+  const items = urls.filter((item) => item.url);
+  const CHUNK = 10;
+  for (let i = 0; i < items.length; i += CHUNK) {
+    await Promise.all(
+      items.slice(i, i + CHUNK).map((item) =>
+        registerMediaAsset({ url: item.url, role: item.role, articleId }),
+      ),
+    );
   }
 }
 
-/** 审核完单张图后回填暴露等级（options 为后台可调的审核精度参数） */
+/**
+ * 审核完单张图后回填暴露等级（options 为后台可调的审核精度参数）。
+ * 用 upsert：即使媒体登记还没跑完/失败，也能补建记录并写入 DONE，避免页面一直显示未审。
+ */
 export async function applyModerationToMedia(
   url: string,
   violations: ModerationViolation[],
   options?: Partial<ModerationOptions>,
+  articleId?: number,
 ): Promise<{ exposure: ExposureLevel; score: number } | null> {
   const db = getDb();
   if (!db || !url) return null;
 
   const { exposure, score } = classifyExposure(violations, options);
+  const patch = {
+    exposure,
+    exposureScore: score,
+    moderationStatus: 'DONE',
+    violations: violations.length ? JSON.stringify(violations) : null,
+  };
   try {
-    await db.mediaAsset.updateMany({
+    await db.mediaAsset.upsert({
       where: { url },
-      data: {
-        exposure,
-        exposureScore: score,
-        moderationStatus: 'DONE',
-        violations: violations.length ? JSON.stringify(violations) : null,
+      create: {
+        url,
+        ...patch,
+        ...(articleId ? { articleId: BigInt(articleId) } : {}),
       },
+      update: patch,
     });
     return { exposure, score };
   } catch (error) {

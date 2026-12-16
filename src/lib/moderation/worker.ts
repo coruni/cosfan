@@ -7,6 +7,10 @@
  * - 领取任务用 `updateMany where status=PENDING` 做乐观锁（多进程部署也不重复消费）。
  * - 失败按指数退避重试，超过上限置 FAILED，绝不无限重试。
  * - 审核发现 NSFW 命中 → 把 article.isNsfw 置 true（满足「明确 nsfw 图片内容标记 nsfw」）。
+ * - 单篇图片超过 `OPENMODERATE_MAX_IMAGES`（每批上限）时不截断丢弃：进度存在
+ *   `moderation_jobs.result`，任务放回 PENDING 分批续跑，直到所有图片都审完。
+ * - 文章在续跑间隙被修改（updatedAt 变化）时丢弃旧进度，按最新内容从头审。
+ * - 超过 STALE_RUNNING_MS 没有进展的 RUNNING 任务（worker 崩溃/进程重启遗留）会被回收为 PENDING。
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
@@ -19,6 +23,8 @@ import { loadModerationOptions, loadNsfwLabels } from '../media/options';
 
 const MAX_ATTEMPTS = 5;
 const POLL_INTERVAL_MS = 5_000;
+/** RUNNING 任务超过该时长没有任何进展（updatedAt 未变）视为 worker 已中断，回收为 PENDING */
+const STALE_RUNNING_MS = 5 * 60_000;
 
 let started = false;
 let ticking = false;
@@ -30,6 +36,15 @@ interface JobResultImage {
   isSafe: boolean;
   violations: ModerationViolation[];
   error?: string;
+}
+
+/** 分批审核进度快照：任务 RUNNING / 续跑 PENDING 期间存放在 moderation_jobs.result */
+interface JobProgress {
+  __progress: 1;
+  articleUpdatedAt: string;
+  cursor: number;
+  imageNsfw: boolean;
+  images: JobResultImage[];
 }
 
 /** 把 URL 读成 base64；支持本地 /uploads/*、绝对 http(s)、data: 三种来源 */
@@ -68,7 +83,95 @@ function isNsfwViolation(v: ModerationViolation, labels: string[]): boolean {
   });
 }
 
-/** 处理单个任务；返回是否成功 */
+/** 待审图片集合：封面 + 图集（去重，不再截断；分批由调用方控制） */
+export function articleModerationUrls(article: {
+  cover: string | null;
+  images: Array<{ url: string }>;
+}): string[] {
+  const urls: string[] = [];
+  if (article.cover) urls.push(article.cover);
+  for (const img of article.images) if (img.url) urls.push(img.url);
+  return [...new Set(urls)];
+}
+
+function parseProgress(result: string | null): JobProgress | null {
+  if (!result) return null;
+  try {
+    const obj = JSON.parse(result) as Partial<JobProgress> | null;
+    if (!obj || obj.__progress !== 1) return null;
+    if (
+      typeof obj.articleUpdatedAt !== 'string' ||
+      !Number.isInteger(obj.cursor) ||
+      !Array.isArray(obj.images)
+    ) {
+      return null;
+    }
+    return {
+      __progress: 1,
+      articleUpdatedAt: obj.articleUpdatedAt,
+      cursor: Math.max(0, obj.cursor as number),
+      imageNsfw: Boolean(obj.imageNsfw),
+      images: obj.images as JobResultImage[],
+    };
+  } catch {
+    return null;
+  }
+}
+
+/** 持久化进度快照（只在任务仍由本进程持有 RUNNING 时写入；同时刷新 updatedAt 防被回收） */
+async function saveProgress(jobId: bigint, progress: JobProgress): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+  try {
+    await db.moderationJob.updateMany({
+      where: { id: jobId, status: 'RUNNING' },
+      data: { result: JSON.stringify(progress) },
+    });
+  } catch (error) {
+    console.warn(`[moderation] 任务 ${jobId} 保存审核进度失败`, error);
+  }
+}
+
+/** 全部图片审完：写结论、命中 NSFW 时标记文章、任务置 DONE */
+async function finishJob(
+  jobId: bigint,
+  articleId: bigint,
+  imageCount: number,
+  progress: JobProgress,
+  wasNsfw: boolean,
+): Promise<void> {
+  const db = getDb();
+  if (!db) return;
+
+  const summary = {
+    images: progress.images,
+    imageCount,
+    nsfw: progress.imageNsfw,
+    safe: progress.images.every((x) => (x.ok ? x.isSafe : true)),
+    at: new Date().toISOString(),
+  };
+
+  if (progress.imageNsfw && !wasNsfw) {
+    await db.article.update({
+      where: { id: articleId },
+      data: { isNsfw: true },
+    });
+    await cacheDel(cacheKey.article(Number(articleId)), cacheKey.articleList(''));
+    console.info(`[moderation] 文章 ${articleId} 命中 NSFW，已标记 isNsfw=true`);
+  }
+
+  await db.moderationJob.updateMany({
+    where: { id: jobId, status: 'RUNNING' },
+    data: {
+      status: 'DONE',
+      result: JSON.stringify(summary),
+      error: null,
+      finishedAt: new Date(),
+    },
+  });
+}
+
+/** 处理单个任务的一批（超过每批上限时把任务放回队列继续下一批） */
 async function runJob(jobId: bigint): Promise<void> {
   const db = getDb();
   if (!db) return;
@@ -91,98 +194,96 @@ async function runJob(jobId: bigint): Promise<void> {
         title: true,
         cover: true,
         isNsfw: true,
+        updatedAt: true,
         images: { select: { url: true }, orderBy: { sort: 'asc' } },
       },
     });
     if (!article) throw new Error('文章不存在');
 
-    // 待审核图片集合：封面 + 图集（去重、限量）
-    const urls: string[] = [];
-    if (article.cover) urls.push(article.cover);
-    for (const img of article.images) if (img.url) urls.push(img.url);
-    const uniqueUrls = [...new Set(urls)].slice(0, env.moderation.maxImages);
+    const articleUpdatedAt = article.updatedAt.toISOString();
+    const uniqueUrls = articleModerationUrls(article);
+    // 每批上限：超出部分不截断，续跑下一批（见下方 PENDING 回队）
+    const batchSize = Math.max(1, env.moderation.maxImages);
 
-    const imageResults: JobResultImage[] = [];
-    let imageNsfw = false;
-    let fatalError: string | null = null;
-    // 达到烘焙阈值、需要生成模糊派生图的图片（循环后统一烘焙）
-    const bakeTargets: Array<{ url: string; articleId: number }> = [];
-    const blurThreshold = await loadBlurThreshold();
-    // 审核精度：置信度门槛 + 暴露等级关键字表（后台可调，改完立即生效）
-    const moderationOptions = await loadModerationOptions();
-    const nsfwLabels = await loadNsfwLabels(env.moderation.nsfwLabels);
+    // 续跑判定：进度里的文章快照与新快照一致才续跑，否则丢弃旧进度从头审
+    const saved = parseProgress(job.result);
+    const progress: JobProgress =
+      saved && saved.articleUpdatedAt === articleUpdatedAt
+        ? saved
+        : { __progress: 1, articleUpdatedAt, cursor: 0, imageNsfw: false, images: [] };
 
     if (uniqueUrls.length === 0) {
       // 没有图片：纯文字文章，跳过图片审核（openmoderate 是图片审核）
-      imageResults.push({ url: '', ok: true, isSafe: true, violations: [] });
+      progress.images = [{ url: '', ok: true, isSafe: true, violations: [] }];
+      await finishJob(jobId, article.id, 0, progress, article.isNsfw);
+      return;
     }
 
-    for (const url of uniqueUrls) {
+    // 审核精度：置信度门槛 + 暴露等级关键字表（后台可调，改完立即生效）
+    const blurThreshold = await loadBlurThreshold();
+    const moderationOptions = await loadModerationOptions();
+    const nsfwLabels = await loadNsfwLabels(env.moderation.nsfwLabels);
+
+    let processed = 0;
+    while (progress.cursor < uniqueUrls.length && processed < batchSize) {
+      const url = uniqueUrls[progress.cursor];
       const base64 = await urlToBase64(url);
       if (!base64) {
-        imageResults.push({ url, ok: false, isSafe: true, violations: [], error: '读取图片失败' });
+        progress.images.push({ url, ok: false, isSafe: true, violations: [], error: '读取图片失败' });
+        progress.cursor += 1;
+        processed += 1;
+        await saveProgress(jobId, progress);
         continue;
       }
+
       const r = await moderateImageBase64(base64, url);
       if (!r.ok) {
-        if (r.skipped) {
-          fatalError = '审核服务未配置';
-          break;
-        }
-        // 单张失败：记录但不整篇失败（可能是坏图）；网络级错误则整体重试
-        imageResults.push({ url, ok: false, isSafe: true, violations: [], error: r.message });
+        if (r.skipped) throw new Error('审核服务未配置');
+        // 网络级错误：保留已审进度、不推进 cursor，整任务退避重试（重试会重审这张）
         if (r.message && /请求失败|超时|timeout|ECONN/i.test(r.message)) {
-          fatalError = r.message;
-          break;
+          await saveProgress(jobId, progress);
+          throw new Error(r.message);
         }
+        // 单张失败（如坏图/服务对该图报错）：记录后跳过，不阻塞其余图片
+        progress.images.push({ url, ok: false, isSafe: true, violations: [], error: r.message });
+        progress.cursor += 1;
+        processed += 1;
+        await saveProgress(jobId, progress);
         continue;
       }
-      imageResults.push({ url, ok: true, isSafe: r.isSafe, violations: r.violations });
-      if (!r.isSafe && r.violations.some((v) => isNsfwViolation(v, nsfwLabels))) imageNsfw = true;
+
+      progress.images.push({ url, ok: true, isSafe: r.isSafe, violations: r.violations });
+      if (!r.isSafe && r.violations.some((v) => isNsfwViolation(v, nsfwLabels))) {
+        progress.imageNsfw = true;
+      }
       // 回填媒体库：该图暴露等级（明确裸露 / 部分暴露 / 擦边 / 安全）
       const cls = classifyExposure(r.violations, moderationOptions);
-      if (isNsfwLevel(cls.exposure)) imageNsfw = true;
-      void applyModerationToMedia(url, r.violations, moderationOptions).catch(() => {});
-      // 达到烘焙阈值 → 收集，循环结束后统一生成模糊派生图
+      if (isNsfwLevel(cls.exposure)) progress.imageNsfw = true;
+      // 必须 await：否则媒体库可能一直停留在 UNREVIEWED（旧实现 fire-and-forget 且只 updateMany）
+      await applyModerationToMedia(url, r.violations, moderationOptions, Number(article.id)).catch(
+        (error) => console.warn('[moderation] 回填媒体库失败', url, error),
+      );
+      // 达到烘焙阈值 → 生成模糊派生图（等完成再推进，重启后不会漏烤）
       if (isBakeEligible(cls.exposure, blurThreshold)) {
-        bakeTargets.push({ url, articleId: Number(article.id) });
+        await ensureBakedBatch([{ url, articleId: Number(article.id) }], blurThreshold).catch(() => {});
       }
+
+      progress.cursor += 1;
+      processed += 1;
+      await saveProgress(jobId, progress);
     }
 
-    if (fatalError) throw new Error(fatalError);
-
-    // 生成烘焙模糊图（worker 内 await，保证任务 DONE 时派生图已就绪；单张失败不影响整体）
-    if (bakeTargets.length > 0) {
-      await ensureBakedBatch(bakeTargets, blurThreshold).catch(() => {});
-    }
-
-    const summary = {
-      images: imageResults,
-      imageCount: uniqueUrls.length,
-      nsfw: imageNsfw,
-      safe: imageResults.every((x) => x.ok ? x.isSafe : true),
-      at: new Date().toISOString(),
-    };
-
-    // 命中 NSFW → 标记文章
-    if (imageNsfw && !article.isNsfw) {
-      await db.article.update({
-        where: { id: article.id },
-        data: { isNsfw: true },
+    if (progress.cursor < uniqueUrls.length) {
+      // 还有图片没审完：进度已落库，任务放回 PENDING 由下一轮接着审（attempts 归零，不算重试失败）
+      await saveProgress(jobId, progress);
+      await db.moderationJob.updateMany({
+        where: { id: jobId, status: 'RUNNING' },
+        data: { status: 'PENDING', attempts: 0, runAt: new Date(), error: null },
       });
-      await cacheDel(cacheKey.article(Number(article.id)), cacheKey.articleList(''));
-      console.info(`[moderation] 文章 ${article.id} 命中 NSFW，已标记 isNsfw=true`);
+      return;
     }
 
-    await db.moderationJob.update({
-      where: { id: jobId },
-      data: {
-        status: 'DONE',
-        result: JSON.stringify(summary),
-        error: null,
-        finishedAt: new Date(),
-      },
-    });
+    await finishJob(jobId, article.id, uniqueUrls.length, progress, article.isNsfw);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const current = await db.moderationJob.findUnique({ where: { id: jobId }, select: { attempts: true } });
@@ -206,6 +307,24 @@ async function runJob(jobId: bigint): Promise<void> {
   }
 }
 
+/** 回收超时无进展的 RUNNING 任务（进程崩溃/重启遗留），否则后续入队会因去重永远不再审 */
+export async function reapStaleModerationJobs(): Promise<number> {
+  const db = getDb();
+  if (!db) return 0;
+  try {
+    const cutoff = new Date(Date.now() - STALE_RUNNING_MS);
+    const result = await db.moderationJob.updateMany({
+      where: { status: 'RUNNING', updatedAt: { lt: cutoff } },
+      data: { status: 'PENDING', attempts: 0, error: '任务超时回收，已重新入队', runAt: new Date() },
+    });
+    if (result.count > 0) console.warn(`[moderation] 回收 ${result.count} 个超时 RUNNING 任务`);
+    return result.count;
+  } catch (error) {
+    console.warn('[moderation] 回收超时任务失败', error);
+    return 0;
+  }
+}
+
 /** 取下一批到期任务并逐个处理 */
 async function tick(): Promise<void> {
   if (ticking) return;
@@ -213,6 +332,7 @@ async function tick(): Promise<void> {
   try {
     const db = getDb();
     if (!db) return;
+    await reapStaleModerationJobs();
     const due = await db.moderationJob.findMany({
       where: { status: 'PENDING', runAt: { lte: new Date() } },
       orderBy: { runAt: 'asc' },

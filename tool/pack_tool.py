@@ -30,9 +30,26 @@ import threading
 from pathlib import Path
 
 import tkinter as tk
-from tkinter import ttk, filedialog, messagebox
+from tkinter import ttk, filedialog, messagebox, simpledialog
 
-APP_TITLE = "图包打包工具  -  拖拽/多选 / 解压 / 001重命名 / 去备注 / avif副本 / 双层7z+LZ4"
+try:
+    import tg_download as tg
+except Exception:  # noqa: BLE001
+    tg = None
+
+APP_TITLE = "图包打包工具  -  TG下载 / 拖拽 / 解压 / 001重命名 / 去备注 / avif副本 / 双层7z+LZ4"
+
+
+def _fmt_size(n):
+    """字节数转人类可读体积, 用于下载进度显示。"""
+    try:
+        n = float(n)
+    except (TypeError, ValueError):
+        return "?"
+    for unit in ("B", "KB", "MB", "GB"):
+        if n < 1024 or unit == "GB":
+            return f"{n:.0f}{unit}" if unit == "B" else f"{n:.1f}{unit}"
+        n /= 1024
 
 ROOT = Path(__file__).resolve().parent.parent
 TOOL_DIR = Path(__file__).resolve().parent
@@ -561,6 +578,8 @@ class App:
         root.minsize(720, 520)
 
         self.q = queue.Queue()
+        self.code_answer = queue.Queue()  # 验证码/密码回调: 线程等待, 主线程填入
+        self.tg_busy = False
         self.running = False
         self.entries = []
         self.sevenzip = find_sevenzip()
@@ -575,8 +594,24 @@ class App:
     def _build_ui(self):
         pad = {"padx": 8, "pady": 5}
 
-        main = ttk.Frame(self.root)
-        main.pack(fill="both", expand=True, padx=10, pady=10)
+        # 主区域放进带垂直滚动条的容器: 面板较多, 保证底部内容(日志等)可达
+        canvas = tk.Canvas(self.root, highlightthickness=0, bd=0)
+        vbar = ttk.Scrollbar(self.root, orient="vertical", command=canvas.yview)
+        vbar.pack(side="right", fill="y")
+        canvas.pack(side="left", fill="both", expand=True)
+        canvas.configure(yscrollcommand=vbar.set)
+        main = ttk.Frame(canvas)
+        win_id = canvas.create_window((0, 0), window=main, anchor="nw")
+        main.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
+        canvas.bind("<Configure>", lambda e: canvas.itemconfig(win_id, width=e.width))
+
+        def _on_mousewheel(event):
+            # 列表/日志/输入框交给自身处理, 其余区域滚动主界面
+            if event.widget.winfo_class() in (
+                    "Listbox", "Text", "Entry", "TEntry", "TCombobox", "Spinbox", "TSpinbox"):
+                return
+            canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+        canvas.bind_all("<MouseWheel>", _on_mousewheel)
 
         # ---- 条目列表 ----
         f_in = ttk.LabelFrame(main, text="1. 待处理条目 (文件夹 / 压缩包 / 散文件, 可拖进窗口, 可多选)")
@@ -594,6 +629,75 @@ class App:
         ttk.Button(btns, text="添加文件夹", command=self._add_folder, width=12).pack(pady=2)
         ttk.Button(btns, text="移除选中", command=self._remove_selected, width=12).pack(pady=2)
         ttk.Button(btns, text="清空", command=self._clear_entries, width=12).pack(pady=2)
+        # 主处理按钮放在首屏(列表右侧), 避免窗口内容多时被挤到可视区外
+        self.btn_run = ttk.Button(btns, text="开始打包", command=self._run, width=12)
+        self.btn_run.pack(pady=(10, 2), ipady=4)
+        self.var_status = tk.StringVar(value="就绪")
+        ttk.Label(btns, textvariable=self.var_status, foreground="#666",
+                  wraplength=90, justify="center").pack(pady=2)
+
+        # ---- Telegram 下载 ----
+        f_tg = ttk.LabelFrame(main, text="Telegram 下载 (可选, 下载后自动加入上方列表)")
+        f_tg.pack(fill="x", **pad)
+        tg_row1 = ttk.Frame(f_tg)
+        tg_row1.pack(fill="x", padx=8, pady=(6, 2))
+        ttk.Label(tg_row1, text="api_id:").pack(side="left")
+        self.var_tg_id = tk.StringVar()
+        ttk.Entry(tg_row1, textvariable=self.var_tg_id, width=12).pack(side="left", padx=(2, 8))
+        ttk.Label(tg_row1, text="api_hash:").pack(side="left")
+        self.var_tg_hash = tk.StringVar()
+        ttk.Entry(tg_row1, textvariable=self.var_tg_hash, width=26, show="*").pack(side="left", padx=2)
+        ttk.Label(tg_row1, text="手机号:").pack(side="left", padx=(8, 2))
+        self.var_tg_phone = tk.StringVar()
+        ttk.Entry(tg_row1, textvariable=self.var_tg_phone, width=16).pack(side="left", padx=2)
+        self.btn_tg_login = ttk.Button(tg_row1, text="登录", command=self._tg_login, width=7)
+        self.btn_tg_login.pack(side="left", padx=(8, 2))
+        self.var_tg_login = tk.StringVar(value="未登录")
+        self.lbl_tg_login = ttk.Label(tg_row1, textvariable=self.var_tg_login, foreground="#666")
+        self.lbl_tg_login.pack(side="left", padx=4)
+
+        tg_row2 = ttk.Frame(f_tg)
+        tg_row2.pack(fill="x", padx=8, pady=2)
+        ttk.Label(tg_row2, text="链接(每行一个, 频道或单条消息):").pack(side="left")
+        self.txt_tg_links = tk.Text(tg_row2, height=3, wrap="word")
+        self.txt_tg_links.pack(side="left", fill="x", expand=True, padx=(4, 4), pady=2)
+
+        tg_row3 = ttk.Frame(f_tg)
+        tg_row3.pack(fill="x", padx=8, pady=(2, 6))
+        ttk.Label(tg_row3, text="保存到:").pack(side="left")
+        self.var_tg_save = tk.StringVar(value=str(Path.home() / "Downloads" / "TG下载"))
+        ttk.Entry(tg_row3, textvariable=self.var_tg_save, width=40).pack(side="left", padx=(2, 4))
+        ttk.Button(tg_row3, text="浏览...", command=self._pick_tg_save, width=8).pack(side="left", padx=2)
+        ttk.Label(tg_row3, text="类型:").pack(side="left", padx=(10, 2))
+        self.var_tg_type = tk.StringVar(value="全部")
+        ttk.Combobox(tg_row3, textvariable=self.var_tg_type, width=8,
+                     values=["全部", "图片", "视频", "压缩包"],
+                     state="readonly").pack(side="left")
+        ttk.Label(tg_row3, text="上限:").pack(side="left", padx=(10, 2))
+        self.var_tg_limit = tk.StringVar(value="0")
+        ttk.Entry(tg_row3, textvariable=self.var_tg_limit, width=6).pack(side="left")
+        ttk.Label(tg_row3, text="(0不限)", foreground="#666").pack(side="left", padx=2)
+        self.var_tg_auto_pack = tk.BooleanVar(value=True)
+        self.btn_tg_dl = ttk.Button(
+            tg_row3,
+            text="下载并打包" if self.var_tg_auto_pack.get() else "下载并加入列表",
+            command=self._tg_download)
+        self.btn_tg_dl.pack(side="right", padx=(8, 0))
+        ttk.Checkbutton(tg_row3, text="下载后自动打包本次",
+                        variable=self.var_tg_auto_pack,
+                        command=self._refresh_tg_dl_btn).pack(side="right", padx=(4, 0))
+
+        # 下载进度行: 文字 + 进度条(按单个文件字节百分比)
+        tg_row4 = ttk.Frame(f_tg)
+        tg_row4.pack(fill="x", padx=8, pady=(2, 6))
+        self.var_tg_prog_text = tk.StringVar(value="空闲")
+        ttk.Label(tg_row4, textvariable=self.var_tg_prog_text,
+                  foreground="#666", anchor="w").pack(side="left", fill="x", expand=True)
+        self.tg_prog = ttk.Progressbar(tg_row4, mode="determinate",
+                                       maximum=100, value=0, length=170)
+        self.tg_prog.pack(side="right", padx=(6, 0))
+        if tg is None:
+            self.var_tg_login.set("telethon 未安装")
 
         # ---- 密码 ----
         f_pwd = ttk.LabelFrame(main, text="2. 内层 7z 密码 (留空则不加密)")
@@ -667,13 +771,6 @@ class App:
             foreground=("green" if self.sevenzip else "red"),
         )
         self.lbl_7z.pack(anchor="w")
-        f_run = ttk.Frame(main)
-        f_run.pack(fill="x", **pad)
-        self.btn_run = ttk.Button(f_run, text="开始打包", command=self._run)
-        self.btn_run.pack(side="left", ipadx=10, ipady=4)
-        self.var_status = tk.StringVar(value="就绪")
-        ttk.Label(f_run, textvariable=self.var_status).pack(side="left", padx=10)
-
         # ---- 日志 ----
         f_log = ttk.LabelFrame(main, text="日志")
         f_log.pack(fill="both", expand=True, **pad)
@@ -743,6 +840,148 @@ class App:
         if f:
             self.var_ffmpeg.set(f)
 
+    # ---- Telegram 下载 ----
+    def _pick_tg_save(self):
+        d = filedialog.askdirectory(title="选择 Telegram 下载保存目录")
+        if d:
+            self.var_tg_save.set(d)
+
+    def _tg_client(self):
+        """用 GUI 输入构造 TGClient; 凭证缺失抛 ValueError。"""
+        if tg is None:
+            raise ValueError("telethon 未安装, 请联系维护者。")
+        return tg.TGClient(
+            self.var_tg_id.get().strip(),
+            self.var_tg_hash.get().strip(),
+            self.var_tg_phone.get().strip(),
+            tg.DEFAULT_SESSION_DIR / "session",
+            self._log,
+        )
+
+    def _ask_code_on_main(self, kind):
+        """主线程弹窗问验证码/密码, 结果放 code_answer 供工作线程取。"""
+        if kind == "password":
+            ans = simpledialog.askstring("两步验证", "请输入账号两步验证密码:",
+                                         show="*", parent=self.root)
+        else:
+            ans = simpledialog.askstring("验证码", "请输入 Telegram 发来的验证码:",
+                                         parent=self.root)
+        self.code_answer.put(ans or "")
+
+    def _wait_answer(self):
+        """工作线程调用: 等待主线程把验证码/密码放进队列。"""
+        return self.code_answer.get()
+
+    def _tg_login(self):
+        if self.tg_busy:
+            return
+        try:
+            client = self._tg_client()
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Telegram", str(exc))
+            return
+        self.tg_busy = True
+        self.btn_tg_login.configure(state="disabled", text="登录中...")
+        self.var_tg_login.set("连接中...")
+        self._log("[TG] 正在检查登录状态...")
+
+        def code_cb():
+            self.q.put(("ask_code", "code"))   # 通知主线程弹窗
+            return self._wait_answer()          # 阻塞等用户输入
+
+        def pwd_cb():
+            self.q.put(("ask_code", "password"))
+            return self._wait_answer()
+
+        def work():
+            try:
+                if client.is_authorized():
+                    self.q.put(("tg_login_ok", "已登录 (session 复用)"))
+                    return
+                # login 内部统一发码, 再通过回调取验证码/密码
+                client.login(code_cb, pwd_cb)
+                self.q.put(("tg_login_ok", "登录成功"))
+            except Exception as exc:  # noqa: BLE001
+                self.q.put(("tg_login_fail", str(exc)[:200]))
+            finally:
+                try:
+                    client.client.disconnect()
+                except Exception:  # noqa: BLE001
+                    pass
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _refresh_tg_dl_btn(self):
+        if self.tg_busy:
+            return
+        text = "下载并打包" if self.var_tg_auto_pack.get() else "下载并加入列表"
+        self.btn_tg_dl.configure(text=text)
+
+    def _tg_download(self):
+        if self.tg_busy:
+            return
+        raw = self.txt_tg_links.get("1.0", "end")
+        links = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+        if not links:
+            messagebox.showerror("错误", "请填写至少一个 Telegram 链接。")
+            return
+        try:
+            client = self._tg_client()
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Telegram", str(exc))
+            return
+        save_dir = self.var_tg_save.get().strip().strip('"')
+        if not save_dir:
+            messagebox.showerror("错误", "请选择下载保存目录。")
+            return
+        try:
+            typ = self.var_tg_type.get()
+            type_filter = tg.TYPE_FILTERS.get(typ)
+            limit = int(self.var_tg_limit.get().strip() or "0")
+        except Exception:  # noqa: BLE001
+            messagebox.showerror("错误", "数量上限需为整数(0=不限)。")
+            return
+
+        self.tg_busy = True
+        self.btn_tg_dl.configure(state="disabled", text="下载中...")
+        self.tg_prog["value"] = 0
+        self.var_tg_prog_text.set("准备中...")
+        self._log(f"[TG] 开始下载 {len(links)} 个链接 -> {save_dir}")
+
+        # 字节进度回调: 时间节流(约每 80ms 一次), 但 100% 完成那条必发。
+        # telethon 在下载线程里高频回调, 直接入队会刷爆 UI 队列。
+        import time as _time
+        _last = [0.0]
+
+        def dl_progress(received, total, fname, done_count):
+            now = _time.monotonic()
+            finished = bool(total) and received >= total
+            if not finished and now - _last[0] < 0.08:
+                return
+            _last[0] = now
+            self.q.put(("tg_progress", (received, total, fname, done_count)))
+
+        def code_cb():
+            self.q.put(("ask_code", "code"))
+            return self._wait_answer()
+
+        def pwd_cb():
+            self.q.put(("ask_code", "password"))
+            return self._wait_answer()
+
+        def work():
+            try:
+                got = client.download(
+                    links, save_dir, type_filter=type_filter, limit=limit,
+                    code_callback=code_cb, password_callback=pwd_cb,
+                    progress_callback=dl_progress,
+                )
+                self.q.put(("tg_dl_done", got))
+            except Exception as exc:  # noqa: BLE001
+                self.q.put(("tg_dl_fail", str(exc)[:200]))
+
+        threading.Thread(target=work, daemon=True).start()
+
     # ---- 日志 ----
     def _log(self, msg):
         self.q.put(("log", msg))
@@ -760,6 +999,51 @@ class App:
                     self.var_status.set(payload)
                 elif kind == "drop":
                     self._add_paths(payload)
+                elif kind == "ask_code":
+                    self._ask_code_on_main(payload)
+                elif kind == "tg_progress":
+                    received, total, fname, done_count = payload
+                    short = (fname or "?")[-42:]
+                    if total and total > 0:
+                        pct = min(100.0, received * 100.0 / total)
+                        self.tg_prog["value"] = pct
+                        size = f"{_fmt_size(received)}/{_fmt_size(total)}  {pct:.0f}%"
+                    else:
+                        size = _fmt_size(received)
+                    self.var_tg_prog_text.set(f"已下载 {done_count} 个 · {short} · {size}")
+                elif kind == "tg_login_ok":
+                    self.tg_busy = False
+                    self.btn_tg_login.configure(state="normal", text="登录")
+                    self.var_tg_login.set(payload)
+                    self.lbl_tg_login.configure(foreground="green")
+                    self._log(f"[TG] {payload}")
+                elif kind == "tg_login_fail":
+                    self.tg_busy = False
+                    self.btn_tg_login.configure(state="normal", text="登录")
+                    self.var_tg_login.set("登录失败")
+                    self.lbl_tg_login.configure(foreground="red")
+                    self._log(f"[TG] 登录失败: {payload}")
+                elif kind == "tg_dl_done":
+                    self.tg_busy = False
+                    self.btn_tg_dl.configure(state="normal")
+                    self.tg_prog["value"] = 100
+                    self.var_tg_prog_text.set(f"下载完成 · 共 {len(payload or [])} 个文件")
+                    files = payload or []
+                    dirs = sorted({str(Path(f).parent) for f in files})
+                    self._add_paths(dirs)
+                    self._refresh_tg_dl_btn()
+                    self._log(f"[TG] 下载完成: {len(files)} 个文件, 已加入 {len(dirs)} 个目录到列表。")
+                    if self.var_tg_auto_pack.get() and dirs and not self.running:
+                        self._log("[TG] 自动接入文件处理: 打包本次下载的目录 ...")
+                        self._start_pack(list(dirs), source="TG下载")
+                elif kind == "tg_dl_fail":
+                    self.tg_busy = False
+                    self.btn_tg_dl.configure(state="normal")
+                    self.tg_prog["value"] = 0
+                    self.var_tg_prog_text.set("下载失败")
+                    self._refresh_tg_dl_btn()
+                    self._log(f"[TG] 下载失败: {payload}")
+                    messagebox.showerror("Telegram 下载失败", payload)
                 elif kind == "done":
                     self.running = False
                     self.btn_run.configure(state="normal", text="开始打包")
@@ -769,12 +1053,18 @@ class App:
 
     # ---- 运行 ----
     def _run(self):
+        self._start_pack(list(self.entries), source="手动", clear_log=True)
+
+    def _start_pack(self, entries, source="手动", clear_log=True):
         if self.running:
+            if source != "手动":
+                self._log(f"[{source}] 当前有任务处理中, 本次未启动。")
             return
-        if not self.entries:
-            messagebox.showerror("错误", "请先添加要处理的条目(可拖拽进来)。")
+        if not entries:
+            if source == "手动":
+                messagebox.showerror("错误", "请先添加要处理的条目(可拖拽进来)。")
             return
-        if not all(os.path.exists(e) for e in self.entries):
+        if not all(os.path.exists(e) for e in entries):
             messagebox.showerror("错误", "有条目已不存在, 请移除后重试。")
             return
         if not self.sevenzip:
@@ -793,7 +1083,8 @@ class App:
                     "长边2000": 2000, "原尺寸": 0}
         avif_edge = edge_map.get(self.var_avif_edge.get(), 1080)
         edge_label = self.var_avif_edge.get()
-        msg = (f"共 {len(self.entries)} 个条目, 每个各出一个 .7z.lz4。\n"
+        prefix = f"[{source}] " if source != "手动" else ""
+        msg = (f"{prefix}共 {len(entries)} 个条目, 每个各出一个 .7z.lz4。\n"
                "文件夹内文件会被原地重命名为 001/002/... (打包后该文件夹被删除)。\n")
         if do_avif:
             msg += (f"同时生成 web 用 avif 副本到『名字_web/』"
@@ -813,14 +1104,15 @@ class App:
         unzip_pwd = self.var_unzip_pwd.get()
         self.running = True
         self.btn_run.configure(state="disabled", text="处理中...")
-        self.var_status.set("处理中...")
-        self.txt.configure(state="normal")
-        self.txt.delete("1.0", "end")
-        self.txt.configure(state="disabled")
+        self.var_status.set(f"处理中 ({source})...")
+        if clear_log:
+            self.txt.configure(state="normal")
+            self.txt.delete("1.0", "end")
+            self.txt.configure(state="disabled")
 
         t = threading.Thread(
             target=self._worker,
-            args=(list(self.entries), password, unzip_pwd, ffmpeg,
+            args=(list(entries), password, unzip_pwd, ffmpeg,
                   self.sevenzip, do_strip, delete, do_avif, avif_q, avif_speed,
                   avif_edge),
             daemon=True,
