@@ -24,11 +24,16 @@ const SORT_OPTIONS = [
 ] as const;
 const SORT_BY: Record<string, string> = { latest: 'createdAt', popular: 'views', likes: 'likes' };
 
-const articles = await getArticles({
-  page,
-  limit: PAGE_SIZE,
-  sortBy: SORT_BY[sort] ?? 'createdAt',
-});
+// 带上登录态：登录用户能看到 NSFW 条目（封面按「显示敏感内容」偏好决定原图/模糊图），
+// 匿名访客只看非 NSFW。签名里第二个参数是 auth，缺了它登录态就白搭。
+const articles = await getArticles(
+  {
+    page,
+    limit: PAGE_SIZE,
+    sortBy: SORT_BY[sort] ?? 'createdAt',
+  },
+  session.auth,
+);
 const total = articles.meta.total;
 const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 const basePath = localizePath('/discover', locale);

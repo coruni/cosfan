@@ -25,7 +25,6 @@ export const ROUTES = {
   PROFILE: '/profile',
   SETTINGS: '/settings',
   VIP: '/vip',
-  NSFW: '/nsfw',
   DISCOVER: '/discover',
   COSERS: '/cosers',
   DASHBOARD: '/dashboard',
@@ -48,7 +47,7 @@ export const PAGINATION = {
 } as const;
 
 /** 需要登录才能访问的路径前缀（不含语言前缀） */
-export const PROTECTED_PATHS = ['/profile', '/settings', '/wallet', '/dashboard', '/nsfw'];
+export const PROTECTED_PATHS = ['/profile', '/settings', '/wallet', '/dashboard'];
 
 /** 已登录用户不应再访问的路径 */
 export const AUTH_PATHS = ['/login', '/register'];

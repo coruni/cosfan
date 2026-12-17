@@ -8,9 +8,8 @@ import {
   type Locale,
 } from '@/lib/constants';
 
-/** 绝对不允许被搜索引擎收录的路径（成人分区 + 私密/后台页面） */
+/** 绝对不允许被搜索引擎收录的路径（私密/后台页面） */
 const NO_INDEX_PREFIXES = [
-  '/nsfw',
   '/download',
   '/profile',
   '/settings',

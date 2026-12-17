@@ -121,14 +121,26 @@ function articleQueryKey(prefix: string, query: object): string {
   return `${prefix}:${parts}`;
 }
 
-function articleWhere(query: ArticleQuery, publicOnly: boolean) {
+/**
+ * 列表查询条件。
+ *
+ * NSFW 可见性（这里曾是 bug 源头）：
+ * - `nsfw=1` → 只要 NSFW；`nsfw=0` → 只要非 NSFW（显式筛选优先）；
+ * - 未指定 → **已登录用户看全部**（图片由 applyNsfwBlurCovers 按「显示敏感内容」
+ *   偏好决定原图 / 烘焙模糊图），匿名访客只看非 NSFW（年龄门槛）。
+ *
+ * 早前无论是否登录都强制 `isNsfw=false`，导致审核标记过的文章从列表、
+ * 搜索结果、Coser 页、作品页里整体消失，只有登录后手动进 /nsfw 才找得到。
+ */
+function articleWhere(query: ArticleQuery, publicOnly: boolean, allowNsfw = false) {
   const where: Record<string, unknown> = {};
 
   if (publicOnly) where.status = 'PUBLISHED';
   else if (query.status) where.status = query.status;
 
   if (query.nsfw === '1') where.isNsfw = true;
-  else if (publicOnly) where.isNsfw = false;
+  else if (query.nsfw === '0') where.isNsfw = false;
+  else if (!allowNsfw) where.isNsfw = false;
 
   const coserId = intOf(query.coserId);
   const workId = intOf(query.workId);
@@ -197,7 +209,7 @@ export async function getArticles(
 
   const anonymous = !auth?.token;
   const loader = async () => {
-    const where = articleWhere(query, true);
+    const where = articleWhere(query, true, !anonymous);
     const [rows, total] = await Promise.all([
       db.article.findMany({
         where,
@@ -325,6 +337,9 @@ export async function getArticle(
     if (!row) return null;
     // 未发布内容仅登录用户（后台预览）可见
     if (row.status !== 'PUBLISHED' && !auth?.token) return null;
+    // NSFW 内容仅登录用户可见：匿名点进来直接 404，
+    // 与列表页（匿名不展示 NSFW）口径一致，不靠前端模糊兜底。
+    if (row.isNsfw && !auth?.token) return null;
     const flags = await personalFlags(auth, [row.id]);
     const article = M.mapArticle(row, flags.get(articleId)) as Article;
     // 按用户「显示敏感内容」偏好决定详情页原图 / 烘焙模糊图（仅详情页，列表封面不动）
@@ -382,31 +397,40 @@ export async function getArticleRecommendations(
   const articleId = intOf(id);
   if (!db || !articleId) return [];
 
-  return cached(cacheKey.articleRelated(`recommend-${articleId}`), 120, async () => {
-    const source = await db.article.findUnique({
-      where: { id: BigInt(articleId) },
-      select: { coserId: true, workId: true },
-    });
-    if (!source) return [];
+  // 登录用户可见 NSFW，匿名不可见 —— 结果不同，缓存键必须分开，
+  // 否则匿名请求会把「只有登录用户该看到的列表」写进缓存给所有人。
+  const allowNsfw = Boolean(auth?.token);
+  return cached(
+    cacheKey.articleRelated(`recommend-${articleId}-${allowNsfw ? 'all' : 'sfw'}`),
+    120,
+    async () => {
+      const source = await db.article.findUnique({
+        where: { id: BigInt(articleId) },
+        select: { coserId: true, workId: true },
+      });
+      if (!source) return [];
 
-    const rows = await db.article.findMany({
-      where: {
-        status: 'PUBLISHED',
-        isNsfw: false,
-        id: { not: BigInt(articleId) },
-        OR: [
-          source.coserId ? { coserId: source.coserId } : undefined,
-          source.workId ? { workId: source.workId } : undefined,
-        ].filter(Boolean) as object[],
-      },
-      include: ARTICLE_INCLUDE,
-      orderBy: { views: 'desc' },
-      take: 8,
-    });
+      const rows = await db.article.findMany({
+        where: {
+          status: 'PUBLISHED',
+          ...(allowNsfw ? {} : { isNsfw: false }),
+          id: { not: BigInt(articleId) },
+          OR: [
+            source.coserId ? { coserId: source.coserId } : undefined,
+            source.workId ? { workId: source.workId } : undefined,
+          ].filter(Boolean) as object[],
+        },
+        include: ARTICLE_INCLUDE,
+        orderBy: { views: 'desc' },
+        take: 8,
+      });
 
-    const flags = await personalFlags(auth, rows.map((row) => row.id));
-    return rows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
-  });
+      const flags = await personalFlags(auth, rows.map((row) => row.id));
+      const articles = rows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
+      await applyNsfwBlurCovers(articles, auth);
+      return articles;
+    },
+  );
 }
 
 export async function getArticleRelated(
@@ -416,6 +440,9 @@ export async function getArticleRelated(
   const db = getDb();
   const articleId = intOf(id);
   if (!db || !articleId) return { sameCharacter: [], sameWork: [] };
+
+  const allowNsfw = Boolean(auth?.token);
+  const visibility = allowNsfw ? {} : { isNsfw: false };
 
   const source = await db.article.findUnique({
     where: { id: BigInt(articleId) },
@@ -429,7 +456,7 @@ export async function getArticleRelated(
           where: {
             id: { not: BigInt(articleId) },
             status: 'PUBLISHED',
-            isNsfw: false,
+            ...visibility,
             characterId: source.characterId,
           },
           include: ARTICLE_INCLUDE,
@@ -442,7 +469,7 @@ export async function getArticleRelated(
           where: {
             id: { not: BigInt(articleId) },
             status: 'PUBLISHED',
-            isNsfw: false,
+            ...visibility,
             workId: source.workId,
           },
           include: ARTICLE_INCLUDE,
@@ -458,10 +485,13 @@ export async function getArticleRelated(
     all.map((row) => row.id),
   );
 
-  return {
-    sameCharacter: characterRows.map((row) => M.mapArticle(row, flags.get(Number(row.id)))),
-    sameWork: workRows.map((row) => M.mapArticle(row, flags.get(Number(row.id)))),
-  };
+  const sameCharacter = characterRows.map((row) =>
+    M.mapArticle(row, flags.get(Number(row.id))),
+  );
+  const sameWork = workRows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
+  await Promise.all([applyNsfwBlurCovers(sameCharacter, auth), applyNsfwBlurCovers(sameWork, auth)]);
+
+  return { sameCharacter, sameWork };
 }
 
 export async function searchArticles(
@@ -475,8 +505,10 @@ export async function searchArticles(
   if (!db || !keyword.trim()) return emptyPaged<Article>(limit);
 
   const match = { contains: keyword, mode: 'insensitive' as const };
+  // 搜索同样遵守「登录用户可见 NSFW」：否则被审核标记过的条目搜不到，
+  // 用户会以为文章丢了。匿名仍只搜非 NSFW。
   const where = {
-    ...articleWhere({ ...query }, true),
+    ...articleWhere({ ...query }, true, Boolean(auth?.token)),
     OR: [
       { title: match },
       { summary: match },
@@ -502,12 +534,10 @@ export async function searchArticles(
     auth,
     rows.map((row) => row.id),
   );
-  return paged(
-    rows.map((row) => M.mapArticle(row, flags.get(Number(row.id)))),
-    total,
-    page,
-    limit,
-  );
+  const articles = rows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
+  // 封面同样要按「显示敏感内容」偏好决定原图 / 烘焙图
+  await applyNsfwBlurCovers(articles, auth);
+  return paged(articles, total, page, limit);
 }
 
 // ---------------------------------------------------------------- 首页聚合

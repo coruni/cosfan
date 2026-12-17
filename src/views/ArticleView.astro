@@ -31,7 +31,8 @@ const auth = session.auth;
 const [recommendations, related, sidebarFallback, commentCount, comments] = await Promise.all([
   getArticleRecommendations(id, auth),
   getArticleRelated(id, auth),
-  getArticles({ page: 1, limit: 12 }),
+  // 兜底列表同样带登录态：登录用户可见 NSFW 条目，匿名只看非 NSFW
+  getArticles({ page: 1, limit: 12 }, auth),
   getCommentCount(id),
   getComments(id, { page: 1, limit: 50 }, session.isAuthenticated ? auth : undefined),
 ]);

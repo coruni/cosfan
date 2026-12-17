@@ -28,7 +28,13 @@ const url = Astro.url;
 const page = intParam(url, 'page', 1);
 
 // 该 Coser 的全部作品（最多 100 条，用于聚合标签）
-const articles = await getArticles({ coserId: Number(id), page: 1, limit: 100 });
+// 传 session.auth：登录用户才能拿到被审核标记为 NSFW 的条目，
+// 否则 Coser 页会「看起来少了几套」，与列表页数量对不上。
+const articles = await getArticles({
+  coserId: Number(id),
+  page: 1,
+  limit: 100,
+}, session.auth);
 const allArticles = articles.data;
 
 // 作品聚合
@@ -46,7 +52,7 @@ const topWork = topWorks[0];
 
 // 同样出过该作品的 Coser
 const relatedFromWork = topWork
-  ? await getArticles({ workId: topWork.id, page: 1, limit: 100 })
+  ? await getArticles({ workId: topWork.id, page: 1, limit: 100 }, session.auth)
   : { data: [], meta: { total: 0, page: 1, limit: 100 } };
 
 const relatedCosers = (() => {

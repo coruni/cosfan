@@ -71,12 +71,17 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
         .filter(Boolean)
     : [];
 
+  // 封面兜底：后台表单/采集没有显式填封面时 cover 为 null，
+  // 但图集第一张天然就是封面。统一在这里补上，
+  // 免得每个页面各自写 `cover || images[0]`（列表卡片写了、详情/下载/Coser 页漏写 → 空图位）。
+  const cover = String(row.cover ?? '').trim() || images[0] || null;
+
   return {
     id: toNum(row.id),
     title: String(row.title ?? ''),
     summary: row.summary ?? null,
     content: row.content ?? null,
-    cover: row.cover ?? null,
+    cover,
     images,
     imageCount: images.length,
     views: toNum(row.views),

@@ -181,7 +181,6 @@
     "settings": "设置",
     "discover": "发现",
     "list": "列表",
-    "nsfw": "NSFW",
     "openMenu": "打开菜单",
     "menu": "导航菜单",
     "language": "语言",
@@ -781,14 +780,6 @@
     "autoDescWithTags": "收录 {name} 全部 {count} 套 Cosplay 写真图集，包括 {tags} 等。",
     "browseHint": "在 {siteName} 在线浏览高清原图。",
     "backToCosers": "全部 Coser"
-  },
-  "nsfwPage": {
-    "title": "NSFW",
-    "description": "仅登录用户可见的 NSFW 内容",
-    "loginRequired": "该区域仅登录用户可访问",
-    "loginButton": "去登录",
-    "totalCount": "共 {count} 篇",
-    "empty": "暂无 NSFW 内容"
   },
   "discover": {
     "title": "发现",

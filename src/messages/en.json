@@ -181,7 +181,6 @@
     "settings": "Settings",
     "discover": "Discover",
     "list": "List",
-    "nsfw": "NSFW",
     "openMenu": "Open Menu",
     "menu": "Navigation Menu",
     "language": "Language",
@@ -781,14 +780,6 @@
     "autoDescWithTags": "All {count} Cosplay gallery sets by {name}, including {tags} and more.",
     "browseHint": "Browse high-definition originals on {siteName}.",
     "backToCosers": "All Cosers"
-  },
-  "nsfwPage": {
-    "title": "NSFW",
-    "description": "NSFW content, visible to logged-in users only",
-    "loginRequired": "This section is only available to logged-in users",
-    "loginButton": "Log in",
-    "totalCount": "{count} articles",
-    "empty": "No NSFW content yet"
   },
   "discover": {
     "title": "Discover",

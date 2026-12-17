@@ -72,18 +72,6 @@ const navClass = (active: boolean) =>
         </a>
       ))
     }
-    {
-      isAuthenticated && (
-        <a
-          href={linkTo('/nsfw')}
-          aria-current={isActive('/nsfw') ? 'page' : undefined}
-          class={navClass(isActive('/nsfw'))}
-        >
-          <Icon name="eye-off" size={20} />
-          {t('nav.nsfw')}
-        </a>
-      )
-    }
   </nav>
 
   <div class="border-t p-4">
@@ -135,18 +123,6 @@ const navClass = (active: boolean) =>
             {t(item.labelKey)}
           </a>
         ))
-      }
-      {
-        isAuthenticated && (
-          <a
-            href={linkTo('/nsfw')}
-            aria-current={isActive('/nsfw') ? 'page' : undefined}
-            class={navClass(isActive('/nsfw'))}
-          >
-            <Icon name="eye-off" size={20} />
-            {t('nav.nsfw')}
-          </a>
-        )
       }
     </nav>
     <div class="border-t p-4">
