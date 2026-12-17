@@ -4,9 +4,9 @@
  * 这些参数以前是写死在源码里的常量，改一次要改代码重新发版；
  * 现在挪到 configs 表，后台「系统设置 → 内容」改完立即生效。
  *
- *   content_moderation_min_confidence —— 审核置信度门槛（0~1，默认 0.3）
- *   content_moderation_labels        —— 暴露等级关键字表（JSON，可覆盖默认表）
- *   content_moderation_nsfw_labels   —— 命中即标记文章 NSFW 的类别（逗号分隔）
+ *   content_moderation_min_confidence —— 识别置信度门槛（0~1，默认 0.3）
+ *   content_moderation_labels        —— nsfwpy 类别 → 暴露等级映射表（JSON，可覆盖默认表）
+ *   content_moderation_nsfw_labels   —— 命中即标记文章 NSFW 的 nsfwpy 类别（逗号分隔）
  *   content_blur_sigma               —— 高斯模糊半径（px，默认 40）
  *   content_blur_pixelate            —— 像素化强度（缩到 1/N 再放大，0 = 关闭，默认 24）
  *   content_blur_quality             —— 烘焙图 webp 质量（默认 50）
@@ -50,7 +50,7 @@ async function readContentConfig(): Promise<Record<string, unknown>> {
   }
 }
 
-/** 读取审核判定参数（置信度门槛 + 等级关键字表） */
+/** 读取审核判定参数（置信度门槛 + nsfwpy 类别等级映射表） */
 export async function loadModerationOptions(): Promise<ModerationOptions> {
   const cfg = await readContentConfig();
   const minConfidence = num(
@@ -70,7 +70,7 @@ export async function loadModerationOptions(): Promise<ModerationOptions> {
 
 /**
  * 读取「命中即标记文章 NSFW」的类别列表。
- * 站点配置优先于环境变量 OPENMODERATE_NSFW_LABELS。
+ * 站点配置优先于环境变量 NSFWPY_NSFW_LABELS。
  */
 export async function loadNsfwLabels(fallback: string[]): Promise<string[]> {
   const cfg = await readContentConfig();

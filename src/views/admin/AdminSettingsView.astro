@@ -174,12 +174,12 @@ const contentModerationConfidence = (() => {
 const contentModerationLabelsState =
   configValueOf('content_moderation_labels').trim() === ''
     ? locale === 'zh'
-      ? '（内置）'
-      : ' (built-in)'
+      ? '（内置：porn/hentai→EXPLICIT，sexy→SUGGESTIVE）'
+      : ' (built-in: porn/hentai→EXPLICIT, sexy→SUGGESTIVE)'
     : '';
 const contentModerationNsfwLabels = (() => {
   const raw = configValueOf('content_moderation_nsfw_labels').trim();
-  return raw === '' ? 'nudity, sexual_activity, sexual_display（默认）' : raw;
+  return raw === '' ? 'porn, hentai（默认）' : raw;
 })();
 const blurMinExposure = (() => {
   const raw = configValueOf('content_nsfw_blur_min_exposure').trim().toUpperCase();
@@ -234,17 +234,17 @@ const blurMinExposure = (() => {
               data-moderation-policy
             >
               <p class="mb-1 font-semibold">
-                {locale === 'zh' ? '图片审核判定边界（openmoderate）' : 'Image moderation boundary (openmoderate)'}
+                {locale === 'zh' ? '图片审核判定边界（nsfwpy）' : 'Image moderation boundary (nsfwpy)'}
               </p>
               <p class="text-muted-foreground">
                 {locale === 'zh'
-                  ? '按审核服务返回的 parent 分级定档：explicit（nudity / sexual_activity）算 NSFW；suggestive（擦边）不算 NSFW；violence / hate / drugs / self_harm / substances 等非性相关类别不算 NSFW。置信度需同时超过站点门槛与类别自身阈值。'
-                  : 'Graded by the service parent field: explicit (nudity / sexual_activity) counts as NSFW; suggestive does not; violence / hate / drugs / self_harm / substances are not sexual and do not count. Confidence must pass both the site threshold and the category threshold.'}
+                  ? 'nsfwpy 返回 drawing / hentai / neutral / porn / sexy 五类概率：porn、hentai 归为 EXPLICIT（明确裸露，算 NSFW）；sexy 归为 SUGGESTIVE（擦边，不算 NSFW）；drawing / neutral 为安全。概率低于站点置信度门槛的类别直接忽略。'
+                  : 'nsfwpy returns five class scores: drawing / hentai / neutral / porn / sexy. porn and hentai map to EXPLICIT (counts as NSFW); sexy maps to SUGGESTIVE (does not count as NSFW); drawing / neutral are safe. Scores below the site confidence threshold are ignored.'}
               </p>
               <p class="text-muted-foreground mt-1">
                 {locale === 'zh'
-                  ? '当前：置信度门槛 {contentModerationConfidence} · 消歧关键字表{contentModerationLabelsState} · 升格 NSFW 类别 {contentModerationNsfwLabels} · 烘焙阈值 {blurMinExposure}'
-                  : 'Current: min confidence {contentModerationConfidence} · label table {contentModerationLabelsState} · NSFW labels {contentModerationNsfwLabels} · bake threshold {blurMinExposure}'}
+                  ? `当前：置信度门槛 ${contentModerationConfidence} · 类别映射表${contentModerationLabelsState} · 升格 NSFW 类别 ${contentModerationNsfwLabels} · 烘焙阈值 ${blurMinExposure}`
+                  : `Current: min confidence ${contentModerationConfidence} · category map${contentModerationLabelsState} · NSFW labels ${contentModerationNsfwLabels} · bake threshold ${blurMinExposure}`}
               </p>
             </div>
           )

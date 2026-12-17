@@ -1,29 +1,26 @@
-# ---------------------------------------------------------------- 内容审核（openmoderate）
-# 自托管图片审核服务。启动：
-#   docker compose up -d openmoderate
-# 首次启动会下载约 600MB 模型权重（fast 预设），之后完全离线运行。
+# ---------------------------------------------------------------- 内容审核（nsfwpy）
+# 自托管图片识别服务（https://github.com/HG-ha/nsfwpy）。启动：
+#   docker compose -f docker-compose.moderation.yml up -d
+# 镜像内置模型（/home/appuser/.cache/nsfwpy），启动即可离线推理；CPU 推理，无需 API Key。
 # 在 .env 里配置：
-#   OPENMODERATE_URL=http://127.0.0.1:8000
-#   OPENMODERATE_API_KEY=change-me        # 与下面保持一致
-#   OPENMODERATE_WORKER=true              # 站点进程内是否启动审核 worker
-#   OPENMODERATE_NSFW_LABELS=nudity,sexual_activity,sexual_display  # 命中这些类别即标记文章 isNsfw（擦边 suggestive 不算）
+#   NSFWPY_URL=http://127.0.0.1:8000
+#   NSFWPY_WORKER=true              # 站点进程内是否启动审核 worker
+#   NSFWPY_NSFW_LABELS=porn,hentai  # 命中这些类别即标记文章 isNsfw（sexy 擦边不算）
 services:
-  openmoderate:
-    image: ghcr.io/karammm/openmoderate:latest
-    container_name: cosfan-openmoderate
+  nsfwpy:
+    image: yiminger/nsfwpy
+    container_name: cosfan-nsfwpy
     restart: unless-stopped
     ports:
       - '8000:8000'
     environment:
-      # 端口可被其它机器访问时务必设置 API Key
-      OPENMODERATE_API_KEY: ${OPENMODERATE_API_KEY:-change-me}
-      # 模型预设：fast（默认，150M）/ balanced / accurate（更准更慢）
-      OPENMODERATE_PRESET: ${OPENMODERATE_PRESET:-fast}
-      # 默认关闭 URL 抓取，只接受 base64 / 上传，避免 SSRF
-      OPENMODERATE_ALLOW_URLS: 'false'
+      # 模型类型：d（默认）/ m2（mobilenet_v2，更快）/ i3（inception_v3，更准）
+      NSFWPY_MODEL_TYPE: ${NSFWPY_MODEL_TYPE:-d}
+      # 每推理 N 次清理会话缓存（内存/显存），0 关闭
+      NSFWPY_CLEANUP_INTERVAL: ${NSFWPY_CLEANUP_INTERVAL:-100}
     healthcheck:
       test: ['CMD', 'python', '-c', "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status==200 else 1)"]
       interval: 30s
       timeout: 5s
       retries: 3
-      start_period: 120s
+      start_period: 60s

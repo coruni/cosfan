@@ -1,7 +1,7 @@
 /**
- * 内容审核（openmoderate）统一出口。
+ * 内容审核（nsfwpy）统一出口。
  */
-export { isModerationConfigured, moderateImageBase64 } from './client';
+export { isModerationConfigured, moderateImageBase64, NSFWPY_CATEGORIES } from './client';
 export type { ModerationResult, ModerationViolation } from './client';
 export { enqueueArticleModeration, moderationQueueStats } from './queue';
 export { startModerationWorker, stopModerationWorker, reapStaleModerationJobs } from './worker';

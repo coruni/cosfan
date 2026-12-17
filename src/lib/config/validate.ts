@@ -2,7 +2,7 @@
  * 后台系统设置的取值校验。
  *
  * 背景：配置表可以存任意字符串，很多键是「读侧解析失败就静默回退默认值」。
- * 结果是管理员填了非法值（比如暴露等级关键字表写坏了 JSON、置信度填成 5、
+ * 结果是管理员填了非法值（比如暴露等级映射表写坏了 JSON、置信度填成 5、
  * 阈值填了不存在的等级），保存“成功”但实际完全不生效，还查不出原因。
  *
  * 这里把「保存时就拒绝」的校验集中到一个纯函数里：
@@ -11,8 +11,15 @@
  *
  * 纯函数、不依赖数据库，方便单测。
  */
-import { EXPOSURE_LEVELS, parseLabelRules } from '../media/exposure';
+import { MAPPABLE_LEVELS, normalizeLabel, parseLabelRules } from '../media/exposure';
 import { BLUR_THRESHOLD_VALUES } from '../media/bake';
+import {
+  NSFWPY_CATEGORIES,
+  NSFWPY_SAFE_CATEGORIES,
+  type NsfwpyCategory,
+} from '../moderation/categories';
+
+const CATEGORY_HINT = NSFWPY_CATEGORIES.join(' / ');
 
 /** 置信度类配置必须在 [0,1] */
 function checkUnitInterval(key: string, raw: string): string | null {
@@ -21,6 +28,10 @@ function checkUnitInterval(key: string, raw: string): string | null {
   if (!Number.isFinite(n)) return `${key} 必须是 0~1 之间的数字，实际为「${raw}」`;
   if (n < 0 || n > 1) return `${key} 必须落在 0~1，实际为 ${n}`;
   return null;
+}
+
+function isNsfwpyCategory(value: string): value is NsfwpyCategory {
+  return (NSFWPY_CATEGORIES as readonly string[]).includes(value);
 }
 
 /**
@@ -43,7 +54,7 @@ export function validateConfigItem(key: string, rawValue: string): string | null
     }
 
     case 'content_moderation_labels': {
-      // 留空 = 用内置表，合法
+      // 留空 = 用内置映射表，合法
       if (value.trim() === '') return null;
 
       // 先校验结构：必须是 JSON 对象
@@ -51,19 +62,19 @@ export function validateConfigItem(key: string, rawValue: string): string | null
       try {
         parsed = JSON.parse(value);
       } catch {
-        return `content_moderation_labels 需要 JSON，形如 {"PARTIAL":["topless"],"SUGGESTIVE":["bikini"],"EXPLICIT":["nudity"]}；当前值无法解析`;
+        return `content_moderation_labels 需要 JSON，形如 {"EXPLICIT":["porn","hentai"],"SUGGESTIVE":["sexy"]}；当前值无法解析`;
       }
       if (!parsed || typeof parsed !== 'object' || Array.isArray(parsed)) {
-        return 'content_moderation_labels 必须是 JSON 对象，形如 {"PARTIAL":[...],"EXPLICIT":[...]}';
+        return 'content_moderation_labels 必须是 JSON 对象，形如 {"EXPLICIT":["porn","hentai"],"SUGGESTIVE":["sexy"]}';
       }
 
       // 再校验等级键：拼错的键（如 EXPLICT）会被读取时静默忽略，必须明确拒绝
       const entries = Object.entries(parsed as Record<string, unknown>);
       const badKeys = entries
         .map(([k]) => k)
-        .filter((k) => !(EXPOSURE_LEVELS as readonly string[]).includes(k) || k === 'UNREVIEWED');
+        .filter((k) => !(MAPPABLE_LEVELS as readonly string[]).includes(k));
       if (badKeys.length > 0) {
-        return `content_moderation_labels 含非法等级键：${badKeys.join(', ')}（只允许 SAFE / SUGGESTIVE / PARTIAL / EXPLICIT）`;
+        return `content_moderation_labels 含非法等级键：${badKeys.join(', ')}（只允许 ${MAPPABLE_LEVELS.join(' / ')}）`;
       }
 
       // 词表必须是非空数组，否则该项配置等于没写
@@ -71,26 +82,47 @@ export function validateConfigItem(key: string, rawValue: string): string | null
         .filter(([, words]) => !Array.isArray(words) || words.length === 0)
         .map(([level]) => level);
       if (emptyLevels.length > 0) {
-        return `content_moderation_labels 中 ${emptyLevels.join(', ')} 的词表为空或不是数组`;
+        return `content_moderation_labels 中 ${emptyLevels.join(', ')} 的类别表为空或不是数组`;
       }
+
+      // 类别名必须是 nsfwpy 固定五类之一，拼错会静默不生效
+      const badWords: string[] = [];
+      for (const [, words] of entries) {
+        for (const word of words as unknown[]) {
+          const normalized = normalizeLabel(word);
+          if (!isNsfwpyCategory(normalized)) badWords.push(String(word));
+        }
+      }
+      if (badWords.length > 0) {
+        return `content_moderation_labels 含未知 nsfwpy 类别：${badWords.join(', ')}（可选 ${CATEGORY_HINT}）`;
+      }
+
       const rules = parseLabelRules(value);
       if (!rules) return 'content_moderation_labels 无法解析为有效规则表';
       return null;
     }
 
     case 'content_moderation_nsfw_labels': {
-      // 留空 = 用环境变量默认值，合法。填了则只允许形状正确的类别名
+      // 留空 = 用环境变量默认值（porn,hentai），合法
       if (value.trim() === '') return null;
       const items = value.split(',').map((s) => s.trim()).filter(Boolean);
       if (items.length === 0) return null;
-      const bad = items.filter((name) => !/^[a-zA-Z0-9_-]+$/.test(name));
-      if (bad.length > 0) {
-        return `content_moderation_nsfw_labels 含非法类别名：${bad.join(', ')}`;
+
+      const normalized = items.map((name) => normalizeLabel(name));
+      const unknown = items.filter((_, i) => !isNsfwpyCategory(normalized[i]));
+      if (unknown.length > 0) {
+        return `content_moderation_nsfw_labels 含未知 nsfwpy 类别：${unknown.join(', ')}（可选 ${CATEGORY_HINT}）`;
       }
-      // 擦边不升格 NSFW：命中 suggestive 会导致「擦边以上才算」的边界被破坏，明确拒绝
-      const sneaky = items.filter((n) => n.toLowerCase().replace(/[\s-]+/g, '_') === 'suggestive');
-      if (sneaky.length > 0) {
-        return `content_moderation_nsfw_labels 不能包含 suggestive（擦边不计 NSFW）`;
+      // 擦边不升格 NSFW：sexy 属 SUGGESTIVE，放进来会破坏「擦边不算 NSFW」的边界
+      if (normalized.includes('sexy')) {
+        return 'content_moderation_nsfw_labels 不能包含 sexy（sexy 属擦边，不计 NSFW；如需改判请调整 content_moderation_labels）';
+      }
+      // 安全类别没有升格意义
+      const safe = items.filter((_, i) =>
+        NSFWPY_SAFE_CATEGORIES.includes(normalized[i] as NsfwpyCategory),
+      );
+      if (safe.length > 0) {
+        return `content_moderation_nsfw_labels 不能包含安全类别：${safe.join(', ')}`;
       }
       return null;
     }

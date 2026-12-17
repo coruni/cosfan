@@ -27,7 +27,7 @@ import { pageContainer } from '@/lib/layout';
 const ctx = await pageContext(Astro);
 const { locale, t, session, config } = ctx;
 
-const { spotlight, ranked, latest, cosers, works, stats } = await getHomeFeed();
+const { spotlight, ranked, latest, cosers, works, stats } = await getHomeFeed(session.auth);
 
 const to = (path: string) => localizePath(path, locale);
 const hotListHref = withQuery(to('/discover'), { sort: 'popular' });

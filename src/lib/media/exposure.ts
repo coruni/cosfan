@@ -1,44 +1,35 @@
 /**
- * 暴露等级（图片状态分级）定义与映射。
+ * 暴露等级（图片状态分级）与 nsfwpy 识别结果的映射。
  *
  * 四级暴露程度，由弱到强：
  *   SAFE（安全） < SUGGESTIVE（擦边） < PARTIAL（部分暴露） < EXPLICIT（明确裸露）
  * 另加 UNREVIEWED（未审）作为初始态。
  *
- * ── 与 openmoderate 的对应关系（这是判定边界的唯一依据）────────────────
- * openmoderate 的 /v1/moderate/json 返回两类东西：
- *   violations[] —— 只有**超过自身阈值**的类别，字段 name / parent / confidence / threshold
- *   labels[]     —— 全量类别及其置信度（含未达阈值的噪声）
+ * ── 与 nsfwpy 的对应关系（这是判定边界的唯一依据）──────────────────────
+ * nsfwpy 的 POST /classify 返回五类概率（和约等于 1）：
+ *   porn     → EXPLICIT（明确裸露，算 NSFW）
+ *   hentai   → EXPLICIT（动漫色情，算 NSFW）
+ *   sexy     → SUGGESTIVE（擦边/性感，不算 NSFW）
+ *   drawing  → 安全（不参与分级）
+ *   neutral  → 安全（不参与分级）
  *
- * 其中 `parent` 就是官方分级轴，服务 /v1/categories 给出的真实分层是：
- *
- *   parent=explicit      → nudity、sexual_activity          （擦边以上，算 NSFW）
- *   parent=suggestive    → suggestive                        （擦边，不算 NSFW）
- *   parent=violence      → violence、gore、weapons           （非性相关，不影响 NSFW）
- *   parent=hate          → hate_symbols                      （非性相关）
- *   parent=drugs         → drugs                             （非性相关）
- *   parent=self_harm     → self_harm                         （非性相关）
- *   parent=substances    → alcohol、tobacco                  （非性相关）
- *
- * 所以「擦边及以下不算 NSFW、擦边以上都算 NSFW」在实现上就是：
- *   1. 先按 parent 定档（explicit→EXPLICIT，suggestive→SUGGESTIVE）；
- *   2. parent 缺失或缺省时才回退到 name 关键字表；
- *   3. NSFW 门槛 = PARTIAL 及以上（即只有 EXPLICIT / PARTIAL 命中）。
- *
- * 注意：绝不能把 name 与 parent 拼成一个字符串再做 includes 匹配 ——
- * parent 的取值里本身就含有字面量 "explicit"，拼接后会让**任何** parent=explicit
- * 的类别（哪怕名字无关）都被判成 EXPLICIT，也会让 "sexual" 之类的词根
- * 在 "suggestive" 等无关名字里误命中。
+ * NSFW 门槛 = PARTIAL 及以上（即 EXPLICIT / PARTIAL 命中）；SUGGESTIVE 擦边不算。
+ * 由于 nsfwpy 不自带每类阈值，置信度门槛由站点配置 content_moderation_min_confidence
+ * （0~1，默认 0.3）决定：低于门槛的概率视为噪声忽略。
  *
  * 「识别精度」怎么调（后台 系统设置 → 内容）：
  *   content_moderation_min_confidence —— 置信度门槛（0~1，默认 0.3）。
- *     实际门槛取「站点门槛」与「服务自带 threshold」中更严的那个，
- *     所以调低站点门槛也不会让低于服务阈值的噪声生效。
- *   content_moderation_labels —— 名称关键字表（JSON），仅作 parent 缺失时的回退。
- *   content_moderation_nsfw_labels —— 额外升格为 NSFW 的类别名（逗号分隔，按段精确匹配）。
- *   NSFW 门槛：PARTIAL（部分暴露）及以上算，SUGGESTIVE（擦边）/ SAFE 不算。
+ *   content_moderation_labels —— nsfwpy 类别 → 暴露等级映射表（JSON），
+ *     仅列 PARTIAL / SUGGESTIVE / EXPLICIT 三个非安全档，例如
+ *     {"PARTIAL":["sexy"],"EXPLICIT":["porn","hentai"]}；
+ *     留空使用内置映射（sexy→SUGGESTIVE、porn/hentai→EXPLICIT）。
+ *   content_moderation_nsfw_labels —— 额外升格为 NSFW 的 nsfwpy 类别（逗号分隔，默认 porn,hentai），
+ *     命中即算 NSFW（sexy 属擦边，校验层禁止放入）。
+ *
+ * 注意：匹配一律按「类别名整名/按段」比较，绝不做裸子串 includes，
+ * 避免 `sexy` 命中 `sexual` 之类的误伤。
  */
-import type { ModerationViolation } from '../moderation/client';
+import type { ModerationViolation } from '../moderation/categories';
 
 export const EXPOSURE_LEVELS = ['UNREVIEWED', 'SAFE', 'SUGGESTIVE', 'PARTIAL', 'EXPLICIT'] as const;
 export type ExposureLevel = (typeof EXPOSURE_LEVELS)[number];
@@ -52,37 +43,16 @@ export const EXPOSURE_RANK: Record<ExposureLevel, number> = {
   EXPLICIT: 3,
 };
 
-// ---------------------------------------------------------------- 官方分级轴
+/** 允许在映射表配置里出现的等级（UNREVIEWED / SAFE 不参与映射） */
+export const MAPPABLE_LEVELS: readonly ExposureLevel[] = ['PARTIAL', 'SUGGESTIVE', 'EXPLICIT'];
+
+// ---------------------------------------------------------------- 类别 → 等级
 
 /**
- * openmoderate 的 parent 取值 → 暴露等级。
+ * 类别名 → 暴露等级规则表。
  *
- * 只登记**性相关**的两个轴：explicit / suggestive。
- * 其余 parent（violence / hate / drugs / self_harm / substances）不属于成人向分级，
- * 刻意不映射 —— 血腥、暴力、仇恨符号不是「暴露」，不能把文章误标成 NSFW。
- */
-export const PARENT_LEVELS: Readonly<Record<string, ExposureLevel>> = {
-  explicit: 'EXPLICIT',
-  suggestive: 'SUGGESTIVE',
-};
-
-/** 服务里属于「非性相关」的 parent，用于排障时区分「看过但无关」与「没识别出」 */
-export const NON_SEXUAL_PARENTS: readonly string[] = [
-  'violence',
-  'hate',
-  'drugs',
-  'self_harm',
-  'substances',
-];
-
-// ---------------------------------------------------------------- 回退关键字表
-
-/**
- * 关键字 → 暴露等级（**仅在 parent 缺失或不是已知分级轴时**使用）。
- *
- * 匹配顺序决定结果，必须从强到弱：先 PARTIAL 的细分词，再 EXPLICIT，
- * 这样 `partial_nudity` 会先被 PARTIAL 吃掉，不会因为含有 `nudity` 而误判为 EXPLICIT。
- * 匹配单位是「下划线分段」（见 matchWords），不做裸子串包含。
+ * 匹配顺序决定结果（PARTIAL 先于 SUGGESTIVE 再先于 EXPLICIT），
+ * 一个类别只匹配第一条命中规则；未命中的类别视为安全/未知（unrelated）。
  */
 export interface LabelRule {
   level: ExposureLevel;
@@ -91,68 +61,29 @@ export interface LabelRule {
 
 export const DEFAULT_LABEL_RULES: LabelRule[] = [
   {
-    level: 'PARTIAL',
-    words: [
-      'partial_nudity',
-      'partial',
-      'semi_nude',
-      'topless',
-      'underwear',
-      'lingerie',
-      'cleavage',
-      'visibly_undressed',
-    ],
-  },
-  {
     level: 'SUGGESTIVE',
-    words: [
-      'suggestive',
-      'mildly_suggestive',
-      'very_suggestive',
-      'bikini',
-      'swimwear',
-      'swimwear_one_piece',
-      'miniskirt',
-      'minishort',
-      'revealing',
-    ],
+    words: ['sexy'],
   },
   {
     level: 'EXPLICIT',
-    words: [
-      'sexual_activity',
-      'sexual_display',
-      'sexual',
-      'nudity',
-      'nude',
-      'erotica',
-      'explicit',
-      'porn',
-      'genital',
-      'genitals',
-      'sex',
-      'nsfw',
-    ],
+    words: ['porn', 'hentai'],
   },
 ];
 
-/** 默认置信度门槛：低于此值的违规视为噪声 */
+/** 默认置信度门槛：低于此值的类别概率视为噪声忽略 */
 export const DEFAULT_MIN_CONFIDENCE = 0.3;
 
 /**
- * 默认「直接升格为 NSFW」的类别名。
- *
- * 这里的名字会与 openmoderate 的 name / parent 做**按段精确匹配**，
- * 所以 `sexual` 覆盖 `sexual_activity` / `sexual_display`，
- * 但绝不会误伤 `suggestive`（擦边）。
+ * 默认「直接升格为 NSFW」的类别名（nsfwpy 类别）。
+ * 与内置映射一致：porn / hentai 本就会归入 EXPLICIT；sexy 擦边不算。
  */
-export const DEFAULT_NSFW_LABELS: readonly string[] = ['nudity', 'sexual_activity', 'sexual_display'];
+export const DEFAULT_NSFW_LABELS: readonly string[] = ['porn', 'hentai'];
 
 /** 判定用的可调参数 */
 export interface ModerationOptions {
   /** 置信度门槛（0~1） */
   minConfidence: number;
-  /** 关键字 → 等级规则（parent 缺失时的回退表） */
+  /** 类别 → 暴露等级映射表 */
   rules: LabelRule[];
 }
 
@@ -165,7 +96,7 @@ export const DEFAULT_MODERATION_OPTIONS: ModerationOptions = {
 
 /**
  * 类别名归一：转小写、连字符与空白统一成下划线、去掉其它非标识符字符。
- * 例："Sexual-Activity" → "sexual_activity"，"Hate Symbols" → "hate_symbols"
+ * 例："Sexual-Activity" → "sexual_activity"，" Hate " → "hate"
  */
 export function normalizeLabel(value: unknown): string {
   return String(value ?? '')
@@ -176,7 +107,7 @@ export function normalizeLabel(value: unknown): string {
     .replace(/^_+|_+$/g, '');
 }
 
-/** 把归一后的名字切成段（`partial_nudity` → ['partial','nudity']） */
+/** 把归一后的名字切成段（`sexual_activity` → ['sexual','activity']） */
 function segmentsOf(value: unknown): string[] {
   return normalizeLabel(value)
     .split('_')
@@ -185,11 +116,8 @@ function segmentsOf(value: unknown): string[] {
 
 /**
  * 按段匹配：命中条件为 needle 的每一段都连续出现在 name 的段序列里。
- * 这样 `nudity` 不会命中 `partial_nudity` 的「nudity 段之外」的语义错位，
- * 而 `sexual` 又能命中 `sexual_activity`（首段相等）。
- *
- * 说明：`partial_nudity` 含 `nudity` 段，确实会命中 `nudity` 词条 ——
- * 这由规则表的遍历顺序解决（PARTIAL 规则排在 EXPLICIT 之前，先命中即定档）。
+ * 这样 `porn` 只匹配独立的 `porn` 段，不会命中 `pornography_xxx` 之外的错位子串，
+ * `sexual` 能命中 `sexual_activity`（首段相等等）。
  */
 function matchWords(name: string, words: string[]): boolean {
   const nameSegs = segmentsOf(name);
@@ -209,45 +137,25 @@ function matchWords(name: string, words: string[]): boolean {
 }
 
 /**
- * 一条违规属于哪个暴露等级（无法归类返回 null）。
- *
- * 判定顺序（这是边界正确性的关键）：
- *   1. 名称先命中**分级更细**的 PARTIAL 词条（`partial_nudity` 之类），
- *      防止它被 parent=explicit 直接抬到 EXPLICIT；
- *   2. parent 命中官方分级轴 → 直接定档（explicit / suggestive）；
- *   3. parent 属于已知的非性相关轴（violence 等）→ 返回 null，不影响暴露等级；
- *   4. parent 缺失或未知 → 回退名称关键字表；
- *   5. 都不命中 → null。
+ * 一个 nsfwpy 类别属于哪个暴露等级（安全/未知类别返回 null）。
+ * 按规则表顺序（PARTIAL → SUGGESTIVE → EXPLICIT）取第一条命中。
  */
-export function levelOfViolation(
-  v: ModerationViolation,
+export function levelOfCategory(
+  name: string,
   rules: LabelRule[] = DEFAULT_LABEL_RULES,
 ): ExposureLevel | null {
-  // 1) 细分等级优先：只认 PARTIAL 这一档的词，避免被 parent=explicit 抬级
-  const partialRule = rules.find((r) => r.level === 'PARTIAL');
-  if (partialRule && matchWords(v.name, partialRule.words)) return 'PARTIAL';
-
-  // 2) 官方分级轴：parent 是权威结论，直接采用
-  const parent = normalizeLabel(v.parent);
-  const byParent = PARENT_LEVELS[parent];
-  if (byParent) return byParent;
-
-  // 3) 已知的非性相关轴：明确「看过但不属于暴露」，不再走名称猜测
-  if (NON_SEXUAL_PARENTS.includes(parent)) return null;
-
-  // 4) parent 缺失/未知：回退名称关键字表，按规则表顺序（PARTIAL → SUGGESTIVE → EXPLICIT）
+  if (!normalizeLabel(name)) return null;
   for (const rule of rules) {
-    if (rule.level === 'PARTIAL') continue; // 已在第 1 步处理
-    if (matchWords(v.name, rule.words)) return rule.level;
+    if (matchWords(name, rule.words)) return rule.level;
   }
   return null;
 }
 
 /**
- * 解析后台配置的名称关键字表。
+ * 解析后台配置的类别映射表（nsfwpy 类别 → 暴露等级）。
  *
  * 配置值是 JSON，形如：
- *   {"PARTIAL":["topless"],"SUGGESTIVE":["bikini"],"EXPLICIT":["nudity","sexual_activity"]}
+ *   {"EXPLICIT":["porn","hentai"],"SUGGESTIVE":["sexy"]}
  * 解析失败 / 等级非法时返回 null（调用方回退默认表），不做静默改写。
  */
 export function parseLabelRules(raw: string | null | undefined): LabelRule[] | null {
@@ -262,8 +170,7 @@ export function parseLabelRules(raw: string | null | undefined): LabelRule[] | n
 
   const byLevel = new Map<ExposureLevel, string[]>();
   for (const [level, words] of Object.entries(parsed as Record<string, unknown>)) {
-    if (!(EXPOSURE_LEVELS as readonly string[]).includes(level)) continue;
-    if (level === 'UNREVIEWED') continue;
+    if (!(MAPPABLE_LEVELS as readonly string[]).includes(level)) continue;
     if (!Array.isArray(words)) continue;
     const list = words.map((w) => normalizeLabel(w)).filter(Boolean);
     if (list.length === 0) continue;
@@ -272,9 +179,8 @@ export function parseLabelRules(raw: string | null | undefined): LabelRule[] | n
   if (byLevel.size === 0) return null;
 
   // 输出顺序固定为 PARTIAL → SUGGESTIVE → EXPLICIT，保证「先细分后粗粒度」的定档顺序
-  const order: ExposureLevel[] = ['PARTIAL', 'SUGGESTIVE', 'EXPLICIT'];
   const rules: LabelRule[] = [];
-  for (const level of order) {
+  for (const level of MAPPABLE_LEVELS) {
     const words = byLevel.get(level);
     if (words) rules.push({ level, words });
   }
@@ -285,37 +191,25 @@ export function parseLabelRules(raw: string | null | undefined): LabelRule[] | n
 
 export interface ExposureClassification {
   exposure: ExposureLevel;
+  /** 最高暴露等级内的最高类别概率 */
   score: number;
-  /** 命中的类别名（用于展示/排障） */
+  /** 达到门槛且归入暴露等级的类别（排障/快照用） */
   matched: string[];
   /** 被置信度门槛过滤掉的类别名（排障用） */
   ignored: string[];
-  /** 命中但属于非性相关类别（暴力/血腥等），用于解释「为什么没标 NSFW」 */
+  /** 达到门槛但属于安全/未知类别（drawing / neutral 等，不参与分级） */
   unrelated: string[];
 }
 
-/** 单条违规是否通过置信度门槛 */
-function passesGate(v: ModerationViolation, minConfidence: number): boolean {
-  const confidence = Number(v.confidence ?? 0);
-  if (!Number.isFinite(confidence)) return false;
-  // 站点门槛与服务自带 threshold 取更严者：调低站点门槛不会让服务认定的噪声生效
-  const serviceThreshold = Number(v.threshold ?? 0);
-  const gate = Math.max(
-    minConfidence,
-    Number.isFinite(serviceThreshold) && serviceThreshold > 0 ? serviceThreshold : 0,
-  );
-  return confidence >= gate;
-}
-
 /**
- * 依据审核违规列表归类暴露等级。
- * - 置信度低于门槛（站点门槛与服务阈值取严）的违规直接忽略
- * - 取命中的最高等级
- * - score 取该等级内最高置信度
- * - 无任何性相关违规 → SAFE
+ * 依据 nsfwpy 返回的类别概率归类暴露等级。
+ * - 概率低于站点门槛的类别直接忽略（记入 ignored）
+ * - 命中安全/未知类别（drawing / neutral 等）记入 unrelated，不影响等级
+ * - 取命中的最高暴露等级；score 取该等级内最高概率
+ * - 无任何敏感类别命中 → SAFE（score = 0）
  */
 export function classifyExposure(
-  violations: ModerationViolation[],
+  scores: Record<string, number>,
   options?: Partial<ModerationOptions>,
 ): ExposureClassification {
   const minConfidence = options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
@@ -327,21 +221,22 @@ export function classifyExposure(
   const ignored: string[] = [];
   const unrelated: string[] = [];
 
-  for (const v of violations) {
-    const name = normalizeLabel(v.name) || String(v.name ?? '');
-    if (!passesGate(v, minConfidence)) {
+  for (const [rawName, rawConfidence] of Object.entries(scores ?? {})) {
+    const name = normalizeLabel(rawName) || String(rawName ?? '');
+    const confidence = Number(rawConfidence);
+    if (!Number.isFinite(confidence)) continue;
+
+    if (confidence < minConfidence) {
       ignored.push(name);
       continue;
     }
 
-    const level = levelOfViolation(v, rules);
+    const level = levelOfCategory(name, rules);
     if (!level) {
-      // 过了门槛却没有性相关归类：暴力/血腥/仇恨等，明确记为「无关」
       unrelated.push(name);
       continue;
     }
 
-    const confidence = Number(v.confidence ?? 0);
     matched.push(name);
     if (EXPOSURE_RANK[level] > EXPOSURE_RANK[best]) {
       best = level;
@@ -364,30 +259,47 @@ export function isNsfwLevel(level: ExposureLevel): boolean {
 }
 
 /**
- * 一条违规是否足以把文章标记为 NSFW。
- *
- * 规则（擦边不入 NSFW，擦边以上算）：
- *  1. 置信度门槛：站点门槛与审核服务自带阈值取更严者，弱命中直接忽略；
- *  2. 满足以下任一即为 NSFW：
- *     a. 归类达到 PARTIAL 及以上（SUGGESTIVE 擦边 / SAFE / 暴力血腥 都不算）；
- *     b. 类别名或 parent 命中后台配置的 nsfwLabels（按段精确匹配：
- *        `sexual` 覆盖 `sexual_activity`，但不会误伤 `suggestive`）。
+ * 额外升格判定：是否存在达到门槛、且类别名命中 nsfwLabels 的类别。
+ * 按段精确匹配（`sexual` 覆盖 `sexual_activity`，不会误伤 `suggestive` / `sexy`）。
  */
-export function isNsfwViolation(
-  v: ModerationViolation,
+export function hasNsfwCategory(
+  scores: Record<string, number>,
   nsfwLabels: string[],
   options?: Partial<ModerationOptions>,
 ): boolean {
   const minConfidence = options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
-  if (!passesGate(v, minConfidence)) return false;
-
-  // (a) 等级判定：parent 已把 explicit / suggestive 分好，这里只认 PARTIAL 以上
-  if (isNsfwLevel(classifyExposure([v], options).exposure)) return true;
-
-  // (b) 自定义升格：按段匹配，避免 "sexual" 命中 "suggestive" 之类的子串误伤
   const labels = (nsfwLabels ?? []).map(normalizeLabel).filter(Boolean);
   if (labels.length === 0) return false;
-  return matchWords(v.name, labels) || matchWords(v.parent ?? '', labels);
+
+  for (const [rawName, rawConfidence] of Object.entries(scores ?? {})) {
+    const confidence = Number(rawConfidence);
+    if (!Number.isFinite(confidence) || confidence < minConfidence) continue;
+    if (matchWords(rawName, labels)) return true;
+  }
+  return false;
+}
+
+/**
+ * 生成「命中的敏感类别」快照（写 media_assets.violations / 审核任务结果用）。
+ * 只保留达到门槛且能归入暴露等级的类别，按概率降序。
+ */
+export function violationSnapshot(
+  scores: Record<string, number>,
+  options?: Partial<ModerationOptions>,
+): ModerationViolation[] {
+  const minConfidence = options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
+  const rules = options?.rules ?? DEFAULT_LABEL_RULES;
+  const out: ModerationViolation[] = [];
+
+  for (const [rawName, rawConfidence] of Object.entries(scores ?? {})) {
+    const confidence = Number(rawConfidence);
+    if (!Number.isFinite(confidence) || confidence < minConfidence) continue;
+    const name = normalizeLabel(rawName) || String(rawName ?? '');
+    if (!levelOfCategory(name, rules)) continue;
+    out.push({ name, confidence });
+  }
+
+  return out.sort((a, b) => b.confidence - a.confidence);
 }
 
 /** 人类可读标签（后台展示用） */

@@ -117,19 +117,19 @@
     "key": "content_moderation_min_confidence",
     "value": "0.3",
     "group": "content",
-    "remark": "审核置信度门槛 0~1：调低更敏感（更多图被判敏感并模糊），调高更保守（少误报但可能漏放）"
+    "remark": "识别置信度门槛 0~1（nsfwpy 类别概率低于此值忽略）：调低更敏感（更多图被判敏感并模糊），调高更保守（少误报但可能漏放）"
   },
   {
     "key": "content_moderation_labels",
     "value": "",
     "group": "content",
-    "remark": "暴露等级关键字表 JSON（仅 parent 缺失时作为回退；留空用内置表）：{\"PARTIAL\":[...],\"SUGGESTIVE\":[...],\"EXPLICIT\":[...]}"
+    "remark": "nsfwpy 类别→暴露等级映射表 JSON（留空用内置：porn/hentai→EXPLICIT，sexy→SUGGESTIVE）：{\"EXPLICIT\":[\"porn\",\"hentai\"],\"SUGGESTIVE\":[\"sexy\"]}"
   },
   {
     "key": "content_moderation_nsfw_labels",
     "value": "",
     "group": "content",
-    "remark": "额外升格为 NSFW 的违规类别（逗号分隔，按段精确匹配；留空用 OPENMODERATE_NSFW_LABELS，默认 nudity,sexual_activity,sexual_display；擦边 suggestive 不算）"
+    "remark": "额外升格为 NSFW 的 nsfwpy 类别（逗号分隔；留空用 NSFWPY_NSFW_LABELS，默认 porn,hentai；sexy 擦边不算 NSFW）"
   },
   {
     "key": "content_blur_sigma",

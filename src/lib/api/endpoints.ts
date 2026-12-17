@@ -574,16 +574,19 @@ const EMPTY_HOME_FEED: HomeFeed = {
 /**
  * 首页用的聚合数据：一次取齐，避免首页为每个区块各查一次库。
  *
- * 只统计「已发布 + 非 NSFW」的内容 —— 首页是公开门面，
- * 不能出现需要登录 / 年龄门槛才看得到的条目，否则点进去直接 404 或被拦。
+ * NSFW 可见性与列表页同口径：
+ * - 登录用户（`auth.token` 有效）→ 包含已发布的 NSFW 条目，封面按其
+ *   「显示敏感内容」偏好决定原图 / 烘焙模糊图；
+ * - 匿名访客 → 只看非 NSFW（年龄门槛）。
+ * 两种结果不同，缓存键必须分开，否则匿名请求会把受限结果写进缓存。
  */
-export async function getHomeFeed(): Promise<HomeFeed> {
+export async function getHomeFeed(auth?: AuthContext): Promise<HomeFeed> {
   const db = getDb();
   if (!db) return EMPTY_HOME_FEED;
 
-  // key 以 article: 开头：后台增删文章时统一按该前缀清缓存，首页能立刻跟着更新
-  return cached('article:home-feed', 60, async () => {
-    const where = { status: 'PUBLISHED', isNsfw: false };
+  const allowNsfw = Boolean(auth?.token);
+  return cached(`article:home-feed:${allowNsfw ? 'all' : 'sfw'}`, 60, async () => {
+    const where = allowNsfw ? { status: 'PUBLISHED' } : { status: 'PUBLISHED', isNsfw: false };
 
     const [hotRows, latestRows, coserRows, workRows, articleCount, sums, coserCount, workCount] =
       await Promise.all([
@@ -617,10 +620,20 @@ export async function getHomeFeed(): Promise<HomeFeed> {
         db.work.count({ where: { status: 'ENABLED' } }),
       ]);
 
+    const spotlight = hotRows[0] ? M.mapArticle(hotRows[0]) : null;
+    const ranked = hotRows.slice(1, 11).map((row) => M.mapArticle(row));
+    const latest = latestRows.map((row) => M.mapArticle(row));
+    // 首页封面同样按「显示敏感内容」偏好做原图 / 烘焙图替换
+    await Promise.all([
+      spotlight ? applyNsfwBlurCovers([spotlight], auth) : Promise.resolve(),
+      applyNsfwBlurCovers(ranked, auth),
+      applyNsfwBlurCovers(latest, auth),
+    ]);
+
     return {
-      spotlight: hotRows[0] ? M.mapArticle(hotRows[0]) : null,
-      ranked: hotRows.slice(1, 11).map((row) => M.mapArticle(row)),
-      latest: latestRows.map((row) => M.mapArticle(row)),
+      spotlight,
+      ranked,
+      latest,
       cosers: coserRows.map((row) => M.mapCategory(row)),
       works: workRows.map((row) => ({
         id: Number(row.id),

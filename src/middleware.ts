@@ -62,7 +62,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   resolveDeviceId(context.cookies);
 
   // 惰性启动内容审核后台 worker（幂等，仅首个请求真正启动一次；
-  // 未配置 OPENMODERATE_URL 时内部直接返回，不产生任何开销）
+  // 未配置 NSFWPY_URL 时内部直接返回，不产生任何开销）
   startModerationWorker();
 
   // 惰性补齐默认系统配置（幂等，仅首个请求真正写库一次）。

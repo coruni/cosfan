@@ -4,7 +4,7 @@
  * 发布文章时只做一件事：往 moderation_jobs 表塞一条 PENDING（毫秒级，不阻塞），
  * 真正的 HTTP 审核由后台 worker 异步消费（见 worker.ts）。
  *
- * 这样即使 openmoderate 挂掉、响应很慢，也绝不会拖慢/搞挂发布请求。
+ * 这样即使 nsfwpy 挂掉、响应很慢，也绝不会拖慢/搞挂发布请求。
  */
 import { getDb } from '../db/client';
 import { env } from '../env';

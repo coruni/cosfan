@@ -8,7 +8,12 @@
  * - 后台可手动改暴露等级 / 切换烘焙标记
  */
 import { getDb } from '../db/client';
-import { classifyExposure, type ExposureLevel, type ModerationOptions } from './exposure';
+import {
+  classifyExposure,
+  violationSnapshot,
+  type ExposureLevel,
+  type ModerationOptions,
+} from './exposure';
 import type { ModerationViolation } from '../moderation/client';
 
 export interface RegisterMediaInput {
@@ -97,18 +102,20 @@ export async function registerMediaBatch(
 
 /**
  * 审核完单张图后回填暴露等级（options 为后台可调的审核精度参数）。
+ * scores 为 nsfwpy 返回的 类别→概率；命中类别快照另存 violations。
  * 用 upsert：即使媒体登记还没跑完/失败，也能补建记录并写入 DONE，避免页面一直显示未审。
  */
 export async function applyModerationToMedia(
   url: string,
-  violations: ModerationViolation[],
+  scores: Record<string, number>,
   options?: Partial<ModerationOptions>,
   articleId?: number,
 ): Promise<{ exposure: ExposureLevel; score: number } | null> {
   const db = getDb();
   if (!db || !url) return null;
 
-  const { exposure, score } = classifyExposure(violations, options);
+  const { exposure, score } = classifyExposure(scores, options);
+  const violations = violationSnapshot(scores, options);
   const patch = {
     exposure,
     exposureScore: score,

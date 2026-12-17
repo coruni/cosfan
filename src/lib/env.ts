@@ -86,26 +86,23 @@ export const env = {
   isProd: process.env.NODE_ENV === 'production',
 
   /**
-   * 内容审核（openmoderate 自托管服务）。
-   * 未配置 baseUrl 时审核功能整体跳过（发布流程照常，任务记为 SKIPPED）。
+   * 内容审核（nsfwpy 自托管识别服务，https://github.com/HG-ha/nsfwpy）。
+   * 未配置 baseUrl 时审核功能整体跳过（发布流程照常，任务不入队）。
    */
   moderation: {
-    /** openmoderate 服务地址，如 http://127.0.0.1:8000 */
-    baseUrl: read('OPENMODERATE_URL') ?? '',
-    /** openmoderate 的 X-API-Key；服务端未设密钥时留空 */
-    apiKey: read('OPENMODERATE_API_KEY') ?? '',
+    /** nsfwpy 服务地址，如 http://127.0.0.1:8000（POST /classify 识别） */
+    baseUrl: read('NSFWPY_URL') ?? '',
     /** 审核 worker 是否随站点进程启动（默认开，可独立进程关闭） */
-    worker: (read('OPENMODERATE_WORKER') ?? 'true') !== 'false',
+    worker: (read('NSFWPY_WORKER') ?? 'true') !== 'false',
     /** 每批最多审核多少张图（含封面+图集）；超出部分自动分批续审，不会丢弃 */
-    maxImages: Number(read('OPENMODERATE_MAX_IMAGES') ?? 30) || 30,
+    maxImages: Number(read('NSFWPY_MAX_IMAGES') ?? 30) || 30,
     /**
-     * 额外升格为 NSFW 的类别（openmoderate 的 name/parent，按段精确匹配）。
+     * 额外升格为 NSFW 的 nsfwpy 类别（逗号分隔，按段精确匹配）。
      *
-     * 默认只列「擦边以上」的性相关类别：
-     *   nudity / sexual_activity / sexual_display —— parent 均为 explicit。
-     * 刻意不含 suggestive（擦边）与 nsfw 之类的空词（服务并不产出 nsfw 类别）。
+     * 默认只列明确色情类别：porn / hentai —— 与内置映射一致（归 EXPLICIT）。
+     * 刻意不含 sexy（擦边，不算 NSFW）与 drawing / neutral（安全类别）。
      */
-    nsfwLabels: (read('OPENMODERATE_NSFW_LABELS') ?? 'nudity,sexual_activity,sexual_display')
+    nsfwLabels: (read('NSFWPY_NSFW_LABELS') ?? 'porn,hentai')
       .split(',')
       .map((s) => s.trim())
       .filter(Boolean),

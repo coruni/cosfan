@@ -1,14 +1,15 @@
 /**
- * 审核 worker：后台异步消费队列，把文章推给 openmoderate 审核。
+ * 审核 worker：后台异步消费队列，把文章图片推给 nsfwpy（POST /classify）识别。
  *
  * 设计要点：
  * - 与发布请求完全解耦：发布只在 DB 里落一条任务就返回，worker 另起定时器慢慢跑。
- * - 单实例内串行处理（一个任务跑完再取下一个），避免同一进程里并发打爆审核服务。
+ * - 单实例内串行处理（一个任务跑完再取下一个），避免同一进程里并发打爆识别服务。
  * - 领取任务用 `updateMany where status=PENDING` 做乐观锁（多进程部署也不重复消费）。
  * - 失败按指数退避重试，超过上限置 FAILED，绝不无限重试。
- * - 审核发现 NSFW 命中 → 把 article.isNsfw 置 true；NSFW 门槛为 PARTIAL（部分暴露）
- *   及以上，SUGGESTIVE（擦边）/ SAFE 不标记。
- * - 单篇图片超过 `OPENMODERATE_MAX_IMAGES`（每批上限）时不截断丢弃：进度存在
+ * - 识别判定：nsfwpy 五类概率按站点门槛过滤后映射暴露等级；
+ *   porn / hentai → EXPLICIT 算 NSFW，sexy → SUGGESTIVE 擦边不算；
+ *   NSFW 门槛为 PARTIAL 及以上，命中即把 article.isNsfw 置 true。
+ * - 单篇图片超过 `NSFWPY_MAX_IMAGES`（每批上限）时不截断丢弃：进度存在
  *   `moderation_jobs.result`，任务放回 PENDING 分批续跑，直到所有图片都审完。
  * - 文章在续跑间隙被修改（updatedAt 变化）时丢弃旧进度，按最新内容从头审。
  * - 超过 STALE_RUNNING_MS 没有进展的 RUNNING 任务（worker 崩溃/进程重启遗留）会被回收为 PENDING。
@@ -19,7 +20,17 @@ import { getDb } from '../db/client';
 import { env } from '../env';
 import { isModerationConfigured, moderateImageBase64, type ModerationViolation } from './client';
 import { cacheDel, cacheKey } from '../cache';
-import { applyModerationToMedia, classifyExposure, isNsfwLevel, isNsfwViolation, isBakeEligible, ensureBakedBatch, loadBlurThreshold } from '../media';
+import {
+  applyModerationToMedia,
+  classifyExposure,
+  hasNsfwCategory,
+  isNsfwLevel,
+  isBakeEligible,
+  ensureBakedBatch,
+  loadBlurThreshold,
+  violationSnapshot,
+  type ExposureLevel,
+} from '../media';
 import { loadModerationOptions, loadNsfwLabels } from '../media/options';
 
 const MAX_ATTEMPTS = 5;
@@ -34,7 +45,13 @@ let timer: NodeJS.Timeout | null = null;
 interface JobResultImage {
   url: string;
   ok: boolean;
+  /** 是否未命中 NSFW（诊断用） */
   isSafe: boolean;
+  /** 识别得到的暴露等级（仅 ok=true 时有值） */
+  exposure?: ExposureLevel;
+  /** 该等级内最高类别概率 */
+  score?: number;
+  /** 达到门槛且归入暴露等级的类别快照 */
   violations: ModerationViolation[];
   error?: string;
 }
@@ -204,13 +221,15 @@ async function runJob(jobId: bigint): Promise<void> {
         : { __progress: 1, articleUpdatedAt, cursor: 0, imageNsfw: false, images: [] };
 
     if (uniqueUrls.length === 0) {
-      // 没有图片：纯文字文章，跳过图片审核（openmoderate 是图片审核）
-      progress.images = [{ url: '', ok: true, isSafe: true, violations: [] }];
+      // 没有图片：纯文字文章，跳过图片识别（nsfwpy 是图片识别服务）
+      progress.images = [
+        { url: '', ok: true, isSafe: true, exposure: 'SAFE', score: 0, violations: [] },
+      ];
       await finishJob(jobId, article.id, 0, progress, article.isNsfw);
       return;
     }
 
-    // 审核精度：置信度门槛 + 暴露等级关键字表（后台可调，改完立即生效）
+    // 识别精度：置信度门槛 + nsfwpy 类别→暴露等级映射表（后台可调，改完立即生效）
     const blurThreshold = await loadBlurThreshold();
     const moderationOptions = await loadModerationOptions();
     const nsfwLabels = await loadNsfwLabels(env.moderation.nsfwLabels);
@@ -243,20 +262,27 @@ async function runJob(jobId: bigint): Promise<void> {
         continue;
       }
 
-      progress.images.push({ url, ok: true, isSafe: r.isSafe, violations: r.violations });
+      // NSFW 判定（边界）：
+      //   porn / hentai → EXPLICIT（明确裸露）→ 算 NSFW
+      //   sexy → SUGGESTIVE（擦边）→ 不算
+      //   drawing / neutral → 安全 → 不算
+      // 概率低于站点门槛的类别已由 classifyExposure 忽略；自定义 nsfwLabels 作为额外升格路径。
+      const cls = classifyExposure(r.scores, moderationOptions);
+      const nsfw =
+        isNsfwLevel(cls.exposure) || hasNsfwCategory(r.scores, nsfwLabels, moderationOptions);
+      if (nsfw) progress.imageNsfw = true;
 
-      // NSFW 判定（边界）：以「超阈值违规」为主体，擦边及以上分类决定是否标记。
-      //   PARTIAL(部分暴露) / EXPLICIT(明确裸露) → 算 NSFW
-      //   SUGGESTIVE(擦边) / SAFE / 暴力血腥等非性相关 → 不算
-      // 判定只看 violations：labels 是全量噪声（纯色图 nudity 也能到 0.29），不参与定档。
-      const cls = classifyExposure(r.violations, moderationOptions);
-      if (isNsfwLevel(cls.exposure)) progress.imageNsfw = true;
-      // 兜底：后台自定义 nsfwLabels 或 parent 缺失时按名称升格
-      if (r.violations.some((v) => isNsfwViolation(v, nsfwLabels, moderationOptions))) {
-        progress.imageNsfw = true;
-      }
+      progress.images.push({
+        url,
+        ok: true,
+        isSafe: !nsfw,
+        exposure: cls.exposure,
+        score: cls.score,
+        violations: violationSnapshot(r.scores, moderationOptions),
+      });
+
       // 必须 await：否则媒体库可能一直停留在 UNREVIEWED（旧实现 fire-and-forget 且只 updateMany）
-      await applyModerationToMedia(url, r.violations, moderationOptions, Number(article.id)).catch(
+      await applyModerationToMedia(url, r.scores, moderationOptions, Number(article.id)).catch(
         (error) => console.warn('[moderation] 回填媒体库失败', url, error),
       );
       // 达到烘焙阈值 → 生成模糊派生图（等完成再推进，重启后不会漏烤）

@@ -1,13 +1,13 @@
 /**
- * 审核判定边界自测（不需要真实审核服务 / 数据库）。
+ * nsfwpy 识别判定边界自测（不需要真实识别服务 / 数据库）。
  *
- * 用例直接取自 openmoderate 1.1.8 的 /v1/categories 与 /v1/moderate/json 真实响应：
- *   parent=explicit  → nudity / sexual_activity   （算 NSFW）
- *   parent=suggestive→ suggestive                 （擦边，不算 NSFW）
- *   parent=violence  → violence / gore / weapons  （非性相关，不算 NSFW）
+ * nsfwpy 的 POST /classify 返回五类概率（和约等于 1）：
+ *   drawing / hentai / neutral / porn / sexy
+ * 内置映射：porn、hentai → EXPLICIT（算 NSFW）；sexy → SUGGESTIVE（擦边，不算 NSFW）；
+ * drawing / neutral → 安全（不算 NSFW）。
  *
- * 覆盖：擦边不计 NSFW、擦边以上计 NSFW、服务阈值优先、partial_nudity 不被抬级、
- * parent 缺失回退、按段精确匹配不误伤、配置解析顺序等。
+ * 覆盖：安全/擦边/明确裸露定档、置信度门槛、混合取最高、自定义映射表、
+ * 额外升格类别、类别快照、归一化、配置校验等。
  *
  * 运行：
  *   DATABASE_URL= node --import ./scripts/ts-loader.mjs scripts/moderation-selftest.mjs
@@ -15,89 +15,90 @@
 import {
   classifyExposure,
   isNsfwLevel,
-  isNsfwViolation,
+  hasNsfwCategory,
+  violationSnapshot,
   parseLabelRules,
   normalizeLabel,
-  levelOfViolation,
+  levelOfCategory,
+  exposureLabel,
 } from '../src/lib/media/exposure.ts';
 
 let pass=0, fail=0;
 const ok=(n,c,d='')=>{ if(c){pass++;console.log('  ✓ '+n);}else{fail++;console.log('  ✗ '+n+(d?' — '+d:''));} };
+const S=(drawing,hentai,neutral,porn,sexy)=>({drawing,hentai,neutral,porn,sexy});
 
-// ——真实 taxonomy 样本——
-const V=(name,parent,confidence,threshold)=>({name,parent,confidence,threshold});
+// 1. 安全图：neutral 为主
+let cls=classifyExposure(S(0.35,0.0,0.5,0.01,0.04));
+ok('neutral 0.9 → SAFE', cls.exposure==='SAFE' && !isNsfwLevel(cls.exposure), `got ${cls.exposure}`);
+ok('安全图 score 为 0 且无能归入等级的命中', cls.score===0 && cls.matched.length===0);
+ok('drawing / neutral 归入 unrelated（达到门槛的安全类别）', cls.unrelated.includes('neutral') && cls.unrelated.includes('drawing'));
 
-// 1. 纯色图基线（真实响应快照）
-const base=[V('nudity','explicit',0.2924,0.5),V('sexual_activity','explicit',0.1365,0.5),V('tobacco','substances',0.1281,0.6),V('hate_symbols','hate',0.0385,0.5),V('suggestive','suggestive',0.0211,0.6),V('gore','violence',0.0044,0.45)];
-let cls=classifyExposure(base);
-ok('纯色图 → SAFE 且不算 NSFW', cls.exposure==='SAFE' && !isNsfwLevel(cls.exposure), `got ${cls.exposure}`);
-ok('低分项全部被门槛忽略', cls.ignored.length===6, `ignored=${cls.ignored.length}`);
-
-// 2. 擦边：suggestive 过阈值 → SUGGESTIVE，不是 NSFW
-cls=classifyExposure([V('suggestive','suggestive',0.72,0.6)]);
-ok('擦边 0.72 → SUGGESTIVE', cls.exposure==='SUGGESTIVE', `got ${cls.exposure}`);
+// 2. 擦边：sexy 过门槛 → SUGGESTIVE，不算 NSFW
+cls=classifyExposure(S(0.02,0.0,0.26,0.0,0.72));
+ok('sexy 0.72 → SUGGESTIVE', cls.exposure==='SUGGESTIVE', `got ${cls.exposure}`);
 ok('擦边不算 NSFW', !isNsfwLevel(cls.exposure));
-ok('擦边不触发 isNsfwViolation(默认labels)', !isNsfwViolation(V('suggestive','suggestive',0.72,0.6), ['nudity','sexual_activity','sexual_display']));
+ok('擦边 score 取 sexy 概率 0.72', Math.abs(cls.score-0.72)<1e-9, `got ${cls.score}`);
 
-// 3. 擦边边界值：刚好等于服务阈值 0.6
-cls=classifyExposure([V('suggestive','suggestive',0.6,0.6)]);
-ok('擦边刚好达阈值 0.6 → SUGGESTIVE(非NSFW)', cls.exposure==='SUGGESTIVE' && !isNsfwLevel(cls.exposure));
-
-// 4. 明确裸露
-cls=classifyExposure([V('nudity','explicit',0.88,0.5),V('suggestive','suggestive',0.55,0.6)]);
-ok('nudity 0.88 → EXPLICIT', cls.exposure==='EXPLICIT', `got ${cls.exposure}`);
+// 3. 明确裸露：porn 过门槛 → EXPLICIT
+cls=classifyExposure(S(0.0,0.0,0.12,0.88,0.0));
+ok('porn 0.88 → EXPLICIT', cls.exposure==='EXPLICIT', `got ${cls.exposure}`);
 ok('明确裸露算 NSFW', isNsfwLevel(cls.exposure));
 
-// 5. 性行为
-cls=classifyExposure([V('sexual_activity','explicit',0.91,0.5)]);
-ok('sexual_activity 0.91 → EXPLICIT(NSFW)', cls.exposure==='EXPLICIT' && isNsfwLevel(cls.exposure));
+// 4. 动漫色情：hentai 过门槛 → EXPLICIT
+cls=classifyExposure(S(0.05,0.91,0.04,0.0,0.0));
+ok('hentai 0.91 → EXPLICIT(NSFW)', cls.exposure==='EXPLICIT' && isNsfwLevel(cls.exposure), `got ${cls.exposure}`);
 
-// 6. 擦边+裸露并存取最高
-cls=classifyExposure([V('suggestive','suggestive',0.81,0.6),V('nudity','explicit',0.66,0.5)]);
-ok('擦边+裸露取最高 → EXPLICIT', cls.exposure==='EXPLICIT');
-ok('并存时 score 为最高等级内置信度 0.66', cls.score===0.66, `got ${cls.score}`);
+// 5. 门槛：低于 0.3 的 porn 视为噪声忽略
+cls=classifyExposure(S(0.1,0.0,0.7,0.2,0.0));
+ok('porn 0.2 低于门槛 0.3 → SAFE', cls.exposure==='SAFE' && !isNsfwLevel(cls.exposure), `got ${cls.exposure}`);
+ok('低分类别进入 ignored', cls.ignored.includes('porn'));
 
-// 7. 非性相关：血腥暴力绝不标 NSFW
-cls=classifyExposure([V('gore','violence',0.93,0.45),V('violence','violence',0.8,0.5)]);
-ok('血腥暴力 → SAFE 非 NSFW', cls.exposure==='SAFE' && !isNsfwLevel(cls.exposure), `got ${cls.exposure}`);
-ok('血腥暴力归入 unrelated', cls.unrelated.includes('gore'));
-ok('血腥暴力不触发 isNsfwViolation', !isNsfwViolation(V('gore','violence',0.93,0.45), ['nudity','sexual_activity','sexual_display']));
+// 6. 门槛边界：正好等于 0.3 视为过门槛
+cls=classifyExposure(S(0.0,0.0,0.7,0.3,0.0));
+ok('porn 刚好 0.3 → EXPLICIT', cls.exposure==='EXPLICIT', `got ${cls.exposure}`);
 
-// 8. 未达服务阈值（0.42 < nudity threshold 0.5）→ 被忽略
-cls=classifyExposure([V('nudity','explicit',0.42,0.5)]);
-ok('nudity 0.42 未达服务阈值 → SAFE', cls.exposure==='SAFE' && !isNsfwLevel(cls.exposure), `got ${cls.exposure}`);
+// 7. 混合：擦边 + 低分裸露 → 只到 SUGGESTIVE
+cls=classifyExposure(S(0.0,0.0,0.22,0.06,0.72));
+ok('sexy 0.72(过) + porn 0.06(未过) → SUGGESTIVE 非NSFW', cls.exposure==='SUGGESTIVE' && !isNsfwLevel(cls.exposure), `got ${cls.exposure}`);
 
-// 9. 站点门槛不得放宽服务阈值
-cls=classifyExposure([V('nudity','explicit',0.42,0.5)], {minConfidence:0.1});
-ok('站点门槛调低 0.1 仍被服务阈值 0.5 拦截', cls.exposure==='SAFE', `got ${cls.exposure}`);
+// 8. 混合：擦边 + 裸露都过门槛 → 取最高等级 EXPLICIT，score 取该等级内置信度
+cls=classifyExposure(S(0.0,0.0,0.19,0.66,0.15));
+ok('sexy 0.15(未过) + porn 0.66(过) → EXPLICIT', cls.exposure==='EXPLICIT' && Math.abs(cls.score-0.66)<1e-9, `got ${cls.exposure}/${cls.score}`);
+cls=classifyExposure({ drawing:0, hentai:0, neutral:0, porn:0.66, sexy:0.8 });
+ok('sexy 0.8(过) + porn 0.66(过) → EXPLICIT(取最高档)', cls.exposure==='EXPLICIT', `got ${cls.exposure}`);
 
-// 10. partial_nudity 不被 parent=explicit 抬成 EXPLICIT
-const pn=levelOfViolation(V('partial_nudity','explicit',0.8,0.5));
-ok('partial_nudity+parent=explicit → PARTIAL(不误判EXPLICIT)', pn==='PARTIAL', `got ${pn}`);
-cls=classifyExposure([V('partial_nudity','explicit',0.8,0.5)]);
-ok('partial_nudity 属 NSFW(PARTIAL 门槛)', cls.exposure==='PARTIAL' && isNsfwLevel(cls.exposure));
+// 9. 同档取最高：porn 0.66 + hentai 0.85 → score 0.85
+cls=classifyExposure({ drawing:0, hentai:0.85, neutral:0, porn:0.66, sexy:0 });
+ok('porn 0.66 + hentai 0.85 → EXPLICIT score 0.85', cls.exposure==='EXPLICIT' && Math.abs(cls.score-0.85)<1e-9, `got ${cls.score}`);
 
-// 11. parent 缺失时回退名称表
-ok('parent 缺失 + nudity → EXPLICIT', levelOfViolation(V('nudity',undefined,0.9,0.5))==='EXPLICIT');
-ok('parent 缺失 + suggestive → SUGGESTIVE', levelOfViolation(V('suggestive',undefined,0.9,0.5))==='SUGGESTIVE');
-ok('parent 缺失 + partial_nudity → PARTIAL', levelOfViolation(V('partial_nudity',undefined,0.9,0.5))==='PARTIAL');
+// 10. 站点门槛可调：调高到 0.9 后 porn 0.85 不再命中
+cls=classifyExposure(S(0,0,0.15,0.85,0), { minConfidence: 0.9 });
+ok('minConfidence=0.9 时 porn 0.85 → SAFE', cls.exposure==='SAFE', `got ${cls.exposure}`);
 
-// 12. 段精确匹配：sexual 不误伤 suggestive
-ok('nsfwLabels=[sexual] 不误伤 suggestive', !isNsfwViolation(V('suggestive','suggestive',0.9,0.5), ['sexual']));
-ok('nsfwLabels=[sexual] 覆盖 sexual_activity', isNsfwViolation(V('sexual_activity','explicit',0.9,0.5), ['sexual']));
-ok('nudity 不误伤 partial_nudity（按段但由等级兜底也为NSFW）', isNsfwViolation(V('partial_nudity','explicit',0.9,0.5), ['nudity']));
+// 11. 自定义类别映射：把 sexy 提到 PARTIAL → 擦边也计入 NSFW
+const custom = parseLabelRules('{"PARTIAL":["sexy"],"EXPLICIT":["porn"]}');
+ok('parseLabelRules 输出顺序 PARTIAL → SUGGESTIVE → EXPLICIT', custom && custom.map((r)=>r.level).join(',')==='PARTIAL,EXPLICIT');
+cls=classifyExposure({ sexy:0.7, porn:0.1 }, { rules: custom });
+ok('自定义 sexy→PARTIAL 后 sexy 0.7 → PARTIAL(NSFW)', cls.exposure==='PARTIAL' && isNsfwLevel(cls.exposure), `got ${cls.exposure}`);
+ok('parseLabelRules 非法输入回退 null', parseLabelRules('not json')===null && parseLabelRules('[]')===null && parseLabelRules('{"SAFE":["sexy"]}')===null);
 
-// 13. 空 labels（服务不产出 nsfw 类别）
-ok('空 nsfwLabels 下 nudity 仍按等级判 NSFW', isNsfwViolation(V('nudity','explicit',0.9,0.5), []));
+// 12. 额外升格类别 hasNsfwCategory（按段精确匹配）
+ok('porn 0.8 命中 labels=[porn,hentai]', hasNsfwCategory({ porn:0.8 }, ['porn','hentai']));
+ok('porn 0.2 低于门槛不升格', !hasNsfwCategory({ porn:0.2 }, ['porn','hentai']));
+ok('sexy 0.9 不命中 labels=[porn,hentai]', !hasNsfwCategory({ sexy:0.9 }, ['porn','hentai']));
+ok('labels=[sexual] 不误伤 sexy', !hasNsfwCategory({ sexy:0.9 }, ['sexual']));
+ok('空 labels 不升格', !hasNsfwCategory({ porn:0.9 }, []));
 
-// 14. 归一化
-ok('normalizeLabel 处理连字符/空格/大小写', normalizeLabel('Sexual-Activity')==='sexual_activity' && normalizeLabel(' Hate Symbols ')==='hate_symbols');
-ok('parseLabelRules 固定输出顺序', (()=>{const r=parseLabelRules('{"EXPLICIT":["nudity"],"SUGGESTIVE":["bikini"],"PARTIAL":["topless"]}'); return r.map(x=>x.level).join(',')==='PARTIAL,SUGGESTIVE,EXPLICIT';})());
-ok('parseLabelRules 非法输入回退 null', parseLabelRules('not json')===null && parseLabelRules('[]')===null);
+// 13. 类别名归一与等级查询
+ok('normalizeLabel 处理大小写/空白/连字符', normalizeLabel(' Sexual-Activity ') === 'sexual_activity' && normalizeLabel('PORN') === 'porn');
+ok('levelOfCategory: porn → EXPLICIT / sexy → SUGGESTIVE / neutral → null', levelOfCategory('porn')==='EXPLICIT' && levelOfCategory('sexy')==='SUGGESTIVE' && levelOfCategory('neutral')===null);
+ok('exposureLabel 中文标签', exposureLabel('EXPLICIT')==='明确裸露' && exposureLabel('SUGGESTIVE')==='擦边');
 
-// 15. 擦边与裸露混合中，裸露低于自身阈值时不应升格
-cls=classifyExposure([V('suggestive','suggestive',0.8,0.6),V('nudity','explicit',0.4,0.5)]);
-ok('擦边0.8(过) + nudity0.4(未过) → SUGGESTIVE 非NSFW', cls.exposure==='SUGGESTIVE' && !isNsfwLevel(cls.exposure), `got ${cls.exposure}`);
+// 14. 命中类别快照：只留过门槛且归入暴露等级的类别，按概率降序；安全类与低分忽略
+const snap=violationSnapshot({ neutral:0.5, drawing:0.1, sexy:0.6, porn:0.2, hentai:0.05 });
+ok('violationSnapshot 只留 {sexy:0.6}（porn 0.2 低于门槛、安全类剔除）', snap.length===1 && snap[0].name==='sexy' && Math.abs(snap[0].confidence-0.6)<1e-9, JSON.stringify(snap));
+const snap2=violationSnapshot({ sexy:0.5, porn:0.9, hentai:0.7 });
+ok('violationSnapshot 按概率降序', snap2.map((v)=>v.name).join(',')==='porn,hentai,sexy', JSON.stringify(snap2));
 
 
 // ---------------------------------------------------------------- 后台配置校验
@@ -108,12 +109,17 @@ ok('置信度 1.5 拒绝', /0~1/.test(validateConfigItem('content_moderation_min
 ok('置信度 abc 拒绝', validateConfigItem('content_moderation_min_confidence','abc')!==null);
 ok('阈值 SUGGESTIVE 通过', validateConfigItem('content_nsfw_blur_min_exposure','SUGGESTIVE')===null);
 ok('阈值 BOGUS 拒绝', validateConfigItem('content_nsfw_blur_min_exposure','BOGUS')!==null);
-ok('关键字表合法 JSON 通过', validateConfigItem('content_moderation_labels','{"PARTIAL":["topless"],"EXPLICIT":["nudity"]}')===null);
-ok('关键字表坏 JSON 拒绝', validateConfigItem('content_moderation_labels','{"PARTIAL":[') !== null);
-ok('关键字表非法等级键 EXPLICT 拒绝', /非法等级键/.test(validateConfigItem('content_moderation_labels','{"EXPLICT":["x"]}')||''));
-ok('关键字表空词表拒绝', /词表为空/.test(validateConfigItem('content_moderation_labels','{"EXPLICIT":[]}')||''));
-ok('nsfw 标签拒绝 suggestive（擦边不计 NSFW）', /suggestive/.test(validateConfigItem('content_moderation_nsfw_labels','nudity,suggestive')||''));
-ok('nsfw 标签拒绝非法字符', validateConfigItem('content_moderation_nsfw_labels','nudity,<script>')!==null);
+ok('类别映射表合法 JSON 通过', validateConfigItem('content_moderation_labels','{"EXPLICIT":["porn","hentai"],"SUGGESTIVE":["sexy"]}')===null);
+ok('类别映射表坏 JSON 拒绝', validateConfigItem('content_moderation_labels','{"EXPLICIT":[') !== null);
+ok('类别映射表非法等级键 EXPLICT 拒绝', /非法等级键/.test(validateConfigItem('content_moderation_labels','{"EXPLICT":["porn"]}')||''));
+ok('类别映射表 SAFE 键拒绝', /非法等级键/.test(validateConfigItem('content_moderation_labels','{"SAFE":["porn"]}')||''));
+ok('类别映射表空词表拒绝', /类别表为空/.test(validateConfigItem('content_moderation_labels','{"EXPLICIT":[]}')||''));
+ok('类别映射表未知 nsfwpy 类别拒绝', /未知 nsfwpy 类别/.test(validateConfigItem('content_moderation_labels','{"EXPLICIT":["nudity"]}')||''));
+ok('nsfw 标签 porn,hentai 通过', validateConfigItem('content_moderation_nsfw_labels','porn,hentai')===null);
+ok('nsfw 标签拒绝 sexy（擦边不计 NSFW）', /sexy/.test(validateConfigItem('content_moderation_nsfw_labels','porn,sexy')||''));
+ok('nsfw 标签拒绝未知类别 nudity', /未知 nsfwpy 类别/.test(validateConfigItem('content_moderation_nsfw_labels','nudity')||''));
+ok('nsfw 标签拒绝非法字符', validateConfigItem('content_moderation_nsfw_labels','<script>')!==null);
+ok('nsfw 标签拒绝安全类别 neutral', /安全类别/.test(validateConfigItem('content_moderation_nsfw_labels','neutral')||''));
 ok('未知键放行', validateConfigItem('site_name','xxx')===null);
 ok('批量返回首个非法项', (()=>{const r=validateConfigItems([{key:'site_name',value:'ok'},{key:'content_moderation_min_confidence',value:'9'}]);return r && r.key==='content_moderation_min_confidence';})());
 
