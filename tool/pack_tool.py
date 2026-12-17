@@ -15,7 +15,8 @@
 
 产物: 每个条目一个 .7z.lz4, 放在该条目原位置的同一层目录。
 依赖:
-  - 7z: 优先项目自带的 7-Zip-Zstandard, 也支持手动指定
+  - 7z: 优先项目自带的 7-Zip-Zstandard(Windows: 7z.exe; Linux: bin/7z/linux/7zz),
+        也支持手动指定; 必须带 LZ4 编码器(外层打包用 -m0=lz4), 系统自带 p7zip/7zz 一般没有
   - ffmpeg: 自动探测 PATH / 项目 tool/bin / 常见安装位置, 也支持手动指定;
             找不到则跳过去备注, 其余照常。
 """
@@ -90,16 +91,75 @@ def is_archive(path):
     return False
 
 
+def _ensure_executable(path):
+    """POSIX 下给随包二进制补上可执行位(拷贝/解压可能丢权限)。"""
+    if os.name == "nt":
+        return
+    try:
+        mode = path.stat().st_mode
+        if not mode & 0o111:
+            path.chmod(mode | 0o755)
+    except OSError:
+        pass
+
+
 def find_sevenzip():
-    candidates = [
-        TOOL_DIR / "bin" / "7z" / "windows" / "7-Zip-Zstandard" / "7z.exe",
-        TOOL_DIR / "bin" / "7z" / "7-Zip-Zstandard" / "7z.exe",
-        ROOT / "tool" / "bin" / "7z" / "windows" / "7-Zip-Zstandard" / "7z.exe",
-    ]
-    for p in candidates:
-        if p.is_file():
-            return str(p)
-    return shutil.which("7z") or shutil.which("7za") or shutil.which("7zz") or ""
+    """查找 7-Zip-Zstandard 可执行文件: 优先随包版本(按平台), 再查 PATH。"""
+    if os.name == "nt":
+        names = ("7z.exe", "7za.exe")
+        dirs = [
+            TOOL_DIR / "bin" / "7z" / "windows" / "7-Zip-Zstandard",
+            TOOL_DIR / "bin" / "7z" / "7-Zip-Zstandard",
+            ROOT / "tool" / "bin" / "7z" / "windows" / "7-Zip-Zstandard",
+        ]
+    else:
+        # Linux/macOS: 随包的 7zz 是单文件含全部编码器(LZ4/ZSTD 等)的版本;
+        # 7z + 7z.so 组合也兼容(优先级略低)。
+        names = ("7zz", "7z", "7za")
+        dirs = [
+            TOOL_DIR / "bin" / "7z" / "linux",
+            TOOL_DIR / "bin" / "7z" / "linux" / "7-Zip-Zstandard",
+            TOOL_DIR / "bin" / "7z",
+        ]
+    for d in dirs:
+        for name in names:
+            p = d / name
+            if p.is_file():
+                _ensure_executable(p)
+                return str(p)
+    which_names = ("7z", "7za", "7zz") if os.name == "nt" else ("7zz", "7z", "7za", "7zr")
+    for name in which_names:
+        found = shutil.which(name)
+        if found:
+            return found
+    return ""
+
+
+def sevenzip_codecs(sevenzip):
+    """解析 `<7z> i` 的 Codecs 段, 返回支持的编码器名集合(大写)。失败返回空集合。"""
+    if not sevenzip:
+        return set()
+    try:
+        proc = subprocess.run(
+            [sevenzip, "i"], capture_output=True, text=True,
+            encoding="utf-8", errors="replace", timeout=15,
+        )
+    except Exception:  # noqa: BLE001
+        return set()
+    txt = (proc.stdout or "") + "\n" + (proc.stderr or "")
+    m = re.search(r"^Codecs:\s*$\n(.*?)(?:^\S[^\n]*:\s*$|\Z)", txt, re.M | re.S)
+    section = m.group(1) if m else txt
+    names = set()
+    for line in section.splitlines():
+        parts = line.split()
+        if parts:
+            names.add(parts[-1].upper())
+    return names
+
+
+def sevenzip_has_lz4(sevenzip):
+    """外层打包用 -m0=lz4; 系统自带的 p7zip / 官方 7zz 通常不含该编码器。"""
+    return "LZ4" in sevenzip_codecs(sevenzip)
 
 
 def find_ffmpeg():
@@ -583,6 +643,8 @@ class App:
         self.running = False
         self.entries = []
         self.sevenzip = find_sevenzip()
+        self.sevenzip_codecs = sevenzip_codecs(self.sevenzip) if self.sevenzip else set()
+        self.sevenzip_lz4 = "LZ4" in self.sevenzip_codecs
         self.ffmpeg = find_ffmpeg()
 
         self._build_ui()
@@ -610,8 +672,16 @@ class App:
             if event.widget.winfo_class() in (
                     "Listbox", "Text", "Entry", "TEntry", "TCombobox", "Spinbox", "TSpinbox"):
                 return
-            canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
+            if getattr(event, "num", None) == 4:
+                canvas.yview_scroll(-1, "units")
+            elif getattr(event, "num", None) == 5:
+                canvas.yview_scroll(1, "units")
+            else:
+                canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
         canvas.bind_all("<MouseWheel>", _on_mousewheel)
+        # Linux/X11 的滚轮是 Button-4/5 事件, 没有 MouseWheel
+        canvas.bind_all("<Button-4>", _on_mousewheel)
+        canvas.bind_all("<Button-5>", _on_mousewheel)
 
         # ---- 条目列表 ----
         f_in = ttk.LabelFrame(main, text="1. 待处理条目 (文件夹 / 压缩包 / 散文件, 可拖进窗口, 可多选)")
@@ -765,11 +835,17 @@ class App:
         # ---- 状态 ----
         f_7z = ttk.Frame(main)
         f_7z.pack(fill="x", **pad)
-        self.lbl_7z = ttk.Label(
-            f_7z,
-            text=("7z: " + self.sevenzip) if self.sevenzip else "7z: 未找到! 请安装 7-Zip-Zstandard",
-            foreground=("green" if self.sevenzip else "red"),
-        )
+        if not self.sevenzip:
+            lbl_7z_text = "7z: 未找到! 请安装 7-Zip-Zstandard (Linux 随包在 tool/bin/7z/linux/7zz)"
+            lbl_7z_color = "red"
+        elif not self.sevenzip_lz4:
+            lbl_7z_text = ("7z: " + self.sevenzip +
+                           "  [缺少 LZ4 编码器! 需要 7-Zip-Zstandard, 系统自带 p7zip/7zz 无法打包外层]")
+            lbl_7z_color = "red"
+        else:
+            lbl_7z_text = "7z: " + self.sevenzip
+            lbl_7z_color = "green"
+        self.lbl_7z = ttk.Label(f_7z, text=lbl_7z_text, foreground=lbl_7z_color)
         self.lbl_7z.pack(anchor="w")
         # ---- 日志 ----
         f_log = ttk.LabelFrame(main, text="日志")
@@ -1068,7 +1144,17 @@ class App:
             messagebox.showerror("错误", "有条目已不存在, 请移除后重试。")
             return
         if not self.sevenzip:
-            messagebox.showerror("错误", "未找到 7z.exe, 无法打包。")
+            messagebox.showerror("错误", "未找到 7z, 无法打包。")
+            return
+        if not self.sevenzip_lz4:
+            messagebox.showerror(
+                "错误",
+                "当前 7z 不支持 LZ4 编码器, 无法打包外层 .7z.lz4。\n\n"
+                f"当前 7z: {self.sevenzip}\n"
+                "请使用 7-Zip-Zstandard: Windows 随包 7z.exe; "
+                "Linux 随包 tool/bin/7z/linux/7zz (或 p7zip-zstd)。\n"
+                "系统自带的 p7zip / 官方 7zz 不含 LZ4 编码器。",
+            )
             return
 
         ffmpeg = self.var_ffmpeg.get().strip().strip('"')

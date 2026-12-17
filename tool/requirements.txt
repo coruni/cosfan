@@ -2,6 +2,10 @@
 # 安装: python -m pip install -r tool/requirements.txt
 # 说明: 仅 tg_download.py 需要第三方包(pack_tool.py 其余功能只用标准库)。
 #       运行环境要求 Python 3.9+ 且带有 tkinter(Windows 官方安装包默认自带)。
+#       Linux 上 tkinter 是系统包、无法 pip 安装，按 Python 版本用包管理器装:
+#         Debian/Ubuntu: sudo apt install python3-tk   (venv 用非默认小版本时装 python3.X-tk)
+#         Fedora/RHEL:   sudo dnf install python3-tkinter
+#         Arch:          sudo pacman -S tk
 
 # --- 必需 ---
 # Telegram 下载封装 (tg_download.py)。未安装时工具仍可启动，但 TG 下载功能不可用。
@@ -15,5 +19,10 @@ telethon>=1.46
 # cryptg>=0.4.0
 
 # --- 外部程序(非 pip 依赖) ---
-# 7z   : 优先使用项目自带 tool/bin/7z/windows/7-Zip-Zstandard，也可手动指定
+# 7z   : 优先使用项目自带的 7-Zip-Zstandard, 需带 LZ4 编码器(外层打包用 -m0=lz4):
+#        Windows -> tool/bin/7z/windows/7-Zip-Zstandard/7z.exe
+#        Linux   -> tool/bin/7z/linux/7zz (随仓库附带的单文件版, 含 LZ4/ZSTD 等全部编码器)
+#        系统自带的 p7zip(p7zip-full) / 官方 7zz 不含 LZ4 编码器, 跑不了外层打包;
+#        如自行安装 7-Zip-Zstandard Linux 版, 解压后把 7zz 或 7z+7z.so 放进 tool/bin/7z/linux/ 即可
 # ffmpeg: 自动探测 PATH / tool/bin / 常见安装路径，找不到则跳过"去备注"与 AVIF 降级转换
+#        Linux: sudo apt install ffmpeg
