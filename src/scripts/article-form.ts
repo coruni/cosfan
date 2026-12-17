@@ -448,7 +448,7 @@ function initArticleForm(): void {
     }
 
     quickForm.reset();
-    // 三类实体都支持自动获取资料（Coser 走 X，作品 / 角色走 Bangumi+AniList）
+    // 三类实体都支持自动获取资料（Coser 走 X，作品 / 角色走 Bangumi 百科（含游戏）+ AniList 兜底）
     if (quickEnrich) quickEnrich.hidden = false;
     // 封面只有作品用得上（封面图字段），Coser / 角色不显示
     const coverField = quickForm.querySelector<HTMLElement>('[data-quick-cover-field]');
@@ -544,7 +544,7 @@ function initArticleForm(): void {
     }
   });
 
-  // 自动获取资料：Coser 走 X / 搜索引擎，角色与作品走 Bangumi / AniList
+  // 自动获取资料：Coser 走 X / 搜索引擎，角色与作品走 Bangumi 百科（动画/游戏/书籍/三次元）/ AniList 兜底
   quickForm
     ?.querySelector<HTMLButtonElement>('[data-quick-enrich]')
     ?.addEventListener('click', async () => {

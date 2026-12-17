@@ -277,7 +277,8 @@ npm warn install-scripts   prisma@7.10.1 (preinstall)
 
 变量集中由 `src/lib/env.ts` 收口并做类型化读取（先读 `process.env`，再回退解析项目根目录 `.env`），不在业务代码里散落 `import.meta.env`。
 
-> 角色 / Coser 的外部资料补全是**可选增强**：未配置任何密钥也能工作（AniList + fxtwitter + Bing HTML）；
+> 角色 / Coser 的外部资料补全是**可选增强**：未配置任何密钥也能工作（Bangumi 百科 + AniList 兜底 + fxtwitter + Bing HTML）；
+> 作品与角色以 Bangumi 百科为第一数据源，覆盖动画 / 游戏 / 书籍 / 三次元（同名条目按完整度与「游戏 > 动画 > 书籍 > 三次元」优先级选取），AniList 只作动画兜底；
 > Bangumi / 搜索引擎在部分网络下可能超时，失败会回退或返回明确错误，不影响文章正常发布。
 
 > **不再有上游依赖**：原 NestJS 后端已完全移除，页面、接口、后台 CRUD 一律直连本地 PostgreSQL。
@@ -546,7 +547,7 @@ GET  /uploads/[...path]         # 读取 uploads/ 下的上传文件（路径穿
 - Coser / 角色下拉支持输入即远程检索（`/api/admin-options/*`）；可以直接输入站内还没有的名字，
   保存时按名字查重，没有才新建（适合来自 X 等站外来源的 Coser）；
 - 三个下拉右侧各有 `＋` 按钮，弹窗里填名称即可创建；弹窗同时支持头像 / 背景 URL（角色另有简介），
-  并可点「自动获取资料」：Coser 走 X（官方 API 或 fxtwitter）/ 搜索引擎，角色走 Bangumi / AniList；
+  并可点「自动获取资料」：Coser 走 X（官方 API 或 fxtwitter）/ 搜索引擎，作品与角色走 Bangumi 百科（动画 / 游戏 / 书籍 / 三次元，游戏作品优先）/ AniList 兜底；
   采集入库也会携带这些资料，已有实体只补空字段、不覆盖后台维护的内容；
 - 目标 → 数据层路径的映射集中在 `pages/api/admin-quick-create.ts`（`/category`、`/parody`、`/character`）；
 - 需要管理员身份，创建成功后自动把新项插入下拉并选中，作品创建后还会自动拉取其角色列表；

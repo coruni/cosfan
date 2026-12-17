@@ -109,8 +109,9 @@ export const env = {
   },
 
   /**
-   * 外部资料补全：角色走 Bangumi / AniList，Coser 走 X（官方 API 或公共镜像），
-   * 只有名字时用搜索引擎找 X 账号。全部为可选配置，缺省也能工作（功能降级）。
+   * 外部资料补全：作品与角色走 Bangumi 百科（动画 / 游戏 / 书籍 / 三次元）
+   * + AniList 动画兜底，Coser 走 X（官方 API 或公共镜像），只有名字时用搜索引擎找 X 账号。
+   * 全部为可选配置，缺省也能工作（功能降级）。
    */
   enrich: {
     /** Bangumi v0 API 要求带可识别的 User-Agent（建议含站点/联系方式） */

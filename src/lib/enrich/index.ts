@@ -85,7 +85,8 @@ function mergeCharacter(
 }
 
 /**
- * 角色资料：Bangumi 优先（中文名/简介更完整），失败或没匹配到再用 AniList。
+ * 角色资料：Bangumi 百科优先（动画 / 游戏 / 书籍 / 三次元，中文名/简介更完整），
+ * 失败或没匹配到再用 AniList 兜底（AniList 只有动画/漫画，游戏角色只能靠 Bangumi）。
  * Bangumi 在当前网络不可达时会快速超时并回退，不会阻塞太久。
  */
 export async function enrichCharacter(
@@ -108,7 +109,12 @@ export async function enrichCharacter(
       new Promise<null>((resolve) => setTimeout(() => resolve(null), BANGUMI_GRACE_MS)),
     ]);
     const first = bangumi ?? (await anilistPromise) ?? (await bangumiPromise);
-    if (!first) throw new EnrichError('Bangumi / AniList 都没有找到匹配角色', 'character');
+    if (!first) {
+      throw new EnrichError(
+        'Bangumi 百科 / AniList 都没有找到匹配角色（Bangumi 支持动画 / 游戏 / 书籍 / 三次元）',
+        'character',
+      );
+    }
 
     // 与作品同理：先到的源缺简介时用另一个源补
     let found = first;
@@ -121,7 +127,9 @@ export async function enrichCharacter(
 }
 
 /**
- * 作品资料：与角色同一套策略——Bangumi 优先（中文译名/简介），AniList 兜底。
+ * 作品资料：与角色同一套策略——Bangumi 百科优先（动画 / 游戏 / 书籍 / 三次元，
+ * 中文译名/简介更完整），AniList 只作动画兜底。同名条目跨类型时由 Bangumi 模块
+ * 按完整度与「游戏 > 动画 > 书籍 > 三次元」排序挑最合适的一条。
  * 后台「作品管理」的图片字段是 cover / avatar / background 三个，所以除了
  * avatar/background 还要把 cover 也一起落库。
  */
@@ -141,7 +149,12 @@ export async function enrichWorkInfo(work: string): Promise<EnrichedWork> {
 
     /** 先到手的那个；都没有就再等 Bangumi（它可能只是慢） */
     const first = bangumi ?? (await anilistPromise) ?? (await bangumiPromise);
-    if (!first) throw new EnrichError('Bangumi / AniList 都没有找到匹配作品', 'work');
+    if (!first) {
+      throw new EnrichError(
+        'Bangumi 百科 / AniList 都没有找到匹配作品（Bangumi 支持动画 / 游戏 / 书籍 / 三次元）',
+        'work',
+      );
+    }
 
     // 先到的源可能缺简介（Bangumi 未定档条目的 summary 常为空），用另一个源补空字段
     let found = first;

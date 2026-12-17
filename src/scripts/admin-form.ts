@@ -91,7 +91,7 @@ function fillDetail(dialog: HTMLElement, row: AdminRow): void {
 }
 
 /**
- * 「自动获取资料」：按名称去 Bangumi / AniList / X 查资料并回填表单。
+ * 「自动获取资料」：按名称去 Bangumi 百科（动画/游戏/书籍/三次元）/ AniList / X 查资料并回填表单。
  *
  * 与新建文章页的快捷新建弹窗同一套后端（/api/admin-options/enrich），
  * 但这里要兼容通用 CRUD 弹窗的两套表单（create-* / edit-*），
@@ -145,7 +145,7 @@ function initEnrich(form: HTMLFormElement, button: HTMLElement): void {
 
     try {
       const params = new URLSearchParams({ target, name });
-      // 角色需要作品：后端会拿 workId 翻成作品名再去 Bangumi / AniList 查
+      // 角色需要作品：后端会拿 workId 翻成作品名再去 Bangumi 百科（含游戏）/ AniList 查
       if (target === 'character') {
         const workId = readField('workId');
         if (!workId) {

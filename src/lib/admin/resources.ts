@@ -62,7 +62,7 @@ export interface AdminField {
 /**
  * 「自动获取资料」配置。
  *
- * 点击后前端按 name 字段的值去 Bangumi / AniList / X 查资料，把结果回填到表单。
+ * 点击后前端按 name 字段的值去 Bangumi 百科（动画/游戏/书籍/三次元）/ AniList / X 查资料，把结果回填到表单。
  * target 决定查哪类实体，也决定接口需要的额外参数：
  *   - coser：只需名字
  *   - work：只需名字
@@ -276,7 +276,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       canCreate: true,
       canEdit: true,
       canDelete: true,
-      // 角色：Bangumi / AniList → 头像、背景、简介（需先选作品）
+      // 角色：Bangumi 百科（含游戏）/ AniList 兜底 → 头像、背景、简介（需先选作品）
       enrich: { target: 'character' },
       columns: [
         { key: 'id', label: 'ID', type: 'id' },
@@ -328,7 +328,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       canCreate: true,
       canEdit: true,
       canDelete: true,
-      // 作品：Bangumi / AniList → 简介、封面、头像、背景
+      // 作品：Bangumi 百科（动画/游戏/书籍/三次元）/ AniList 兜底 → 简介、封面、头像、背景
       enrich: { target: 'work' },
       columns: [
         { key: 'name', label: t('admin.parodies.table.work'), type: 'thumb', imageKey: 'cover' },

@@ -8,6 +8,7 @@ interface AlCharacter {
   name?: { full?: string; native?: string };
   image?: { large?: string };
   description?: string;
+  media?: { nodes?: Array<{ title?: { romaji?: string; native?: string; english?: string } }> };
 }
 
 interface AlMediaResponse {
@@ -59,6 +60,9 @@ query($name: String) {
     name { full native }
     image { large }
     description
+    media(perPage: 10) {
+      nodes { title { romaji native english } }
+    }
   }
 }`;
 
@@ -86,8 +90,9 @@ function toResult(node: AlCharacter, work: string): EnrichedCharacter {
 }
 
 /**
- * AniList 角色补全：先按作品找 Media 的角色列表，找不到再按角色名单独搜。
- * 两处都含中/英/日文名，匹配时优先原生名。
+ * AniList 角色补全：先按作品找 Media 的角色列表，找不到再按角色名单独搜
+ * （单独搜必须校验角色所属作品，避免张冠李戴）。
+ * AniList 只收录动画/漫画，游戏作品与角色由 Bangumi 百科负责，这里只作动画侧兜底。
  */
 export async function enrichCharacterFromAniList(
   work: string,
@@ -121,6 +126,19 @@ export async function enrichCharacterFromAniList(
   const payload = await graphql<AlCharacterResponse>(CHARACTER_QUERY, { name: characterName });
   const match = payload.data?.Character;
   if (!match) return null;
+
+  // 全局角色搜索必须确认该角色确实出自这个作品：
+  // AniList 只收录动画/漫画，游戏角色查不到；不校验的话会抓到同名的动画角色，
+  // 头像与简介直接串到别的作品上。宁可返回 null 也不返回错人。
+  const workNeedle = normalizeName(workName);
+  if (!workNeedle) return null;
+  const belongsToWork = (match.media?.nodes ?? []).some((node) =>
+    [node.title?.native, node.title?.romaji, node.title?.english].some(
+      (title) => nameMatches(title, workNeedle) || nameContains(title, workNeedle),
+    ),
+  );
+  if (!belongsToWork) return null;
+
   return toResult(match, workName);
 }
 
@@ -137,7 +155,7 @@ interface AlMediaDetailResponse {
 
 /**
  * AniList 作品补全：按作品名搜 ANIME Media，取标题 / 简介 / 封面 / 横幅。
- * 拿不到时返回 null。
+ * AniList 只有动画/漫画，游戏作品由 Bangumi 百科负责；拿不到时返回 null。
  */
 export async function enrichWorkFromAniList(work: string): Promise<EnrichedWork | null> {
   const workName = work.trim();
