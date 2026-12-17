@@ -1,0 +1,19 @@
+# tool/ 目录 Python 依赖
+# 安装: python -m pip install -r tool/requirements.txt
+# 说明: 仅 tg_download.py 需要第三方包(pack_tool.py 其余功能只用标准库)。
+#       运行环境要求 Python 3.9+ 且带有 tkinter(Windows 官方安装包默认自带)。
+
+# --- 必需 ---
+# Telegram 下载封装 (tg_download.py)。未安装时工具仍可启动，但 TG 下载功能不可用。
+telethon>=1.46
+
+# --- 可选(推荐) ---
+# AVIF 副本转换加速: 未安装 Pillow 时降级调用 ffmpeg libaom(需 ffmpeg 带 libaom-av1)。
+# AVIF 编码需要 Pillow >= 11.3(内置 AVIF 支持)。
+# pillow>=11.3.0
+# Telegram 下载加密加速(C 扩展): 未安装时 telethon 走纯 Python 后端，速度较慢。
+# cryptg>=0.4.0
+
+# --- 外部程序(非 pip 依赖) ---
+# 7z   : 优先使用项目自带 tool/bin/7z/windows/7-Zip-Zstandard，也可手动指定
+# ffmpeg: 自动探测 PATH / tool/bin / 常见安装路径，找不到则跳过"去备注"与 AVIF 降级转换
