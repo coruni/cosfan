@@ -15,7 +15,7 @@ import EmptyState from '@/components/common/EmptyState.astro';
 import Pagination from '@/components/ui/Pagination.astro';
 import { env } from '@/lib/env';
 import { mediaPageData } from '@/lib/media';
-import { EXPOSURE_LEVELS, exposureLabel, bakeCoverageStats, thumbUrl } from '@/lib/media';
+import { EXPOSURE_LEVELS, exposureLabel, isNsfwLevel, bakeCoverageStats, thumbUrl } from '@/lib/media';
 import { badgeClass } from '@/components/ui/variants';
 import { pageContext, intParam } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
@@ -75,7 +75,7 @@ const EXPOSURE_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' |
   SAFE: 'secondary',
   SUGGESTIVE: 'default',
   REVIEW: 'destructive',
-  PARTIAL: 'default',
+  PARTIAL: 'destructive',
   EXPLICIT: 'destructive',
 };
 
@@ -95,7 +95,9 @@ function fmtSize(bytes: number | null): string {
   return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 }
 
-const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: exposureLabel(lv, locale) }));
+const mediaLabel = (level: string) =>
+  exposureLabel(level, locale) + (EXPOSURE_LEVELS.some((lv) => lv === level && isNsfwLevel(lv)) ? ' · NSFW' : '');
+const exposureOptions = EXPOSURE_LEVELS.map((lv) => ({ value: lv, label: mediaLabel(lv) }));
 
 // 客户端局部更新 badge 时复用的完整 class（与服务端 badgeClass 同源，避免手抄漂移）
 const exposureBadgeClass: Record<string, string> = Object.fromEntries(
@@ -244,7 +246,7 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
                     data-exposure-badge
                     data-exposure={m.exposure}
                   >
-                    {exposureLabel(m.exposure, locale)}
+                    {mediaLabel(m.exposure)}
                   </Badge>
                   <Badge
                     class={`text-[10px] ${m.isBaked ? '' : 'hidden'}`}
@@ -354,22 +356,14 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
     exposureBadgeClass = {};
   }
 
-  // 与服务端 EXPOSURE_VARIANT / exposureLabel 保持一致（仅 5 个值，内联避免额外请求）
+  // 与服务端 EXPOSURE_VARIANT 保持一致
   const EXPOSURE_VARIANT: Record<string, string> = {
     UNREVIEWED: 'outline',
     SAFE: 'secondary',
     SUGGESTIVE: 'default',
     REVIEW: 'destructive',
-    PARTIAL: 'default',
+    PARTIAL: 'destructive',
     EXPLICIT: 'destructive',
-  };
-  const EXPOSURE_LABEL: Record<string, { zh: string; en: string }> = {
-    UNREVIEWED: { zh: '未审', en: 'Unreviewed' },
-    SAFE: { zh: '安全', en: 'Safe' },
-    SUGGESTIVE: { zh: '擦边', en: 'Suggestive' },
-    REVIEW: { zh: '待复核', en: 'Needs review' },
-    PARTIAL: { zh: '部分暴露', en: 'Partial' },
-    EXPLICIT: { zh: '明确裸露', en: 'Explicit' },
   };
 
   /** 更新顶部统计 / 筛选条里的计数（带正负偏移） */
@@ -404,7 +398,7 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
         badge.dataset.variant = EXPOSURE_VARIANT[next] ?? 'outline';
         badge.dataset.exposure = next;
         badge.className = exposureBadgeClass[next] ?? badge.className;
-        badge.textContent = EXPOSURE_LABEL[next] ? EXPOSURE_LABEL[next][zh ? 'zh' : 'en'] : next;
+        badge.textContent = sel.selectedOptions[0]?.textContent ?? next;
       }
       // 统计：筛选条各等级计数 + 顶部「明确裸露 / 未审」
       if (prev !== next) {

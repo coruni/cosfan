@@ -3,11 +3,20 @@ import { isBakeEligible } from '../src/lib/media/bake.ts';
 import { DEFAULT_CONFIGS } from '../src/lib/config/defaults.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyExposure, decideExposure, hasNsfwCategory } from '../src/lib/media/exposure.ts';
+import { classifyExposure, decideExposure, hasNsfwCategory, isNsfwLevel } from '../src/lib/media/exposure.ts';
 import { validateConfigItem } from '../src/lib/config/validate.ts';
 
 const labels = ['porn', 'hentai'];
 const decide = (scores, detections) => decideExposure(scores, {}, labels, detections);
+
+test('partial exposure is NSFW even without promoted labels or a second model', () => {
+  assert.equal(isNsfwLevel('PARTIAL'), true);
+  assert.equal(isNsfwLevel('SUGGESTIVE'), false);
+  const options = { rules: [{ level: 'PARTIAL', words: ['sexy'] }] };
+  const result = decideExposure({ sexy: 0.55, neutral: 0.45 }, options, []);
+  assert.equal(result.exposure, 'PARTIAL');
+  assert.equal(result.nsfw, true);
+});
 
 test('reported scores require protection even without the second model', () => {
   const scores = { hentai: 0.7137, porn: 0.1412, sexy: 0.0523, neutral: 0.0494, drawing: 0.0434 };

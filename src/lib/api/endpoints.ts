@@ -15,6 +15,8 @@ import { cached, cacheKey, cacheDel, cacheInvalidate } from '../cache';
 import { getChannel, loadPaymentConfig } from '../payment';
 import { enqueueArticleModeration } from '../moderation';
 import {
+  EXPOSURE_LEVELS,
+  isNsfwLevel,
   findMediaByHash,
   registerMediaAsset,
   registerMediaBatch,
@@ -141,7 +143,8 @@ function articleWhere(query: ArticleQuery, publicOnly: boolean, allowNsfw = fals
   if (publicOnly) where.status = 'PUBLISHED';
   else if (query.status) where.status = query.status;
 
-  if (query.nsfw === '1') where.isNsfw = true;
+  if (query.nsfw === '1' && !allowNsfw) where.id = { in: [] };
+  else if (query.nsfw === '1') where.isNsfw = true;
   else if (query.nsfw === '0') where.isNsfw = false;
   else if (!allowNsfw) where.isNsfw = false;
 
@@ -2537,6 +2540,17 @@ export async function adminRequest<T>(
       if (method !== 'PATCH' && body.authorId) data.authorId = BigInt(String(body.authorId));
       if (method !== 'PATCH' && data.isNsfw === undefined)
         data.isNsfw = settings.content_default_nsfw === true;
+      // 复用已分级的图片时，保存前就沿用其 NSFW 标记，无需等待下一轮审核。
+      if (!data.isNsfw) {
+        const cover = method === 'PATCH' && data.cover === undefined
+          ? (await db.article.findUnique({ where: { id: BigInt(id) }, select: { cover: true } }))?.cover
+          : typeof data.cover === 'string' ? data.cover.trim() : null;
+        const urls = cover ? [...images, cover] : images;
+        if (urls.length && await db.mediaAsset.findFirst({
+          where: { url: { in: urls }, exposure: { in: EXPOSURE_LEVELS.filter(isNsfwLevel) } },
+          select: { id: true },
+        })) data.isNsfw = true;
+      }
       if (settings.audit_article_enabled && data.status === 'PUBLISHED') {
         const current =
           method === 'PATCH'

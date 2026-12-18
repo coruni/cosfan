@@ -295,7 +295,18 @@ export async function updateMedia(
   }
   if (Object.keys(patch).length === 0) return false;
   try {
-    await db.mediaAsset.update({ where: { id: BigInt(id) }, data: patch });
+    await db.$transaction(async (tx) => {
+      const { url } = await tx.mediaAsset.update({
+        where: { id: BigInt(id) }, data: patch, select: { url: true },
+      });
+      // 同一张图可能被多篇文章引用。降级时保留文章标记，避免覆盖人工标记或其他敏感图。
+      if (data.exposure && isNsfwLevel(data.exposure as ExposureLevel)) {
+        await tx.article.updateMany({
+          where: { isNsfw: false, OR: [{ cover: url }, { images: { some: { url } } }] },
+          data: { isNsfw: true },
+        });
+      }
+    });
     if (data.exposure !== undefined) await cacheInvalidate('article:');
     return true;
   } catch (error) {
