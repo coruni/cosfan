@@ -26,6 +26,7 @@ import {
 import { storeImage } from '../storage';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
+import { retiredConfidenceKeys } from '../config/retired';
 import { ensureDefaultConfigsOnce } from '../config/bootstrap';
 import { clean, ensureCategory, ensureCharacter } from '../db/entities';
 import { localizeProfileImages } from '../storage/remote';
@@ -1243,7 +1244,7 @@ export async function getPublicConfig(force = false): Promise<SiteConfig> {
       where: { NOT: { key: { startsWith: 'user_config:' } } },
       select: { key: true, value: true },
     });
-    const publicRows = rows.filter((row) => !isSensitiveConfigKey(row.key));
+    const publicRows = rows.filter((row) => !isSensitiveConfigKey(row.key) && !retiredConfidenceKeys.has(row.key));
     const parsed = siteConfigSchema.safeParse(configRowsToObject(publicRows));
     if (parsed.success) return parsed.data;
     // One malformed optional setting must not switch off registration and review policies.
@@ -1299,7 +1300,7 @@ export async function getConfigGroup(group: string, auth?: AuthContext): Promise
   const legacyAudit =
     group === 'audit' ? await db.config.findUnique({ where: { key: 'content_comment_audit' } }) : null;
   return rows
-    .filter((row) => row.key !== 'content_comment_audit')
+    .filter((row) => row.key !== 'content_comment_audit' && !retiredConfidenceKeys.has(row.key))
     .map((row) => ({
       id: Number(row.id),
       key: row.key,
@@ -2683,6 +2684,7 @@ export async function adminRequest<T>(
         return toJson(row);
       }
       const key = String(body.key ?? '');
+      if (retiredConfidenceKeys.has(key)) return null;
       const value = body.value === undefined ? '' : String(body.value);
       const row = await db.config.upsert({
         where: { key },

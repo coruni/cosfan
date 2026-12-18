@@ -14,7 +14,6 @@ import Icon from '@/components/ui/Icon.astro';
 import EmptyState from '@/components/common/EmptyState.astro';
 import Pagination from '@/components/ui/Pagination.astro';
 import { env } from '@/lib/env';
-import { thresholdFor } from '@/lib/media/exposure';
 import { mediaPageData } from '@/lib/media';
 import { EXPOSURE_LEVELS, exposureLabel, bakeCoverageStats, thumbUrl } from '@/lib/media';
 import { badgeClass } from '@/components/ui/variants';
@@ -46,6 +45,15 @@ const [{ list, stats }, bake] = await Promise.all([
   bakeCoverageStats(),
 ]);
 const reviewIds = [...new Set(list.data.filter(m=>!m.isBaked&&m.articleId).map(m=>m.articleId))];
+const reasons: Record<string, string> = isZh ? {
+  top:'采用主模型最高分类，未取得相关部位结果',missing:'主模型无有效分类',consistent:'部位遮挡与主模型结果相符',coveredTop:'遮挡类别得分最高，按擦边处理',cross:'主模型判为敏感，按最高分部位分级',conflict:'两模型结果冲突，需人工复核',
+  primary:'主模型分类',corroborated:'多项敏感信号相互印证',uncertain:'证据不足或冲突，需人工复核',
+  intimate:'高分私密部位检测',partial:'高分局部裸露检测',covered:'检测到遮挡，未检出冲突证据',
+} : {
+  top:'Primary winner only',missing:'No valid primary class',consistent:'Covered evidence supports primary result',coveredTop:'Covered detection wins',cross:'Sensitive content graded by leading detection',conflict:'Models disagree, review needed',
+  primary:'Primary classifier',corroborated:'Multiple supporting signals',uncertain:'Insufficient or conflicting evidence',
+  intimate:'Strong intimate detection',partial:'Strong partial detection',covered:'Covered with no conflicting detections',
+};
 const pct=(n:number)=>Number((n*100).toFixed(2))+'%';
 const THRESHOLD_LABEL: Record<string, string> = {
   OFF: isZh ? '关闭' : 'Off',
@@ -66,6 +74,7 @@ const EXPOSURE_VARIANT: Record<string, 'default' | 'secondary' | 'destructive' |
   UNREVIEWED: 'outline',
   SAFE: 'secondary',
   SUGGESTIVE: 'default',
+  REVIEW: 'destructive',
   PARTIAL: 'default',
   EXPLICIT: 'destructive',
 };
@@ -258,9 +267,8 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
                   <div class="mt-2 space-y-1 rounded bg-muted p-2">
                     <b>{exposureLabel(m.review.decision.exposure,locale)} · {m.review.decision.nsfw?'NSFW':'SFW'}</b>
                     {Object.entries(m.review.scores).sort((a,b)=>b[1]-a[1]).map(([key,value])=><p>{key} {pct(value)}</p>)}
-                    <p>{isZh?'门槛':'Thresholds'}</p>
-                    {(['SUGGESTIVE','PARTIAL','EXPLICIT'] as const).map(lv=><p>{exposureLabel(lv,locale)} {pct(thresholdFor(lv,m.review!.options))}</p>)}
-                    {m.review.detections&&<p>NudeNet ≥ {pct(m.review.options.detectorConfidence??0.9)}</p>}
+                    {m.review.decision.detector&&<p>{m.review.decision.original||'—'} × {m.review.decision.detector}</p>}
+                    <p>{reasons[m.review.decision.reason] ?? (isZh?'历史规则，建议重新审核':'Legacy decision. Review again.')}</p>
                     {Object.entries(m.review.detections??{}).map(([key,value])=><p>{key} {pct(value)}</p>)}
                     {m.review.detectorFailed&&<p>{isZh?'复核服务异常，沿用主模型':'Detector failed, primary scores used'}</p>}
                   </div>
@@ -351,6 +359,7 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
     UNREVIEWED: 'outline',
     SAFE: 'secondary',
     SUGGESTIVE: 'default',
+    REVIEW: 'destructive',
     PARTIAL: 'default',
     EXPLICIT: 'destructive',
   };
@@ -358,6 +367,7 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
     UNREVIEWED: { zh: '未审', en: 'Unreviewed' },
     SAFE: { zh: '安全', en: 'Safe' },
     SUGGESTIVE: { zh: '擦边', en: 'Suggestive' },
+    REVIEW: { zh: '待复核', en: 'Needs review' },
     PARTIAL: { zh: '部分暴露', en: 'Partial' },
     EXPLICIT: { zh: '明确裸露', en: 'Explicit' },
   };

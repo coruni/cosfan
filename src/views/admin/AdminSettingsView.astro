@@ -17,7 +17,6 @@ import Switch from '@/components/ui/Switch.astro';
 import Label from '@/components/ui/Label.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Dialog from '@/components/ui/Dialog.astro';
-import { confidenceDefaults, resolveConfidence } from '@/lib/media/confidence';
 import { getConfigGroup, type ConfigItem } from '@/lib/api/endpoints';
 import { pageContext } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
@@ -71,7 +70,6 @@ type Control = 'switch' | 'image' | 'textarea' | 'secret' | 'text' | 'select' | 
  */
 /** 数值型配置：后台用数字输入框渲染 */
 const NUMERIC_CONFIG_KEYS = new Set([
-  'content_moderation_min_confidence',
   'content_blur_sigma',
   'content_blur_pixelate',
   'content_blur_quality',
@@ -89,8 +87,8 @@ function controlOf(item: ConfigItem): Control {
     return 'select';
   }
 
-  // 数值型参数（审核置信度、模糊强度等）用数字输入框，避免手填出错
-  if (/^content_moderation_.*_confidence$/.test(item.key) || NUMERIC_CONFIG_KEYS.has(item.key)) return 'number';
+  // 数值型参数（模糊强度等）用数字输入框，避免手填出错
+  if (NUMERIC_CONFIG_KEYS.has(item.key)) return 'number';
 
   const value = item.value.toLowerCase();
   if (value === 'true' || value === 'false') return 'switch';
@@ -168,9 +166,6 @@ const itemsJson = JSON.stringify(
 /** 内容分组顶部的「当前审核策略」摘要（只读展示，避免管理员看不出边界规则） */
 const configValueOf = (key: string): string =>
   items.find((i) => i.key === key)?.value ?? '';
-const globalValue = configValueOf('content_moderation_min_confidence');
-const fallback = confidenceDefaults(globalValue);
-const contentModerationConfidence = resolveConfidence({ content_moderation_min_confidence: globalValue }).minConfidence;
 const contentModerationLabelsState =
   configValueOf('content_moderation_labels').trim() === ''
     ? locale === 'zh'
@@ -238,13 +233,13 @@ const blurMinExposure = (() => {
               </p>
               <p class="text-muted-foreground">
                 {locale === 'zh'
-                  ? '在达标的类别中取最高分，安全类别也参与比较。擦边默认门槛最高为 0.3，部分暴露和明确裸露默认跟随全局门槛。调高全局门槛不会自动重审旧图，请在媒体管理中重审。'
-                  : 'The highest eligible score wins, including safe classes. Suggestive defaults to at most 0.3. Partial and explicit inherit the global threshold. Recheck older images in Media after saving.'}
+                  ? '系统综合图片类别和部位检测结果分级。证据不足或冲突时进入待复核，默认模糊。旧图需在媒体管理中重新审核。'
+                  : 'The system checks both classification and detection results. Uncertain images need review and are blurred by default. Recheck older galleries in Media.'}
               </p>
               <p class="text-muted-foreground mt-1">
                 {locale === 'zh'
-                  ? `当前：置信度门槛 ${contentModerationConfidence} · 类别映射表${contentModerationLabelsState} · 升格 NSFW 类别 ${contentModerationNsfwLabels} · 烘焙阈值 ${blurMinExposure}`
-                  : `Current: min confidence ${contentModerationConfidence} · category map${contentModerationLabelsState} · NSFW labels ${contentModerationNsfwLabels} · bake threshold ${blurMinExposure}`}
+                  ? `类别映射表${contentModerationLabelsState} · 升格 NSFW 类别 ${contentModerationNsfwLabels} · 烘焙阈值 ${blurMinExposure}`
+                  : `Category map${contentModerationLabelsState} · NSFW labels ${contentModerationNsfwLabels} · bake threshold ${blurMinExposure}`}
               </p>
             </div>
           )
@@ -270,7 +265,7 @@ const blurMinExposure = (() => {
                   <div class="space-y-2" data-config-row data-key={item.key}>
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <Label for={`cfg-${item.key}`}>
-                        {item.key==='content_moderation_min_confidence' ? (locale==='zh'?'全局置信度门槛（0 到 1，单独设置的等级优先）':'Global confidence threshold (0–1)') : item.description || item.key}
+                        {item.description || item.key}
                         <code class="bg-muted break-all rounded px-1 py-0.5 font-mono text-[11px] font-normal">
                           {item.key}
                         </code>
@@ -279,13 +274,10 @@ const blurMinExposure = (() => {
                         type="button"
                         variant="link"
                         size="xs"
-                        class={Object.hasOwn(fallback, item.key) ? 'text-muted-foreground' : 'text-destructive'}
+                        class="text-destructive"
                         data-remove-config={item.id}
-                        data-reset-confidence={Object.hasOwn(fallback, item.key) ? item.key : undefined}
                       >
-                        {Object.hasOwn(fallback, item.key)
-                          ? (locale === 'zh' ? '恢复默认' : 'Reset to default')
-                          : t('admin.delete')}
+                        {t('admin.delete')}
                       </Button>
                     </div>
 
@@ -436,10 +428,7 @@ const blurMinExposure = (() => {
                       <Input
                         id={`cfg-${item.key}`}
                         type="number"
-                        step={item.key.endsWith('_confidence') ? 'any' : '1'}
-                        placeholder={Object.hasOwn(fallback, item.key) ? String(fallback[item.key]) : undefined}
-                        min={item.key.endsWith('_confidence')?0:undefined}
-                        max={item.key.endsWith('_confidence')?1:undefined}
+                        step="1"
                         data-config-value={item.key}
                         value={item.value}
                       />
@@ -542,7 +531,6 @@ const blurMinExposure = (() => {
 
 <script>
   import '@/scripts/admin-form';
-  import { confidenceDefaults } from '@/lib/media/confidence';
 
   const s3Serializers: Array<() => void> = [];
 
@@ -721,14 +709,6 @@ const blurMinExposure = (() => {
     .forEach((container) => initS3Editor(container));
 
   const form = document.querySelector<HTMLFormElement>('[data-config-form]');
-  const globalInput = form?.querySelector<HTMLInputElement>('#cfg-content_moderation_min_confidence');
-  function refreshDefaults() {
-    for (const [key, value] of Object.entries(confidenceDefaults(globalInput?.value))) {
-      const input = form?.querySelector<HTMLInputElement>('#cfg-' + key);
-      if (input) input.placeholder = String(value);
-    }
-  }
-  globalInput?.addEventListener('input', refreshDefaults);
 
   /**
    * 读取一行的当前值。
@@ -794,15 +774,6 @@ const blurMinExposure = (() => {
   // 删除单条配置
   document.querySelectorAll<HTMLElement>('[data-remove-config]').forEach((button) => {
     button.addEventListener('click', async () => {
-      const resetKey = button.dataset.resetConfidence;
-      if (resetKey) {
-        const input = form?.querySelector<HTMLInputElement>('#cfg-' + resetKey);
-        if (!input) return;
-        input.value = '';
-        refreshDefaults();
-        window.toast?.(form?.dataset.locale === 'en' ? 'Save changes to apply the default.' : '点击保存后恢复默认值', 'success');
-        return;
-      }
       const id = button.dataset.removeConfig ?? '';
       if (!id || !window.confirm('Delete this config?')) return;
 

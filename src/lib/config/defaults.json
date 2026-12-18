@@ -114,36 +114,6 @@
     "remark": "生成烘焙模糊图的最低暴露等级（OFF 关闭 / PARTIAL 部分暴露以上 / EXPLICIT 仅明确裸露）"
   },
   {
-    "key": "content_moderation_min_confidence",
-    "value": "0.9",
-    "group": "content",
-    "remark": "识别置信度门槛 0~1（nsfwpy 类别概率低于此值忽略）：调低更敏感（更多图被判敏感并模糊），调高更保守（少误报但可能漏放）"
-  },
-  {
-    "key": "content_moderation_suggestive_confidence",
-    "remark": "擦边 / 性感概率门槛（留空取全局门槛和 0.3 的较小值）",
-    "value": "",
-    "group": "content"
-  },
-  {
-    "key": "content_moderation_partial_confidence",
-    "remark": "部分暴露概率门槛（留空跟随全局）",
-    "value": "",
-    "group": "content"
-  },
-  {
-    "key": "content_moderation_explicit_confidence",
-    "remark": "明确裸露概率门槛（留空跟随全局）",
-    "value": "",
-    "group": "content"
-  },
-  {
-    "key": "content_moderation_detector_confidence",
-    "remark": "NudeNet 部位检测门槛（留空使用 0.9）",
-    "value": "",
-    "group": "content"
-  },
-  {
     "key": "content_moderation_labels",
     "value": "",
     "group": "content",

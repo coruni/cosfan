@@ -6,9 +6,7 @@
  * - 单实例内串行处理（一个任务跑完再取下一个），避免同一进程里并发打爆识别服务。
  * - 领取任务用 `updateMany where status=PENDING` 做乐观锁（多进程部署也不重复消费）。
  * - 失败按指数退避重试，超过上限置 FAILED，绝不无限重试。
- * - 识别判定：nsfwpy 五类概率按站点门槛过滤后映射暴露等级；
- *   porn / hentai → EXPLICIT 算 NSFW，sexy → SUGGESTIVE 擦边不算；
- *   NSFW 门槛为 PARTIAL 及以上，命中即把 article.isNsfw 置 true。
+ * - 综合主模型和部位检测分级。待复核、部分暴露和明确裸露均标记为 NSFW。
  * - 单篇图片超过 `NSFWPY_MAX_IMAGES`（每批上限）时不截断丢弃：进度存在
  *   `moderation_jobs.result`，任务放回 PENDING 分批续跑，直到所有图片都审完。
  * - 图集图片或审核策略在续跑间隙变化时丢弃旧进度，按最新内容从头审。
@@ -16,6 +14,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
+import { POLICY_VERSION } from '../media/exposure';
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/client';
 import { env } from '../env';
@@ -58,7 +57,7 @@ interface JobResultImage {
   winner?: string;
   scores?: Record<string, number>;
   detections?: Record<string, number>;
-  /** 达到门槛且归入暴露等级的类别快照 */
+  /** 主模型胜出的敏感类别快照 */
   violations: ModerationViolation[];
   error?: string;
 }
@@ -177,7 +176,7 @@ async function finishJob(
   }
   progress.imageNsfw = progress.images.some((i) => i.ok && !i.isSafe);
   const summary = {
-    policyVersion: 2,
+    policyVersion: POLICY_VERSION,
     images: progress.images,
     imageCount,
     nsfw: progress.imageNsfw,
@@ -263,6 +262,7 @@ async function runJob(jobId: bigint): Promise<void> {
     const snapshotKey = createHash('sha256')
       .update(
         JSON.stringify([
+            POLICY_VERSION,
           uniqueUrls,
           moderationOptions,
           nsfwLabels,

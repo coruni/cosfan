@@ -11,6 +11,7 @@
  *
  * 纯函数、不依赖数据库，方便单测。
  */
+import { retiredConfidenceKeys } from './retired';
 import { MAPPABLE_LEVELS, normalizeLabel, parseLabelRules } from '../media/exposure';
 import { BLUR_THRESHOLD_VALUES } from '../media/bake';
 import {
@@ -40,6 +41,7 @@ function isNsfwpyCategory(value: string): value is NsfwpyCategory {
 export function validateConfigItem(key: string, rawValue: string): string | null {
   const value = rawValue ?? '';
 
+  if (retiredConfidenceKeys.has(key)) return '图片审核门槛已由系统管理，请刷新页面。';
   switch (key) {
     case 'commission_rate':
       return checkUnitInterval(key, value.trim());
@@ -49,12 +51,6 @@ export function validateConfigItem(key: string, rawValue: string): string | null
       return !value || (/^https?:\/\//i.test(value) && URL.canParse(value))
         ? null
         : '请填写有效的 HTTP 或 HTTPS 地址';
-    case 'content_moderation_suggestive_confidence':
-    case 'content_moderation_partial_confidence':
-    case 'content_moderation_explicit_confidence':
-    case 'content_moderation_detector_confidence':
-    case 'content_moderation_min_confidence':
-      return checkUnitInterval(key, value.trim());
 
     case 'content_nsfw_blur_min_exposure': {
       const v = value.trim().toUpperCase();

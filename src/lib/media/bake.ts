@@ -98,6 +98,7 @@ export function isExposureJudged(exposure: string): boolean {
 /** 某个暴露等级在给定阈值下是否应生成模糊图 */
 export function isBakeEligible(exposure: string, threshold: BlurThreshold): boolean {
   if (threshold === 'OFF') return false;
+  if (exposure === 'REVIEW') return true;
   if (!(exposure in EXPOSURE_RANK)) return false;
   const rank = EXPOSURE_RANK[exposure as ExposureLevel];
   // UNREVIEWED(-1)：未审核的图在「展示」侧仍按高风险处理（有派生图就用模糊图），

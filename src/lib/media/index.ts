@@ -12,7 +12,6 @@ export {
   violationSnapshot,
   exposureLabel,
   DEFAULT_LABEL_RULES,
-  DEFAULT_MIN_CONFIDENCE,
   DEFAULT_NSFW_LABELS,
   type ExposureLevel,
   type LabelRule,
