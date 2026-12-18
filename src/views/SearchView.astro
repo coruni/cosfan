@@ -63,8 +63,8 @@ const seo = ctx.seo({
 >
   <div class={pageContainer('default', 'space-y-6')}>
     <form action={basePath} method="get" class="mb-6">
-      <div class="flex gap-2">
-        <div class="relative flex-1">
+      <div class="flex flex-wrap gap-2 sm:flex-nowrap">
+        <div class="relative min-w-0 basis-full sm:flex-1">
           <Icon
             name="search"
             size={16}
@@ -82,7 +82,7 @@ const seo = ctx.seo({
           name="sort"
           value={sort}
           options={SORT_OPTIONS}
-          class="w-[140px] shrink-0"
+          class="min-w-0 flex-1 sm:w-[140px] sm:flex-none"
           aria-label={t('common.sortBy')}
         />
         <Button type="submit">{t('search.search')}</Button>

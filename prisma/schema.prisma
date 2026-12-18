@@ -528,3 +528,24 @@ model MediaAsset {
   @@index([isBaked])
   @@map("media_assets")
 }
+
+/// 邮箱验证码摘要及发送限流计数。
+model EmailChallenge {
+  key       String @id
+  digest    String
+  attempts  Int @default(0)
+  createdAt DateTime @default(now()) @map("created_at")
+  @@map("email_challenges")
+}
+
+/// 个人积分流水，event 保证同一活动不会重复发放。
+model PointsEntry {
+  id BigInt @id @default(autoincrement())
+  userId BigInt @map("user_id")
+  event String @unique
+  name String
+  points Int
+  createdAt DateTime @default(now()) @map("created_at")
+  @@index([userId])
+  @@map("points_entries")
+}

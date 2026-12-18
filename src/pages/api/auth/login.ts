@@ -42,7 +42,7 @@ export async function POST(context: APIContext): Promise<Response> {
   await cacheInvalidate('article:');
   await cacheInvalidate('comment:');
 
-  const redirect = typeof body.redirect === 'string' && body.redirect.startsWith('/')
+  const redirect = typeof body.redirect === 'string' && /^\/(?![\/\\])/.test(body.redirect)
     ? body.redirect
     : localizePath('/', locale);
 

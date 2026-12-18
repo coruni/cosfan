@@ -29,7 +29,7 @@ export async function POST(context: APIContext): Promise<Response> {
 
   return json({
     ok: true,
-    message: t('component.articleComments.commentSuccess'),
+    message: ok==='PENDING' ? t('status.pendingReview') : t('component.articleComments.commentSuccess'),
     reload: true,
     count,
   });

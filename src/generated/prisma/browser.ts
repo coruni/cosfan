@@ -164,3 +164,13 @@ export type ModerationJob = Prisma.ModerationJobModel
  * MediaAsset 是「这张图片本身的属性（是否烘焙派生图 / 暴露等级 / 审核状态）」。
  */
 export type MediaAsset = Prisma.MediaAssetModel
+/**
+ * Model EmailChallenge
+ * 邮箱验证码摘要及发送限流计数。
+ */
+export type EmailChallenge = Prisma.EmailChallengeModel
+/**
+ * Model PointsEntry
+ * 个人积分流水，event 保证同一活动不会重复发放。
+ */
+export type PointsEntry = Prisma.PointsEntryModel

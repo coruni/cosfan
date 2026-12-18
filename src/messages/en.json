@@ -103,6 +103,7 @@
     "inactive": "Inactive",
     "banned": "Banned",
     "unknown": "Unknown",
+    "pendingReview": "Pending review",
     "published": "Published",
     "draft": "Draft"
   },
@@ -419,6 +420,7 @@
       "invite_code_enabled": "Invite Code Enabled",
       "invite_code_expire_days": "Invite Code Expire Days",
       "invite_code_required": "Invite Code Required for Registration",
+      "commission_rate": "Commission rate (0 to 1, 0.1 = 10%)",
       "invite_default_commission_rate": "Default Invite Commission Rate",
       "membership_enabled": "Membership Enabled",
       "membership_name": "Membership Name",

@@ -57,19 +57,18 @@ const FULL_COOLDOWN_MS = 10 * 60 * 1000;
 let memoryState: RotationState = { version: 1, cursor: 0, backends: {} };
 let lock: Promise<void> = Promise.resolve();
 
-function withLock<T>(task: () => Promise<T>): Promise<T> {
+async function withLock<T>(task: () => Promise<T>): Promise<T> {
   const previous = lock;
   let release!: () => void;
   lock = new Promise<void>((resolve) => {
     release = resolve;
   });
-  return previous.then(async () => {
-    try {
-      return await task();
-    } finally {
-      release();
-    }
-  });
+  await previous;
+  try {
+    return await task();
+  } finally {
+    release();
+  }
 }
 
 function normalizeState(raw: unknown): RotationState {

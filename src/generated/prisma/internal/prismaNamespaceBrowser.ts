@@ -79,7 +79,9 @@ export const ModelName = {
   PointsActivity: 'PointsActivity',
   Message: 'Message',
   ModerationJob: 'ModerationJob',
-  MediaAsset: 'MediaAsset'
+  MediaAsset: 'MediaAsset',
+  EmailChallenge: 'EmailChallenge',
+  PointsEntry: 'PointsEntry'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -494,6 +496,28 @@ export const MediaAssetScalarFieldEnum = {
 } as const
 
 export type MediaAssetScalarFieldEnum = (typeof MediaAssetScalarFieldEnum)[keyof typeof MediaAssetScalarFieldEnum]
+
+
+export const EmailChallengeScalarFieldEnum = {
+  key: 'key',
+  digest: 'digest',
+  attempts: 'attempts',
+  createdAt: 'createdAt'
+} as const
+
+export type EmailChallengeScalarFieldEnum = (typeof EmailChallengeScalarFieldEnum)[keyof typeof EmailChallengeScalarFieldEnum]
+
+
+export const PointsEntryScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  event: 'event',
+  name: 'name',
+  points: 'points',
+  createdAt: 'createdAt'
+} as const
+
+export type PointsEntryScalarFieldEnum = (typeof PointsEntryScalarFieldEnum)[keyof typeof PointsEntryScalarFieldEnum]
 
 
 export const SortOrder = {

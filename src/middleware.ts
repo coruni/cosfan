@@ -1,3 +1,6 @@
+import { getPublicConfig } from '@/lib/api/endpoints';
+import { getSession } from '@/lib/auth/context';
+import { isAdmin } from '@/lib/auth/session';
 import { defineMiddleware } from 'astro:middleware';
 import {
   AUTH_PATHS,
@@ -14,6 +17,7 @@ const NO_INDEX_PREFIXES = [
   '/profile',
   '/settings',
   '/dashboard',
+  '/forgot-password',
   '/login',
   '/register',
 ];
@@ -70,24 +74,42 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // 这里在首个请求时把默认项写进去；已存在的键不会被覆盖。
   await ensureDefaultConfigsOnce();
 
-  const hasToken = Boolean(context.cookies.get('access_token')?.value);
-  const authExpired = context.cookies.get('auth_expired')?.value === '1';
-  const isAuthenticated = hasToken && !authExpired;
+  const settings = await getPublicConfig();
+  const route = bare.replace(/\/+$/, '') || '/';
+  const maintenance =
+    settings.system_maintenance &&
+    !/^\/(?:login$|forgot-password$|dashboard(?:\/|$)|api\/(?:auth|pay)(?:\/|$)|_astro\/|uploads\/)/.test(
+      route,
+    );
+  const listGuard =
+    settings.content_list_require_login &&
+    /^\/(?:$|discover$|search$|cosers(?:\/|$)|parody(?:\/|$))/.test(route);
   const prefix = locale === DEFAULT_LOCALE ? '' : `/${locale}`;
 
   const isAuthPath = AUTH_PATHS.some((p) => bare === p || bare.startsWith(`${p}/`));
   const isProtected = PROTECTED_PATHS.some((p) => bare === p || bare.startsWith(`${p}/`));
 
+  const visitor =
+    maintenance || listGuard || isProtected || isAuthPath ? await getSession(context) : null;
+  const isAuthenticated = !!visitor?.isAuthenticated;
+  if (maintenance && !isAdmin(visitor?.user ?? null)) {
+    const message =
+      locale === 'en' ? 'Under maintenance. Please try again later.' : '网站维护中，请稍后再试。';
+    const headers = { 'Retry-After': '600', 'Cache-Control': 'no-store' };
+    return route.startsWith('/api/')
+      ? Response.json({ ok: false, message }, { status: 503, headers })
+      : new Response(message, {
+          status: 503,
+          headers: { ...headers, 'Content-Type': 'text/plain; charset=utf-8' },
+        });
+  }
   if (isAuthenticated && isAuthPath) {
     return guardRobots(context.redirect(`${prefix}/`, 302));
   }
 
-  if (!isAuthenticated && isProtected) {
+  if (!isAuthenticated && (isProtected || listGuard)) {
     return guardRobots(
-      context.redirect(
-        `${prefix}/login?redirect=${encodeURIComponent(url.pathname + url.search)}`,
-        302,
-      ),
+      context.redirect(`${prefix}/login?redirect=${encodeURIComponent(url.pathname + url.search)}`, 302),
     );
   }
 

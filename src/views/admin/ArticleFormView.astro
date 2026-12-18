@@ -89,6 +89,7 @@ const TYPE_OPTIONS =
       ];
 
 const STATUS_OPTIONS = [
+  { value:'PENDING',label:locale==='en'?'Pending review':'待审核' },
   { value: 'DRAFT', label: t('status.draft') },
   { value: 'PUBLISHED', label: t('status.published') },
 ];
@@ -232,6 +233,11 @@ const STATUS_OPTIONS = [
                 value={article?.status ?? 'DRAFT'}
                 options={STATUS_OPTIONS}
               />
+              {config?.audit_article_enabled && <p class="text-sm text-muted-foreground">
+                {article?.status==='PENDING'
+                  ? (locale==='en'?'Choose Published to approve.':'审核通过后，选择已发布并保存。')
+                  : (locale==='en'?'Publishing now submits this article for review.':'已开启审核，提交发布后图集会进入待审核列表。')}
+              </p>}
             </div>
 
             <div class="space-y-2">
@@ -246,7 +252,7 @@ const STATUS_OPTIONS = [
 
             <div class="flex items-center justify-between">
               <Label>{locale === 'zh' ? '发布到 NSFW' : 'Publish as NSFW'}</Label>
-              <Switch name="isNsfw" checked={article?.isNsfw ?? false} />
+              <Switch name="isNsfw" checked={article?.isNsfw ?? (config?.content_default_nsfw === true)} />
             </div>
 
             <div class="space-y-2">

@@ -78,6 +78,7 @@ export async function POST(context: APIContext): Promise<Response> {
     payload[field] = NUMERIC_FIELDS.has(field) ? Number(trimmed) || 0 : trimmed;
   }
 
+  if(key==='articles' && action==='create') payload.authorId=session.user?.id;
   const method = action === 'delete' ? 'DELETE' : action === 'update' ? 'PATCH' : 'POST';
 
   const result = await adminRequest<unknown>(base, {

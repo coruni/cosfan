@@ -41,6 +41,18 @@ export function validateConfigItem(key: string, rawValue: string): string | null
   const value = rawValue ?? '';
 
   switch (key) {
+    case 'commission_rate':
+      return checkUnitInterval(key, value.trim());
+    case 'invite_code_expire_days':
+      return /^\d+$/.test(value) && Number(value) <= 3650 ? null : '请输入 0 到 3650 的整数';
+    case 'app_download_url':
+      return !value || (/^https?:\/\//i.test(value) && URL.canParse(value))
+        ? null
+        : '请填写有效的 HTTP 或 HTTPS 地址';
+    case 'content_moderation_suggestive_confidence':
+    case 'content_moderation_partial_confidence':
+    case 'content_moderation_explicit_confidence':
+    case 'content_moderation_detector_confidence':
     case 'content_moderation_min_confidence':
       return checkUnitInterval(key, value.trim());
 
@@ -105,7 +117,10 @@ export function validateConfigItem(key: string, rawValue: string): string | null
     case 'content_moderation_nsfw_labels': {
       // 留空 = 用环境变量默认值（porn,hentai），合法
       if (value.trim() === '') return null;
-      const items = value.split(',').map((s) => s.trim()).filter(Boolean);
+      const items = value
+        .split(',')
+        .map((s) => s.trim())
+        .filter(Boolean);
       if (items.length === 0) return null;
 
       const normalized = items.map((name) => normalizeLabel(name));

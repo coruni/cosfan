@@ -76,6 +76,11 @@ const basePath = localizePath(`/dashboard/${resource.route ?? resourceKey}`, loc
 const query: Record<string, unknown> = { page, limit: PAGE_SIZE };
 // 上游 adminWhere 统一按 q 做关键词匹配，字段由资源路径决定
 if (keyword) query.q = keyword;
+const reviewable=['articles','comments'].includes(resourceKey);
+const pending=reviewable && Astro.url.searchParams.get('status')==='PENDING';
+if(pending) query.status='PENDING';
+const commentId=Astro.url.searchParams.get('commentId');
+if(resourceKey==='comments' && commentId && /^[1-9]\d{0,17}$/.test(commentId)) query.commentId=commentId;
 
 const list = await adminList<Record<string, unknown>>(resource.path, query, session.auth);
 const total = list.meta.total;
@@ -89,7 +94,7 @@ const seo = ctx.seo({
 });
 
 const buildUrl = (target: number) =>
-  withQuery(basePath, { q: keyword || undefined, page: target > 1 ? target : undefined });
+  withQuery(basePath, { status:pending?'PENDING':undefined, q: keyword || undefined, page: target > 1 ? target : undefined });
 
 /** 序列化行数据供弹窗回填（去掉大字段，避免 HTML 过大） */
 function rowJson(row: Record<string, unknown>): string {
@@ -152,12 +157,16 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
       <CardHeader>
         {
           resource.searchKey && (
-            <form action={basePath} method="get" class="flex flex-1 items-center gap-2">
+            <form action={basePath} method="get" class="flex flex-1 flex-wrap items-center gap-2">
+              {pending&&<input type="hidden" name="status" value="PENDING"/>}
+              {reviewable&&<Button variant={pending?'default':'outline'} href={pending?basePath:basePath+'?status=PENDING'}>
+                {pending?(locale==='en'?'Show all':'查看全部'):t('status.pendingReview')}
+              </Button>}
               <Input
                 name="q"
                 value={keyword}
                 placeholder={resource.searchPlaceholder ?? t('admin.searchPlaceholder')}
-                class="max-w-sm"
+                class="min-w-24 max-w-sm flex-1"
               />
               <Button type="submit" variant="outline">
                 <Icon name="search" size={16} />

@@ -430,7 +430,7 @@ async function submitAjax(form: HTMLFormElement): Promise<void> {
   }
 
   try {
-    const response = await fetch(form.action, {
+    const response = await fetch(form.getAttribute('action') || window.location.href, {
       method: form.method || 'POST',
       body: new FormData(form),
       headers: { Accept: 'application/json', 'X-Requested-With': 'fetch' },

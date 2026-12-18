@@ -425,7 +425,9 @@ export const ModelName = {
   PointsActivity: 'PointsActivity',
   Message: 'Message',
   ModerationJob: 'ModerationJob',
-  MediaAsset: 'MediaAsset'
+  MediaAsset: 'MediaAsset',
+  EmailChallenge: 'EmailChallenge',
+  PointsEntry: 'PointsEntry'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -441,7 +443,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "role" | "permission" | "userRole" | "rolePermission" | "session" | "category" | "work" | "character" | "article" | "articleImage" | "download" | "tag" | "articleTag" | "comment" | "articleLike" | "favorite" | "browseHistory" | "order" | "payment" | "walletTransaction" | "config" | "banner" | "report" | "invite" | "pointsActivity" | "message" | "moderationJob" | "mediaAsset"
+    modelProps: "user" | "role" | "permission" | "userRole" | "rolePermission" | "session" | "category" | "work" | "character" | "article" | "articleImage" | "download" | "tag" | "articleTag" | "comment" | "articleLike" | "favorite" | "browseHistory" | "order" | "payment" | "walletTransaction" | "config" | "banner" | "report" | "invite" | "pointsActivity" | "message" | "moderationJob" | "mediaAsset" | "emailChallenge" | "pointsEntry"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2591,6 +2593,154 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    EmailChallenge: {
+      payload: Prisma.$EmailChallengePayload<ExtArgs>
+      fields: Prisma.EmailChallengeFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.EmailChallengeFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.EmailChallengeFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload>
+        }
+        findFirst: {
+          args: Prisma.EmailChallengeFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.EmailChallengeFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload>
+        }
+        findMany: {
+          args: Prisma.EmailChallengeFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload>[]
+        }
+        create: {
+          args: Prisma.EmailChallengeCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload>
+        }
+        createMany: {
+          args: Prisma.EmailChallengeCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.EmailChallengeCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload>[]
+        }
+        delete: {
+          args: Prisma.EmailChallengeDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload>
+        }
+        update: {
+          args: Prisma.EmailChallengeUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload>
+        }
+        deleteMany: {
+          args: Prisma.EmailChallengeDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.EmailChallengeUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.EmailChallengeUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload>[]
+        }
+        upsert: {
+          args: Prisma.EmailChallengeUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$EmailChallengePayload>
+        }
+        aggregate: {
+          args: Prisma.EmailChallengeAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateEmailChallenge>
+        }
+        groupBy: {
+          args: Prisma.EmailChallengeGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EmailChallengeGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.EmailChallengeCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.EmailChallengeCountAggregateOutputType> | number
+        }
+      }
+    }
+    PointsEntry: {
+      payload: Prisma.$PointsEntryPayload<ExtArgs>
+      fields: Prisma.PointsEntryFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.PointsEntryFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.PointsEntryFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload>
+        }
+        findFirst: {
+          args: Prisma.PointsEntryFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.PointsEntryFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload>
+        }
+        findMany: {
+          args: Prisma.PointsEntryFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload>[]
+        }
+        create: {
+          args: Prisma.PointsEntryCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload>
+        }
+        createMany: {
+          args: Prisma.PointsEntryCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.PointsEntryCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload>[]
+        }
+        delete: {
+          args: Prisma.PointsEntryDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload>
+        }
+        update: {
+          args: Prisma.PointsEntryUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload>
+        }
+        deleteMany: {
+          args: Prisma.PointsEntryDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.PointsEntryUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.PointsEntryUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload>[]
+        }
+        upsert: {
+          args: Prisma.PointsEntryUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$PointsEntryPayload>
+        }
+        aggregate: {
+          args: Prisma.PointsEntryAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregatePointsEntry>
+        }
+        groupBy: {
+          args: Prisma.PointsEntryGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PointsEntryGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.PointsEntryCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.PointsEntryCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -3028,6 +3178,28 @@ export const MediaAssetScalarFieldEnum = {
 export type MediaAssetScalarFieldEnum = (typeof MediaAssetScalarFieldEnum)[keyof typeof MediaAssetScalarFieldEnum]
 
 
+export const EmailChallengeScalarFieldEnum = {
+  key: 'key',
+  digest: 'digest',
+  attempts: 'attempts',
+  createdAt: 'createdAt'
+} as const
+
+export type EmailChallengeScalarFieldEnum = (typeof EmailChallengeScalarFieldEnum)[keyof typeof EmailChallengeScalarFieldEnum]
+
+
+export const PointsEntryScalarFieldEnum = {
+  id: 'id',
+  userId: 'userId',
+  event: 'event',
+  name: 'name',
+  points: 'points',
+  createdAt: 'createdAt'
+} as const
+
+export type PointsEntryScalarFieldEnum = (typeof PointsEntryScalarFieldEnum)[keyof typeof PointsEntryScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -3328,6 +3500,8 @@ export type GlobalOmitConfig = {
   message?: Prisma.MessageOmit
   moderationJob?: Prisma.ModerationJobOmit
   mediaAsset?: Prisma.MediaAssetOmit
+  emailChallenge?: Prisma.EmailChallengeOmit
+  pointsEntry?: Prisma.PointsEntryOmit
 }
 
 /* Types for Logging */

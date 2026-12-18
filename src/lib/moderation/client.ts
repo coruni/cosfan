@@ -18,7 +18,7 @@
  * 这里一律上传二进制（不传 URL），避免把内网地址暴露给识别服务，也避免服务端抓取。
  */
 import { env } from '../env';
-import { NSFWPY_CATEGORIES, type ModerationViolation } from './categories';
+import { NSFWPY_CATEGORIES } from './categories';
 
 export type { ModerationViolation } from './categories';
 export { NSFWPY_CATEGORIES } from './categories';
@@ -45,7 +45,7 @@ function normalizeScores(raw: unknown): Record<string, number> {
   const out: Record<string, number> = {};
   for (const [key, value] of Object.entries(raw as Record<string, unknown>)) {
     const confidence = Number(value);
-    if (!Number.isFinite(confidence)) continue;
+    if (!Number.isFinite(confidence) || confidence < 0 || confidence > 1 || value === null) continue;
     const name = String(key).trim().toLowerCase();
     if (!name) continue;
     out[name] = confidence;
@@ -112,10 +112,35 @@ export async function moderateImageBase64(base64: string, source?: string): Prom
   }
 
   const scores = normalizeScores(payload);
-  const known = NSFWPY_CATEGORIES.some((name) => name in scores);
+  const known = NSFWPY_CATEGORIES.some((name) => scores[name] > 0);
   if (Object.keys(scores).length === 0 || !known) {
     return { ok: false, scores, source, message: '审核服务返回中没有 nsfwpy 类别概率' };
   }
 
   return { ok: true, scores, source };
+}
+
+/** 仅发送到管理员配置的复核服务。异常时不推断为有遮挡。 */
+export async function detectAnatomy(base64: string): Promise<Record<string, number> | undefined> {
+  if (!env.moderation.detectorUrl) return;
+  try {
+    const res = await fetch(env.moderation.detectorUrl.replace(/\/+$/, '') + '/detect', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: new Uint8Array(Buffer.from(base64, 'base64')),
+      signal: AbortSignal.timeout(20000),
+      redirect: 'error',
+    });
+    if (!res.ok) return;
+    const json = await res.json();
+    if (!json || typeof json !== 'object' || Array.isArray(json)) return;
+    const out: Record<string, number> = {};
+    for (const [key, value] of Object.entries(json)) {
+      if (!/^[A-Z_]+$/.test(key) || typeof value !== 'number' || value < 0 || value > 1) return;
+      out[key] = value;
+    }
+    return out;
+  } catch {
+    return;
+  }
 }

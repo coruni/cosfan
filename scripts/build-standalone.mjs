@@ -104,6 +104,9 @@ function main() {
   mkdirSync(path.join(RELEASE, 'uploads'), { recursive: true });
   writeFileSync(path.join(RELEASE, 'uploads', '.gitkeep'), '');
 
+  mkdirSync(path.join(RELEASE, 'prisma'), { recursive: true });
+  copyFileSync(path.join(ROOT, 'prisma', 'extend.sql'), path.join(RELEASE, 'prisma', 'extend.sql'));
+
   // 默认系统配置补齐脚本（生产机上手动预填用，只依赖 pg，不依赖 devDependencies）
   // 相对路径保持不变：脚本从自身位置往上找 ../src/lib/config/defaults.json
   mkdirSync(path.join(RELEASE, 'scripts'), { recursive: true });

@@ -13,7 +13,7 @@ function isFile(target) {
   }
 }
 
-export async function resolve(specifier, context, nextResolve) {
+export function resolve(specifier, context, nextResolve) {
   // @/xxx → src/xxx（依次尝试带 .ts / /index.ts）
   if (specifier.startsWith('@/')) {
     const rel = specifier.slice(2);

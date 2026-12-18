@@ -27,7 +27,7 @@ interface Props {
   active?: string;
 }
 
-const { seo, locale, t, session, config, pathname, active = '/dashboard' } = Astro.props;
+const { seo, locale, t, config, active = '/dashboard' } = Astro.props;
 
 interface AdminNavItem {
   href: string;
@@ -48,6 +48,7 @@ const NAV: AdminNavItem[] = [
   { href: '/dashboard/permissions', label: t('nav.dashboard.permissions'), icon: 'shield' },
   { href: '/dashboard/roles', label: t('nav.dashboard.roles'), icon: 'shield-check' },
   { href: '/dashboard/comments', label: t('nav.dashboard.comments'), icon: 'message-square' },
+  { href: '/dashboard/community', label: locale==='en'?'Community':'社区运营',icon:'users' },
   { href: '/dashboard/settings', label: t('nav.dashboard.settings'), icon: 'settings' },
 ];
 

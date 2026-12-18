@@ -103,6 +103,7 @@
     "inactive": "未激活",
     "banned": "已封禁",
     "unknown": "未知",
+    "pendingReview": "待审核",
     "published": "已发布",
     "draft": "草稿"
   },
@@ -419,6 +420,7 @@
       "invite_code_enabled": "启用邀请码",
       "invite_code_expire_days": "邀请码过期天数",
       "invite_code_required": "注册需要邀请码",
+      "commission_rate": "分销比例（0 到 1，0.1 表示 10%）",
       "invite_default_commission_rate": "默认邀请佣金比例",
       "membership_enabled": "启用会员功能",
       "membership_name": "会员名称",

@@ -82,17 +82,6 @@ if (!manifest) {
   fail('无法从 dist/server/entry.mjs 解析 manifest —— 产物可能已损坏，请重新 npm run build');
 }
 
-// 当前 astro 运行时是否要求 entryModules
-let runtimeNeedsEntryModules = false;
-try {
-  const runtimeManifest = await import(
-    path.join(ROOT, 'node_modules', 'astro', 'dist', 'core', 'app', 'manifest.js')
-  );
-  runtimeNeedsEntryModules = typeof runtimeManifest.deserializeManifest === 'function';
-} catch {
-  // astro 未安装时无法判定，只校验 dist 自身
-}
-
 // astro 7.5.1 起 manifest 必须带 entryModules，否则运行时 new Proxy(undefined) 崩溃
 const hasEntryModules = manifest.entryModules && typeof manifest.entryModules === 'object';
 const entryCount = hasEntryModules ? Object.keys(manifest.entryModules).length : 0;

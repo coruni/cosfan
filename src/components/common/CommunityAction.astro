@@ -1,0 +1,20 @@
+---
+import Button from '@/components/ui/Button.astro';
+interface Props {
+  action: string;
+  id?: bigint | string | number;
+  label: string;
+  locale: string;
+}
+const { action, id, label, locale } = Astro.props;
+---
+
+<form method="post" action="/api/community" data-ajax-form class="flex flex-wrap items-center gap-2">
+  <input type="hidden" name="action" value={action} />
+  <input type="hidden" name="locale" value={locale} />
+  {id !== undefined && <input type="hidden" name="id" value={String(id)} />}
+  <slot />
+  <Button type="submit" size="sm" variant="outline">
+    {label}
+  </Button>
+</form>

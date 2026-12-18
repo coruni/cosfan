@@ -42,10 +42,7 @@ export function getAuthContext(cookies: AstroCookies): AuthContext {
   };
 }
 
-export function persistTokens(
-  cookies: AstroCookies,
-  tokens: { token: string; refreshToken?: string },
-) {
+export function persistTokens(cookies: AstroCookies, tokens: { token: string; refreshToken?: string }) {
   cookies.set(env.cookie.access, tokens.token, {
     path: '/',
     maxAge: 60 * 60 * 24 * 7,
@@ -80,7 +77,7 @@ export async function resolveSession(cookies: AstroCookies): Promise<Session> {
   const refreshToken = cookies.get(env.cookie.refresh)?.value;
 
   const base: Session = {
-    auth: { token: accessToken || undefined, deviceId, deviceType: 'server' },
+    auth: { deviceId, deviceType: 'server' },
     user: null,
     isAuthenticated: false,
     refreshed: false,
@@ -88,7 +85,8 @@ export async function resolveSession(cookies: AstroCookies): Promise<Session> {
 
   if (!accessToken) return base;
 
-  let user = await getProfile(base.auth);
+  const initial = { ...base.auth, token: accessToken };
+  let user = await getProfile(initial);
 
   if (!user && refreshToken) {
     const refreshed = await refreshAccessToken(refreshToken, base.auth);
@@ -112,14 +110,13 @@ export async function resolveSession(cookies: AstroCookies): Promise<Session> {
     return base;
   }
 
-  return { ...base, user, isAuthenticated: true };
+  return { ...base, auth: initial, user, isAuthenticated: true };
 }
 
 export function isAdmin(user: User | null): boolean {
   if (!user?.roles?.length) return false;
   return user.roles.some(
-    (role) =>
-      (role.name === 'admin' || role.name === 'super-admin') && role.isActive !== false,
+    (role) => (role.name === 'admin' || role.name === 'super-admin') && role.isActive !== false,
   );
 }
 

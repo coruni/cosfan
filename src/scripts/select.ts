@@ -638,7 +638,7 @@ export function initSelect(el: HTMLElement): void {
 
   trigger.addEventListener('keydown', (event) => {
     // 中文输入法拼写中（拼音未上屏）时，Enter / Esc 属于输入法操作，不要抢
-    if (event.isComposing || event.keyCode === 229) return;
+    if (event.isComposing || event.key === 'Process') return;
 
     const isOpen = el.dataset.open === 'true';
     const options = visibleOptions(panel);

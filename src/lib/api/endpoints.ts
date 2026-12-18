@@ -6,6 +6,8 @@
  * - 统一把 BigInt / Decimal / Date 映射成 JSON 友好类型（见 mappers.ts）；
  * - 匿名读走缓存，登录态与写操作直连数据库。
  */
+import { consumeCode } from '../auth/email';
+import { notify, notifyComment, inviteCutoff } from '../community';
 import type { z } from 'zod';
 import path from 'node:path';
 import { createHash } from 'node:crypto';
@@ -324,6 +326,7 @@ async function applyNsfwBlurCovers(articles: Article[], auth?: AuthContext): Pro
 export async function getArticle(
   id: string | number,
   auth?: AuthContext,
+  adminPreview = false,
 ): Promise<Article | null> {
   const db = getDb();
   const articleId = intOf(id);
@@ -335,8 +338,8 @@ export async function getArticle(
       include: ARTICLE_INCLUDE,
     });
     if (!row) return null;
-    // 未发布内容仅登录用户（后台预览）可见
-    if (row.status !== 'PUBLISHED' && !auth?.token) return null;
+    // 未发布内容仅允许经过后台守卫的编辑页预览
+    if (row.status !== 'PUBLISHED' && !adminPreview) return null;
     // NSFW 内容仅登录用户可见：匿名点进来直接 404，
     // 与列表页（匿名不展示 NSFW）口径一致，不靠前端模糊兜底。
     if (row.isNsfw && !auth?.token) return null;
@@ -425,7 +428,10 @@ export async function getArticleRecommendations(
         take: 8,
       });
 
-      const flags = await personalFlags(auth, rows.map((row) => row.id));
+      const flags = await personalFlags(
+        auth,
+        rows.map((row) => row.id),
+      );
       const articles = rows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
       await applyNsfwBlurCovers(articles, auth);
       return articles;
@@ -485,9 +491,7 @@ export async function getArticleRelated(
     all.map((row) => row.id),
   );
 
-  const sameCharacter = characterRows.map((row) =>
-    M.mapArticle(row, flags.get(Number(row.id))),
-  );
+  const sameCharacter = characterRows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
   const sameWork = workRows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
   await Promise.all([applyNsfwBlurCovers(sameCharacter, auth), applyNsfwBlurCovers(sameWork, auth)]);
 
@@ -663,9 +667,7 @@ export interface CoserQuery {
   sortOrder?: string;
 }
 
-export async function getCosers(
-  query: CoserQuery = {},
-): Promise<Paged<z.infer<typeof categorySchema>>> {
+export async function getCosers(query: CoserQuery = {}): Promise<Paged<z.infer<typeof categorySchema>>> {
   const db = getDb();
   const limit = Math.min(Math.max(intOf(query.limit) || PAGE_SIZE, 1), 200);
   const page = Math.max(intOf(query.page) || 1, 1);
@@ -750,10 +752,7 @@ export async function getWorkDetail(id: string | number): Promise<WorkDetail | n
         description: work.description,
         cover: work.cover,
         avatar: work.avatar,
-        articleCount: work.characters.reduce(
-          (sum, item) => sum + Number(item._count.articles),
-          0,
-        ),
+        articleCount: work.characters.reduce((sum, item) => sum + Number(item._count.articles), 0),
       },
       characters: work.characters.map((item) => ({
         id: Number(item.id),
@@ -914,9 +913,7 @@ export async function getComments(
 
   void auth;
   return rows
-    .map((row) =>
-      M.mapComment({ ...row, replies: repliesByRoot.get(Number(row.id)) ?? [] }),
-    )
+    .map((row) => M.mapComment({ ...row, replies: repliesByRoot.get(Number(row.id)) ?? [] }))
     .map((item) => commentSchema.parse(item));
 }
 
@@ -933,44 +930,41 @@ export async function getCommentCount(articleId: string | number): Promise<numbe
 export async function createComment(
   input: { articleId: number; content: string; parentId?: number },
   auth: AuthContext,
-): Promise<boolean> {
+) {
   const db = getDb();
-  const userId = await userIdOfSession(auth.token);
-  if (!db || !userId) return false;
-
-  const articleId = intOf(input.articleId);
-  if (!articleId) return false;
-
-  const article = await db.article.findUnique({ where: { id: BigInt(articleId) }, select: { id: true } });
-  if (!article) return false;
-
-  let rootId: bigint | null = null;
-  if (input.parentId) {
-    const parent = await db.comment.findUnique({
-      where: { id: BigInt(intOf(input.parentId)) },
-      select: { id: true, rootId: true },
-    });
-    if (parent) rootId = parent.rootId ?? parent.id;
-  }
-
-  await db.$transaction([
-    db.comment.create({
+  const uid = await userIdOfSession(auth.token);
+  if (!db || !uid || !input.articleId) return false;
+  const articleId = BigInt(input.articleId);
+  const cfg = await getPublicConfig();
+  const status = cfg.content_comment_audit || cfg.audit_comment_enabled ? 'PENDING' : 'VISIBLE';
+  const ok = await db.$transaction(async (tx) => {
+    const article = await tx.article.findUnique({ where: { id: articleId, status: 'PUBLISHED' } });
+    if (!article) return false;
+    const parent = input.parentId
+      ? await tx.comment.findUnique({
+          where: { id: BigInt(input.parentId), articleId, status: 'VISIBLE' },
+        })
+      : null;
+    if (input.parentId && !parent) return false;
+    const row = await tx.comment.create({
       data: {
-        articleId: BigInt(articleId),
-        userId: BigInt(userId),
+        articleId,
+        userId: BigInt(uid),
         content: input.content,
-        parentId: input.parentId ? BigInt(intOf(input.parentId)) : null,
-        rootId,
+        parentId: parent?.id,
+        rootId: parent?.rootId ?? parent?.id,
+        status,
       },
-    }),
-    db.article.update({
-      where: { id: BigInt(articleId) },
-      data: { commentCount: { increment: 1 } },
-    }),
-  ]);
-
-  await cacheDel(`comment:count:${articleId}`, cacheKey.article(articleId));
-  return true;
+    });
+    if (status === 'VISIBLE') {
+      await tx.article.update({ where: { id: articleId }, data: { commentCount: { increment: 1 } } });
+      await notifyComment(tx, row);
+    }
+    return true;
+  });
+  await cacheDel('comment:count:' + articleId, cacheKey.article(input.articleId));
+  await cacheInvalidate('article:list');
+  return ok ? status : false;
 }
 
 // ---------------------------------------------------------------- 账号
@@ -989,7 +983,13 @@ export async function login(
 
   const account = input.account.trim();
   const user = await db.user.findFirst({
-    where: { OR: [{ username: account }, { email: account }, { phone: account }] },
+    where: {
+      OR: [
+        { username: account },
+        { email: { equals: account, mode: 'insensitive' } },
+        { phone: account },
+      ],
+    },
   });
   if (!user) return { ok: false };
 
@@ -1012,40 +1012,72 @@ export async function register(
   if (!db) return { ok: false, message: '数据库未就绪' };
 
   const username = String(body.username ?? '').trim();
-  const email = String(body.email ?? '').trim();
+  const email = String(body.email ?? '')
+    .trim()
+    .toLowerCase();
   const password = String(body.password ?? '');
-  if (!username || !password) return { ok: false, message: '用户名和密码为必填项' };
-
-  const duplicated = await db.user.findFirst({
-    where: { OR: [{ username }, email ? { email } : undefined].filter(Boolean) as object[] },
-    select: { id: true, username: true, email: true },
-  });
-  if (duplicated) {
-    return {
-      ok: false,
-      message: duplicated.username === username ? '用户名已被占用' : '邮箱已被注册',
-    };
-  }
-
+  const cfg = await getPublicConfig(true);
+  if (cfg.user_registration_enabled === false) return { ok: false, message: '注册已关闭' };
+  if (!username || !email || !password) return { ok: false, message: '请填写完整注册信息' };
+  const code = cfg.invite_code_enabled ? String(body.inviteCode ?? '').trim() : '';
+  if (!code && cfg.invite_code_enabled && cfg.invite_code_required)
+    return { ok: false, message: '请输入邀请码' };
+  if (
+    cfg.user_email_verification &&
+    !(await consumeCode(email, 'register', String(body.verificationCode ?? '')))
+  )
+    return { ok: false, message: '邮箱验证码不正确或已过期' };
   const passwordHash = await hashPassword(password);
-
-  // 默认角色：不存在则创建
-  let role = await db.role.findUnique({ where: { name: 'user' } });
-  if (!role) {
-    role = await db.role.create({ data: { name: 'user', label: '普通用户' } });
-  }
-
-  const user = await db.user.create({
-    data: {
-      username,
-      nickname: username,
-      email: email || null,
-      passwordHash,
-      status: 'ACTIVE',
-      roles: { create: { roleId: role.id } },
-    },
-  });
-
+  const user = await db
+    .$transaction(async (tx) => {
+      const duplicate = await tx.user.findFirst({
+        where: { OR: [{ username }, { email: { equals: email, mode: 'insensitive' } }] },
+      });
+      if (duplicate) return null;
+      const invite = code ? await tx.invite.findUnique({ where: { code } }) : null;
+      if (
+        code &&
+        (!invite ||
+          invite.usedAt ||
+          invite.usedById ||
+          invite.createdAt < inviteCutoff(cfg.invite_code_expire_days))
+      )
+        return null;
+      if (invite) {
+        const claim = await tx.invite.updateMany({
+          where: { id: invite.id, usedById: null, usedAt: null },
+          data: { usedAt: new Date() },
+        });
+        if (!claim.count) return null;
+      }
+      const role = await tx.role.upsert({
+        where: { name: 'user' },
+        update: {},
+        create: { name: 'user', label: '普通用户' },
+      });
+      const created = await tx.user.create({
+        data: {
+          username,
+          nickname: username,
+          email,
+          passwordHash,
+          avatar: String(cfg.user_default_avatar || '') || null,
+          invitedById: invite?.inviterId,
+          roles: { create: { roleId: role.id } },
+        },
+      });
+      if (invite) {
+        await tx.invite.update({ where: { id: invite.id }, data: { usedById: created.id } });
+        await notify(tx, invite.inviterId, 'SYSTEM', '邀请成功', '你的邀请码已被使用。');
+      }
+      await notify(tx, created.id, 'SYSTEM', '欢迎加入', '账号已创建，可在设置中调整通知偏好。');
+      return created;
+    })
+    .catch((error) => {
+      if (error.code === 'P2002' || error.code === 'P2003') return null;
+      throw error;
+    });
+  if (!user) return { ok: false, message: '用户名或邮箱已注册，或邀请码无效' };
   const session = await createSession(user.id, { deviceId: auth?.deviceId });
   if (!session) return { ok: false, message: '会话创建失败' };
 
@@ -1082,13 +1114,14 @@ export async function getProfile(auth: AuthContext): Promise<User | null> {
   });
   if (!user) return null;
 
+  if (!user.avatar) user.avatar = String((await getPublicConfig()).user_default_avatar || '') || null;
   const mapped = M.mapUser(user);
   const parsed = userSchema.safeParse(mapped);
   return parsed.success ? parsed.data : (mapped as unknown as User);
 }
 
 export async function updateProfile(
-  id: string | number,
+  _id: string | number,
   body: { nickname?: string; bio?: string; description?: string; avatar?: string },
   auth: AuthContext,
 ) {
@@ -1130,21 +1163,6 @@ export async function changePassword(
   return { ok: true, message: '密码已更新' };
 }
 
-export async function sendVerificationCode(
-  body: { email: string; type?: string },
-  auth?: AuthContext,
-) {
-  void auth;
-  const email = String(body.email ?? '').trim();
-  if (!email) return false;
-
-  // 本地环境没有邮件服务：验证码写入缓存并打印到服务端日志
-  const code = String(Math.floor(100000 + Math.random() * 900000));
-  await cached(`verify:email:${email}`, 600, async () => code);
-  console.info(`[auth] 邮箱验证码 ${email} => ${code}（本地环境，仅服务端可见）`);
-  return true;
-}
-
 /**
  * 人机验证 token 校验。
  * - 后台未开启 Turnstile 时直接放行（skipped）；
@@ -1159,6 +1177,13 @@ export async function verifyTurnstile(token: string, remoteIp?: string): Promise
 // ---------------------------------------------------------------- 站点配置
 
 const BOOL_CONFIG_KEYS = new Set([
+  'content_list_require_login',
+  'system_maintenance',
+  'content_default_nsfw',
+  'content_comment_audit',
+  'audit_comment_enabled',
+  'audit_article_enabled',
+  'favorite_enabled',
   'user_registration_enabled',
   'user_email_verification',
   'invite_code_enabled',
@@ -1188,6 +1213,7 @@ const NUM_CONFIG_KEYS = new Set([
  * 进入页面上下文。这里按前缀/键名剔除，其余公开键保持原行为。
  */
 function isSensitiveConfigKey(key: string): boolean {
+  if (key.startsWith('user_config:')) return true;
   if (key === 'ingest_token' || key === 'turnstile_secret_key') return true;
   if (key.startsWith('storage_')) return true;
   if (key.startsWith('payment_') && !key.endsWith('_enabled')) return true;
@@ -1213,10 +1239,17 @@ export async function getPublicConfig(force = false): Promise<SiteConfig> {
     // 读配置前先确保默认项存在：生产空库首次访问时自动补齐，
     // 否则 site_name / Logo / SEO / 注册开关等全是空值。
     await ensureDefaultConfigsOnce();
-    const rows = await db.config.findMany({ select: { key: true, value: true } });
+    const rows = await db.config.findMany({
+      where: { NOT: { key: { startsWith: 'user_config:' } } },
+      select: { key: true, value: true },
+    });
     const publicRows = rows.filter((row) => !isSensitiveConfigKey(row.key));
     const parsed = siteConfigSchema.safeParse(configRowsToObject(publicRows));
-    return parsed.success ? parsed.data : ({} as SiteConfig);
+    if (parsed.success) return parsed.data;
+    // One malformed optional setting must not switch off registration and review policies.
+    const valid = configRowsToObject(publicRows);
+    for (const issue of parsed.error.issues) delete valid[String(issue.path[0])];
+    return siteConfigSchema.parse(valid);
   };
 
   if (force) {
@@ -1259,17 +1292,25 @@ export async function getConfigGroup(group: string, auth?: AuthContext): Promise
   await ensureDefaultConfigsOnce();
 
   const rows = await db.config.findMany({
-    where: { group },
+    where: { group, NOT: { key: { startsWith: 'user_config:' } } },
     orderBy: { id: 'asc' },
   });
 
-  return rows.map((row) => ({
-    id: Number(row.id),
-    key: row.key,
-    value: row.value ?? '',
-    description: row.remark ?? undefined,
-    group: row.group,
-  }));
+  const legacyAudit =
+    group === 'audit' ? await db.config.findUnique({ where: { key: 'content_comment_audit' } }) : null;
+  return rows
+    .filter((row) => row.key !== 'content_comment_audit')
+    .map((row) => ({
+      id: Number(row.id),
+      key: row.key,
+      value:
+        row.key === 'audit_comment_enabled' && ['true', '1'].includes(legacyAudit?.value ?? '')
+          ? 'true'
+          : (row.value ?? ''),
+      description:
+        row.key === 'commission_rate' ? '分销比例（0 到 1，0.1 表示 10%）' : (row.remark ?? undefined),
+      group: row.group,
+    }));
 }
 
 /** 后台批量保存配置 */
@@ -1278,6 +1319,15 @@ export async function saveConfigGroup(
 ): Promise<boolean> {
   const db = getDb();
   if (!db || items.length === 0) return false;
+  const audit =
+    items.find((i) => i.key === 'audit_comment_enabled') ??
+    items.find((i) => i.key === 'content_comment_audit');
+  if (audit)
+    items = [
+      ...items.filter((i) => !['audit_comment_enabled', 'content_comment_audit'].includes(i.key)),
+      { key: 'audit_comment_enabled', value: audit.value },
+      { key: 'content_comment_audit', value: audit.value },
+    ];
 
   try {
     await db.$transaction(
@@ -1350,7 +1400,7 @@ export async function getBrowseHistory(
   const page = Math.max(intOf(query.page) || 1, 1);
   if (!db || !userId) return emptyPaged<Article>(limit);
 
-  const where = { userId: BigInt(userId) };
+  const where = { userId: BigInt(userId), article: { status: 'PUBLISHED' } };
   const [rows, total] = await Promise.all([
     db.browseHistory.findMany({
       where,
@@ -1390,9 +1440,9 @@ async function toggleJoin(
   const key = { userId: BigInt(userId), articleId: BigInt(articleId) };
   const article = await db.article.findUnique({
     where: { id: BigInt(articleId) },
-    select: { id: true },
+    select: { id: true, authorId: true, title: true, status: true },
   });
-  if (!article) return { ok: false, active: false, count: 0 };
+  if (article?.status !== 'PUBLISHED') return { ok: false, active: false, count: 0 };
 
   if (table === 'like') {
     const existing = await db.articleLike.findUnique({ where: { userId_articleId: key } });
@@ -1410,13 +1460,12 @@ async function toggleJoin(
         data: { likes: 0 },
       });
     } else {
-      await db.$transaction([
-        db.articleLike.create({ data: key }),
-        db.article.update({
-          where: { id: BigInt(articleId) },
-          data: { likes: { increment: 1 } },
-        }),
-      ]);
+      await db.$transaction(async (tx) => {
+        await tx.articleLike.create({ data: key });
+        await tx.article.update({ where: { id: key.articleId }, data: { likes: { increment: 1 } } });
+        if (article.authorId !== key.userId)
+          await notify(tx, article.authorId, 'LIKE', '图集收到点赞', article.title);
+      });
     }
     const row = await db.article.findUnique({
       where: { id: BigInt(articleId) },
@@ -1427,6 +1476,8 @@ async function toggleJoin(
     return { ok: true, active: !existing, count: Number(row?.likes ?? 0) };
   }
 
+  if ((await getPublicConfig()).favorite_enabled === false)
+    return { ok: false, active: false, count: 0 };
   const existing = await db.favorite.findUnique({ where: { userId_articleId: key } });
   if (existing) {
     await db.$transaction([
@@ -1490,10 +1541,7 @@ export async function getArticleFlags(
  * 重复访问只刷新 createdAt 把该条顶到最前，不产生多条记录。
  * 匿名用户不写历史（没有 userId），只累加浏览量。
  */
-export async function recordArticleView(
-  articleId: number,
-  auth?: AuthContext,
-): Promise<void> {
+export async function recordArticleView(articleId: number, auth?: AuthContext): Promise<void> {
   const db = getDb();
   if (!db || !articleId) return;
 
@@ -1532,7 +1580,7 @@ async function articlesByJoin(
   if (!db || !userId) return emptyPaged<Article>(limit);
 
   if (table === 'like') {
-    const where = { userId: BigInt(userId) };
+    const where = { userId: BigInt(userId), article: { status: 'PUBLISHED' } };
     const [rows, total] = await Promise.all([
       db.articleLike.findMany({
         where,
@@ -1551,7 +1599,7 @@ async function articlesByJoin(
     );
   }
 
-  const where = { userId: BigInt(userId) };
+  const where = { userId: BigInt(userId), article: { status: 'PUBLISHED' } };
   const [rows, total] = await Promise.all([
     db.favorite.findMany({
       where,
@@ -1625,8 +1673,7 @@ const PLAN_MONTHS: Record<string, number> = {
  */
 function nextMembershipEnd(current: Date | null, months: number): Date | null {
   if (months < 0) return null; // 永久
-  const base =
-    current && current.getTime() > Date.now() ? new Date(current) : new Date();
+  const base = current && current.getTime() > Date.now() ? new Date(current) : new Date();
   const end = new Date(base);
   end.setMonth(end.getMonth() + months);
   return end;
@@ -1656,7 +1703,7 @@ export async function fulfillOrder(
   if (opts.amount !== undefined) {
     const paid = Number(opts.amount);
     const expect = Number(order.amount);
-    if (Number.isFinite(paid) && Math.abs(paid - expect) > 0.01) {
+    if (!Number.isFinite(paid) || paid !== expect) {
       return { ok: false, message: `金额不匹配：订单 ${expect}，回调 ${paid}` };
     }
   }
@@ -1664,56 +1711,67 @@ export async function fulfillOrder(
   const now = new Date();
   const months = PLAN_MONTHS[order.plan ?? ''] ?? 1;
 
-  // 乐观锁：只有 PENDING → PAID 成功的这次才继续
-  const claimed = await db.order.updateMany({
-    where: { id: order.id, status: { not: 'PAID' } },
-    data: {
-      status: 'PAID',
-      paidAt: now,
-      ...(opts.paymentMethod ? { paymentMethod: opts.paymentMethod } : {}),
-    },
-  });
-  if (claimed.count === 0) return { ok: true, alreadyPaid: true };
-
-  // 更新支付记录
-  await db.payment.updateMany({
-    where: { orderId: order.id, status: 'PENDING' },
-    data: {
-      status: 'PAID',
-      paidAt: now,
-      ...(opts.tradeNo ? { tradeNo: opts.tradeNo } : {}),
-    },
-  });
-
-  // 开通会员
-  try {
-    const user = await db.user.findUnique({
-      where: { id: order.userId },
-      select: { membershipEnd: true },
+  if (order.status !== 'PENDING') return { ok: false, message: '订单状态不可支付' };
+  const claimed = await db.$transaction(async (tx) => {
+    const updated = await tx.order.updateMany({
+      where: { id: order.id, status: 'PENDING' },
+      data: { status: 'PAID', paidAt: now, paymentMethod: opts.paymentMethod },
     });
-    const end = nextMembershipEnd(user?.membershipEnd ?? null, months);
-    await db.user.update({
-      where: { id: order.userId },
+    if (!updated.count) return false;
+    await tx.payment.updateMany({
+      where: { orderId: order.id, status: 'PENDING', paymentMethod: opts.paymentMethod },
+      data: { status: 'PAID', paidAt: now, tradeNo: opts.tradeNo },
+    });
+    await tx.payment.updateMany({
+      where: { orderId: order.id, status: 'PENDING' },
+      data: { status: 'CANCELLED' },
+    });
+    // Lock before calculating renewal so two different orders cannot lose a month.
+    await tx.$queryRaw`SELECT id FROM users WHERE id = ${order.userId} FOR UPDATE`;
+    const user = await tx.user.findUniqueOrThrow({ where: { id: order.userId } });
+    const lifetime = user.isMember && !user.membershipEnd;
+    await tx.user.update({
+      where: { id: user.id },
       data: {
         isMember: true,
-        membershipEnd: months < 0 ? null : end,
+        membershipEnd: lifetime ? null : nextMembershipEnd(user.membershipEnd, months),
       },
     });
-
-    // 钱包流水（金额以「支出」记负，便于对账；类型沿用 recharge/consume 体系）
-    await db.walletTransaction.create({
+    await tx.walletTransaction.create({
       data: {
-        userId: order.userId,
-        amount: Number(order.amount),
+        userId: user.id,
+        amount: order.amount.negated(),
         type: 'membership',
-        remark: `开通会员 ${order.plan ?? ''}（订单 ${orderNo}）`,
+        remark: '会员 ' + order.plan + ' · ' + orderNo,
       },
     });
-  } catch (error) {
-    console.warn('[payment] 开通会员失败', orderNo, error);
-    // 订单已置 PAID，会员开通失败不回滚订单，交由日志排查
-  }
-
+    await notify(tx, user.id, 'SYSTEM', '会员订单已支付', orderNo);
+    const rate = Number((await tx.config.findUnique({ where: { key: 'commission_rate' } }))?.value);
+    if (user.invitedById && user.invitedById !== user.id && rate > 0 && rate <= 1) {
+      const amount = order.amount.mul(rate).toDecimalPlaces(2);
+      if (amount.gt(0)) {
+        await tx.user.update({
+          where: { id: user.invitedById },
+          data: { wallet: { increment: amount } },
+        });
+        await tx.walletTransaction.create({
+          data: {
+            userId: user.invitedById,
+            amount,
+            type: 'commission',
+            remark: '邀请佣金 · ' + orderNo,
+          },
+        });
+        await notify(tx, user.invitedById, 'SYSTEM', '邀请佣金到账', '¥' + amount.toFixed(2));
+      }
+    }
+    return true;
+  });
+  if (!claimed)
+    return {
+      ok: (await db.order.findUnique({ where: { id: order.id } }))?.status === 'PAID',
+      alreadyPaid: true,
+    };
   await cacheDel(cacheKey.user(Number(order.userId)));
   return { ok: true };
 }
@@ -1727,7 +1785,8 @@ export async function createPayment(
   if (!db || !userId) return { ok: false, message: '未登录' };
 
   const order = await db.order.findUnique({ where: { id: BigInt(intOf(body.orderId)) } });
-  if (!order || Number(order.userId) !== userId) return { ok: false, message: '订单不存在' };
+  if (!order || order.status !== 'PENDING' || Number(order.userId) !== userId)
+    return { ok: false, message: '订单不存在' };
 
   // 渠道实现（未启用 / 凭证不全时返回 null，给出可读提示而不是抛错）
   const method = String(body.paymentMethod || '').toUpperCase();
@@ -1793,8 +1852,8 @@ export async function createPayment(
 
   await db.$transaction([
     db.order.update({
-      where: { id: order.id },
-      data: { paymentMethod: method, status: 'PENDING' },
+      where: { id: order.id, status: 'PENDING' },
+      data: { paymentMethod: method },
     }),
     db.payment.create({
       data: {
@@ -1841,7 +1900,12 @@ export async function getOrders(
     db.order.count({ where }),
   ]);
 
-  return paged(rows.map((row) => orderSchema.parse(M.mapOrder(row))), total, page, limit);
+  return paged(
+    rows.map((row) => orderSchema.parse(M.mapOrder(row))),
+    total,
+    page,
+    limit,
+  );
 }
 
 // ---------------------------------------------------------------- 上传
@@ -1918,7 +1982,8 @@ const uploadInflight = new Map<string, Promise<SaveUploadResult>>();
  * 跳过压缩与落盘（也顺带省掉最耗时的 sharp 编码，避免网关超时）。
  */
 export async function saveUpload(file: File): Promise<SaveUploadResult> {
-  if (file.size > MAX_UPLOAD_BYTES) return { ok: false, url: undefined as string | undefined, message: '文件超过 20MB' };
+  if (file.size > MAX_UPLOAD_BYTES)
+    return { ok: false, url: undefined as string | undefined, message: '文件超过 20MB' };
 
   const raw = Buffer.from(await file.arrayBuffer());
   const contentHash = createHash('sha256').update(raw).digest('hex');
@@ -1958,7 +2023,7 @@ export async function saveUpload(file: File): Promise<SaveUploadResult> {
 
 /** 真正落盘：压缩 → 存存储 → 登记媒体库（带 contentHash）。仅由 saveUpload 调用。 */
 async function saveUploadCore(file: File, raw: Buffer, contentHash: string): Promise<SaveUploadResult> {
-  const sourceExt = (MIME_EXT[file.type] ?? (file.name.split('.').pop() ?? 'bin')).toLowerCase();
+  const sourceExt = (MIME_EXT[file.type] ?? file.name.split('.').pop() ?? 'bin').toLowerCase();
   const sourceMime = file.type || EXT_MIME[sourceExt] || 'application/octet-stream';
 
   // 上传即压缩：位图统一转 AVIF（动图 / SVG / sharp 解不了的保持原样）。
@@ -1975,7 +2040,11 @@ async function saveUploadCore(file: File, raw: Buffer, contentHash: string): Pro
     filename: file.name || undefined,
   });
   if (!stored.ok || !stored.url) {
-    return { ok: false as const, url: undefined as string | undefined, message: stored.message ?? '上传失败' };
+    return {
+      ok: false as const,
+      url: undefined as string | undefined,
+      message: stored.message ?? '上传失败',
+    };
   }
 
   const url = stored.url;
@@ -2063,6 +2132,8 @@ function adminWhere(pathName: string, query: Record<string, unknown>) {
       break;
     case '/comment':
       if (keyword) where.content = { contains: keyword, mode: 'insensitive' };
+      if (query.status) where.status = query.status;
+      if (query.commentId) where.id = BigInt(String(query.commentId));
       break;
     case '/permission':
       if (keyword) where.code = { contains: keyword, mode: 'insensitive' };
@@ -2222,7 +2293,7 @@ export async function adminList<T>(
       [rows, total] = await Promise.all([
         db.comment.findMany({
           where,
-          include: { user: true, article: true },
+          include: { user: true, article: true, _count: { select: { replies: true } } },
           orderBy: { createdAt: 'desc' },
           skip,
           take: limit,
@@ -2232,6 +2303,7 @@ export async function adminList<T>(
       rows = (rows as any[]).map((row) => {
         const json = toJson(row);
         json.author = json.user;
+        json.replyCount = json._count?.replies ?? 0;
         return json;
       });
       break;
@@ -2307,7 +2379,31 @@ export async function adminRequest<T>(
             : null;
           data.isMember = Boolean(body.membershipExpiredAt);
         }
-        const row = await db.user.update({ where: { id: BigInt(id) }, data });
+        const row = await db.$transaction(async (tx) => {
+          const userId = BigInt(id);
+          await tx.$queryRaw`SELECT id FROM users WHERE id = ${userId} FOR UPDATE`;
+          const before = await tx.user.findUniqueOrThrow({ where: { id: userId } });
+          const saved = await tx.user.update({ where: { id: userId }, data });
+          if (!before.wallet.eq(saved.wallet))
+            await tx.walletTransaction.create({
+              data: {
+                userId,
+                amount: saved.wallet.minus(before.wallet),
+                type: 'adjustment',
+                remark: '后台调整',
+              },
+            });
+          if (before.points !== saved.points)
+            await tx.pointsEntry.create({
+              data: {
+                userId,
+                points: saved.points - before.points,
+                name: '后台调整',
+                event: 'adjust:' + crypto.randomUUID(),
+              },
+            });
+          return saved;
+        });
         return toJson(row);
       }
       const username = String(body.username ?? '').trim();
@@ -2317,6 +2413,7 @@ export async function adminRequest<T>(
         data: {
           username,
           nickname: String(body.nickname ?? username) || username,
+          avatar: String(body.avatar || (await getPublicConfig()).user_default_avatar || '') || null,
           email: body.email ? String(body.email) : null,
           phone: body.phone ? String(body.phone) : null,
           passwordHash: await hashPassword(password),
@@ -2355,11 +2452,10 @@ export async function adminRequest<T>(
 
     case '/character': {
       if (method === 'DELETE') return del('character');
-      const data = await localizeProfileImages(
-        pick(['name', 'description', 'avatar', 'background']),
-      );
+      const data = await localizeProfileImages(pick(['name', 'description', 'avatar', 'background']));
       if (body.sort !== undefined) data.sort = intOf(body.sort);
-      if (body.workId !== undefined) data.workId = intOf(body.workId) ? BigInt(intOf(body.workId)) : null;
+      if (body.workId !== undefined)
+        data.workId = intOf(body.workId) ? BigInt(intOf(body.workId)) : null;
       if (method === 'PATCH') {
         const row = await db.character.update({ where: { id: BigInt(id) }, data });
         return toJson(row);
@@ -2432,6 +2528,17 @@ export async function adminRequest<T>(
       if (resolvedCharacterId) data.characterId = resolvedCharacterId;
       if (body.viewPrice !== undefined) data.viewPrice = Number(body.viewPrice) || 0;
       data.imageCount = images.length;
+      const settings = await getPublicConfig();
+      if (method !== 'PATCH' && body.authorId) data.authorId = BigInt(String(body.authorId));
+      if (method !== 'PATCH' && data.isNsfw === undefined)
+        data.isNsfw = settings.content_default_nsfw === true;
+      if (settings.audit_article_enabled && data.status === 'PUBLISHED') {
+        const current =
+          method === 'PATCH'
+            ? await db.article.findUnique({ where: { id: BigInt(id) }, select: { status: true } })
+            : null;
+        if (current?.status !== 'PENDING') data.status = 'PENDING';
+      }
 
       if (method === 'PATCH') {
         const row = await db.article.update({
@@ -2450,7 +2557,7 @@ export async function adminRequest<T>(
             },
           },
         });
-        await cacheDel(cacheKey.article(id), cacheKey.articleList(''));
+        await cacheInvalidate('article:');
         // 把封面 + 图集登记进媒体库（幂等；显式传入 articleId 以确保回链正确）
         // await：确保媒体记录先于审核回填存在（worker 侧 upsert 兜底，这里避免竞态）
         await registerSavedArticleMedia(id, body.cover, images).catch(() => {});
@@ -2467,7 +2574,7 @@ export async function adminRequest<T>(
         data: {
           ...(data as object),
           title: String(body.title ?? ''),
-          status: String(body.status ?? 'DRAFT'),
+          status: String(data.status ?? 'DRAFT'),
           images: { create: images.map((url, index) => ({ url, sort: index })) },
           downloads: {
             create: downloads.map((item) => ({
@@ -2481,7 +2588,7 @@ export async function adminRequest<T>(
       });
       await cacheDel(cacheKey.articleList(''));
       await registerSavedArticleMedia(Number(row.id), body.cover, images).catch(() => {});
-      if (String(body.status ?? 'DRAFT') === 'PUBLISHED') {
+      if (row.status === 'PUBLISHED') {
         void enqueueArticleModeration(Number(row.id)).catch(() => {});
       }
       return toJson(row);
@@ -2510,34 +2617,28 @@ export async function adminRequest<T>(
     }
 
     case '/comment': {
-      if (method === 'DELETE') {
-        // 删除评论必须同步回退文章的 commentCount，否则前台计数永久偏高。
-        // 先取到所属文章，删完再按真实剩余数重算（比 decrement 稳：
-        // 删除父评论会级联带走子回复，减 1 对不上）。
-        const target = await db.comment.findUnique({
-          where: { id: BigInt(id) },
-          select: { articleId: true },
-        });
-        const row = await del('comment');
-        if (target) {
-          const remaining = await db.comment.count({
-            where: { articleId: target.articleId },
-          });
-          await db.article.update({
-            where: { id: target.articleId },
-            data: { commentCount: remaining },
-          });
-          await cacheDel(
-            `comment:count:${target.articleId}`,
-            cacheKey.article(Number(target.articleId)),
-          );
-        }
-        return row;
-      }
-      const row = await db.comment.update({
-        where: { id: BigInt(id) },
-        data: pick(['content', 'status']),
+      const row = await db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT id FROM comments WHERE id = ${BigInt(id)} FOR UPDATE`;
+        const old = await tx.comment.findUniqueOrThrow({ where: { id: BigInt(id) } });
+        const status = String(body.status ?? old.status);
+        if (method !== 'DELETE' && !['VISIBLE', 'PENDING', 'HIDDEN'].includes(status))
+          throw Error('未知评论状态');
+        const saved =
+          method === 'DELETE'
+            ? await tx.comment.delete({ where: { id: old.id } })
+            : await tx.comment.update({
+                where: { id: old.id },
+                data: { status, content: String(body.content ?? old.content) },
+              });
+        if (method !== 'DELETE' && old.status !== 'VISIBLE' && saved.status === 'VISIBLE')
+          await notifyComment(tx, saved);
+        await tx.$queryRaw`SELECT id FROM articles WHERE id = ${old.articleId} FOR UPDATE`;
+        const count = await tx.comment.count({ where: { articleId: old.articleId, status: 'VISIBLE' } });
+        await tx.article.update({ where: { id: old.articleId }, data: { commentCount: count } });
+        return saved;
       });
+      await cacheDel('comment:count:' + row.articleId, cacheKey.article(Number(row.articleId)));
+      await cacheInvalidate('article:list');
       return toJson(row);
     }
 

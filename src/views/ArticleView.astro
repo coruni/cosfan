@@ -186,13 +186,13 @@ const jsonLd = [
                 </span>
               )
             }
-            <a
-              href={localizePath(`/cosers/${article.coser?.id ?? ''}`, locale)}
+            {article.coser?.id ? <a
+              href={localizePath(`/cosers/${article.coser.id}`, locale)}
               class="inline-flex items-center gap-1.5 transition-colors hover:text-foreground"
             >
               <Icon name="user" size={16} />
-              {article.coser?.name || t('article.uncategorized')}
-            </a>
+              {article.coser.name || t('article.uncategorized')}
+            </a> : <span>{t('article.uncategorized')}</span>}
           </div>
 
           <div class="flex flex-wrap items-center gap-2 text-sm">
@@ -224,7 +224,8 @@ const jsonLd = [
               <span data-engagement-count>{article.likes ?? 0}</span>
             </button>
 
-            <button
+            <a class="text-xs text-muted-foreground hover:underline" href={localizePath('/profile/center?tab=reports&target=article&id='+article.id,locale)}>{locale==='en'?'Report':'举报'}</a>
+            {config?.favorite_enabled !== false && (<button
               type="button"
               data-engagement="favorite"
               data-article-id={article.id}
@@ -237,7 +238,7 @@ const jsonLd = [
             >
               <Icon name="bookmark" size={16} class="group-data-[active=true]:fill-current" />
               <span data-engagement-count>{article.favoriteCount ?? 0}</span>
-            </button>
+            </button>)}
           </div>
 
           {

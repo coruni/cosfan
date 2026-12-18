@@ -60,6 +60,9 @@ function read(...keys: string[]): string | undefined {
 }
 
 export const env = {
+  smtpHost: read('SMTP_HOST'), smtpPort: Number(read('SMTP_PORT') || 465),
+  smtpUser: read('SMTP_USER'), smtpPass: read('SMTP_PASS'), smtpFrom: read('SMTP_FROM'),
+  emailSecret: read('EMAIL_CODE_SECRET'),
   /** 站点对外域名，用于 SEO canonical / og:url */
   siteUrl: read('PUBLIC_SITE_URL', 'NEXT_PUBLIC_SITE_URL') ?? 'http://localhost:4321',
 
@@ -91,6 +94,7 @@ export const env = {
    */
   moderation: {
     /** nsfwpy 服务地址，如 http://127.0.0.1:8000（POST /classify 识别） */
+    detectorUrl: read('NUDENET_URL') ?? '',
     baseUrl: read('NSFWPY_URL') ?? '',
     /** 审核 worker 是否随站点进程启动（默认开，可独立进程关闭） */
     worker: (read('NSFWPY_WORKER') ?? 'true') !== 'false',

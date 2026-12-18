@@ -9,7 +9,7 @@ const ctx = await pageContext(Astro);
 const denied = await adminGuard(Astro, ctx);
 if (denied) return denied;
 
-const article = await getArticle(Astro.params.id ?? '', ctx.session.auth);
+const article = await getArticle(Astro.params.id ?? '', ctx.session.auth, true);
 if (!article) return Astro.redirect(localizePath('/dashboard/articles', ctx.locale), 302);
 ---
 <ArticleFormView mode="edit" {article} />

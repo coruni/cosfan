@@ -9,7 +9,7 @@
 export const NSFWPY_CATEGORIES = ['drawing', 'hentai', 'neutral', 'porn', 'sexy'] as const;
 export type NsfwpyCategory = (typeof NSFWPY_CATEGORIES)[number];
 
-/** 安全类别（不参与暴露分级）；达到门槛也只记为 unrelated */
+/** 安全类别参与最高分比较，但不升格为敏感内容 */
 export const NSFWPY_SAFE_CATEGORIES: readonly NsfwpyCategory[] = ['drawing', 'neutral'];
 
 /** 审核命中类别快照（存 media_assets.violations / moderation_jobs.result） */

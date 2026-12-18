@@ -19,6 +19,7 @@
     "build:standalone": "node scripts/build-standalone.mjs",
     "preview": "astro preview",
     "check": "astro check",
+    "test": "node --import ./scripts/ts-loader.mjs --test tests/community.test.mjs tests/moderation.test.mjs",
     "verify:dist": "node scripts/verify-dist.mjs",
     "seed": "node scripts/seed.mjs",
     "config:ensure": "node scripts/ensure-default-config.mjs",
@@ -37,6 +38,7 @@
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "ioredis": "^5.11.1",
+    "nodemailer": "^10.6.7",
     "pg": "^8.23.1",
     "qrcode": "^1.5.4",
     "sharp": "^0.35.6",
@@ -49,6 +51,7 @@
   "devDependencies": {
     "@astrojs/check": "^0.9.12",
     "@types/node": "^26.6.12",
+    "@types/nodemailer": "^8.0.2",
     "@types/pg": "^8.23.1",
     "@types/qrcode": "^1.5.5",
     "dotenv": "^18.0.10",

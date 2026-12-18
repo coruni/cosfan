@@ -1,0 +1,241 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import Action from '@/components/common/CommunityAction.astro';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+import { getDb } from '@/lib/db/client';
+import { inviteCutoff } from '@/lib/community';
+const ctx = await pageContext(Astro);
+const { locale, t, config, session, pathname } = ctx;
+const db = getDb();
+if (!session.user || !db) return Astro.redirect(localizePath('/login', locale));
+const userId = BigInt(session.user.id);
+const account = await db.user.findUniqueOrThrow({
+  where: { id: userId },
+  select: { wallet: true, points: true },
+});
+const en = locale === 'en';
+const L = (zh: string, eng: string) => (en ? eng : zh);
+const tabs = {
+  messages: L('消息', 'Messages'),
+  orders: L('我的订单', 'Orders'),
+  wallet: L('钱包流水', 'Wallet'),
+  points: L('积分', 'Points'),
+  invites: L('邀请', 'Invites'),
+  reports: L('举报记录', 'Reports'),
+};
+const tab = Astro.url.searchParams.get('tab') || 'messages';
+const active = Object.hasOwn(tabs, tab) ? (tab as keyof typeof tabs) : 'messages';
+const page = Math.min(100000, intParam(Astro.url, 'page', 1));
+const base = localizePath('/profile/center', locale);
+const seo = ctx.seo({ title: tabs[active], canonical: base, noIndex: true });
+const options = { orderBy: { id: 'desc' as const }, skip: (page - 1) * 15, take: 16 };
+const filter = { ...options, where: { userId } };
+const messages = active === 'messages' ? await db.message.findMany(filter) : [];
+const orders = active === 'orders' ? await db.order.findMany(filter) : [];
+const wallet = active === 'wallet' ? await db.walletTransaction.findMany(filter) : [];
+const points = active === 'points' ? await db.pointsEntry.findMany(filter) : [];
+const invites =
+  active === 'invites' ? await db.invite.findMany({ ...options, where: { inviterId: userId } }) : [];
+const reports = active === 'reports' ? await db.report.findMany(filter) : [];
+const activities =
+  active === 'points'
+    ? await db.pointsActivity.findMany({
+        where: { isActive: true, type: 'CLAIM' },
+        orderBy: { id: 'desc' },
+      })
+    : [];
+const claimed = new Set(
+  activities.length
+    ? (
+        await db.pointsEntry.findMany({
+          where: { userId, event: { startsWith: 'claim:' } },
+          select: { event: true },
+        })
+      ).map((x) => x.event)
+    : [],
+);
+const unread = await db.message.count({ where: { userId, isRead: false } });
+const total = [messages, orders, wallet, points, invites, reports].reduce((n, a) => n + a.length, 0);
+const date = (d: Date) =>
+  d.toLocaleString(en ? 'en-GB' : 'zh-CN', { timeZone: 'Asia/Shanghai', hour12: false });
+const state: Record<string, string> = {
+  PENDING: L('待处理', 'Pending'),
+  RESOLVED: L('已处理', 'Resolved'),
+  REJECTED: L('未采纳', 'Rejected'),
+  PAID: L('已支付', 'Paid'),
+  CANCELLED: L('已取消', 'Cancelled'),
+  REFUNDED: L('已退款', 'Refunded'),
+  EXPIRED: L('已过期', 'Expired'),
+};
+const target = Astro.url.searchParams.get('target');
+const targetId = Astro.url.searchParams.get('id');
+const cutoff = inviteCutoff(config?.invite_code_expire_days);
+---
+
+<MainLayout {seo} {locale} {t} {config} {session} {pathname} path="/profile/center">
+  <div class="mx-auto max-w-4xl space-y-5 py-6">
+    <a class="text-sm text-muted-foreground" href={localizePath('/profile', locale)}>
+      ← {t('nav.profile')}
+    </a>
+    <header class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl font-bold">{tabs[active]}</h1>
+      <p class="text-sm">
+        {L('余额', 'Balance')} ¥{account.wallet.toFixed(2)} · {tabs.points} {account.points}
+      </p>
+    </header>
+    <nav class="flex flex-wrap gap-2">
+      {Object.entries(tabs).map(([key, label]) => (
+        <a
+          href={base + '?tab=' + key}
+          class:list={[
+            'rounded-lg px-3 py-2 text-sm',
+            key === active ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-accent',
+          ]}
+        >
+          {label}
+          {key === 'messages' && unread ? ' (' + unread + ')' : ''}
+        </a>
+      ))}
+    </nav>
+    {active === 'messages' && unread > 0 && (
+      <Action action="readAll" label={L('全部已读', 'Mark all read')} {locale} />
+    )}
+    {active === 'invites' && (
+      <div class="space-y-3">
+        <p class="text-sm text-muted-foreground">
+          {config?.invite_code_enabled
+            ? L(
+                '每个邀请码仅限一人使用。有效天数（0 为长期）',
+                'Single use. Valid days (0 = unlimited)',
+              ) +
+              ' ' +
+              String(config.invite_code_expire_days || 0) +
+              ' · ' +
+              L('会员订单佣金', 'Membership commission') +
+              ' ' +
+              Number((Number(config.commission_rate || 0) * 100).toFixed(4)) +
+              '%'
+            : L('邀请已关闭', 'Invites disabled')}
+        </p>
+        {config?.invite_code_enabled && (
+          <Action action="invite" label={L('生成邀请码', 'Generate code')} {locale} />
+        )}
+      </div>
+    )}
+    {active === 'wallet' && (
+      <p class="text-sm text-muted-foreground">
+        {L(
+          '会员支付来自外部渠道，不扣钱包余额。',
+          'Membership purchases use external payments and do not reduce the wallet balance.',
+        )}
+      </p>
+    )}
+    {activities.map((a) => (
+      <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
+        <strong class="break-all">
+          {a.name} · +{a.points}
+        </strong>
+        {claimed.has('claim:' + userId + ':' + a.id) ? (
+          L('已领取', 'Claimed')
+        ) : (
+          <Action action="claim" id={a.id} label={L('领取积分', 'Claim')} {locale} />
+        )}
+      </div>
+    ))}
+    {active === 'reports' && targetId && ['comment', 'article'].includes(target || '') && (
+      <Action action="report" id={targetId} label={L('提交举报', 'Submit report')} {locale}>
+        <input type="hidden" name="targetType" value={target} />
+        <label class="grid w-full gap-2">
+          {target === 'article' ? L('举报图集', 'Report article') : L('举报评论', 'Report comment')} #
+          {targetId}
+          <textarea
+            required
+            name="reason"
+            maxlength="500"
+            class="rounded-lg border bg-background p-3"
+            placeholder={L('请说明原因', 'Reason')}
+          ></textarea>
+        </label>
+      </Action>
+    )}
+    <section class="divide-y rounded-xl border bg-card text-sm">
+      {!total && <p class="p-10 text-center text-muted-foreground">{L('暂无记录', 'No records yet')}</p>}
+      {messages.slice(0, 15).map((m) => (
+        <article class="space-y-2 p-4 wrap-anywhere">
+          <h2 class="font-semibold">
+            {!m.isRead && <span class="text-primary">● </span>}
+            {m.title}
+          </h2>
+          <p class="whitespace-pre-wrap">{m.content}</p>
+          <time>{date(m.createdAt)}</time>
+          {!m.isRead && <Action action="read" id={m.id} label={L('标为已读', 'Mark read')} {locale} />}
+        </article>
+      ))}
+      {orders.slice(0, 15).map((o) => (
+        <article class="space-y-2 p-4 wrap-anywhere">
+          <b>
+            {o.plan ? 'VIP · ' + o.plan : '#' + o.articleId} · ¥{o.amount.toFixed(2)}
+          </b>{' '}
+          · {state[o.status] || o.status}
+          <p>
+            {o.orderNo} {o.paymentMethod}
+          </p>
+          <time>{date(o.createdAt)}</time>
+          {o.paidAt && (
+            <p>
+              {L('支付时间', 'Paid at')} {date(o.paidAt)}
+            </p>
+          )}
+        </article>
+      ))}
+      {wallet.slice(0, 15).map((w) => (
+        <article class="space-y-2 p-4 wrap-anywhere">
+          <b>
+            {w.type === 'membership' ? '-' : w.amount.gte(0) ? '+' : '-'}¥{w.amount.abs().toFixed(2)}
+          </b>{' '}
+          · {w.remark || w.type}
+          <p>{date(w.createdAt)}</p>
+        </article>
+      ))}
+      {points.slice(0, 15).map((p) => (
+        <article class="p-4 wrap-anywhere">
+          {p.name} · {p.points > 0 ? '+' : ''}
+          {p.points}
+          <p>{date(p.createdAt)}</p>
+        </article>
+      ))}
+      {invites.slice(0, 15).map((i) => (
+        <article class="flex flex-wrap items-center justify-between gap-3 p-4">
+          <div>
+            <code class="break-all">{i.code}</code>
+            <p>{date(i.createdAt)}</p>
+          </div>
+          {i.usedAt ? (
+            L('已使用', 'Used') + ' ' + date(i.usedAt)
+          ) : (
+            <>
+              {i.createdAt < cutoff && state.EXPIRED}
+              <Action action="revoke" id={i.id} label={L('撤销', 'Revoke')} {locale} />
+            </>
+          )}
+        </article>
+      ))}
+      {reports.slice(0, 15).map((r) => (
+        <article class="p-4 wrap-anywhere">
+          {r.targetType} #{String(r.targetId)} · {state[r.status] || r.status}
+          <p>{r.reason}</p>
+          <time>{date(r.createdAt)}</time>
+        </article>
+      ))}
+    </section>
+    <div class="flex justify-between">
+      {page > 1 && (
+        <a href={base + '?tab=' + active + '&page=' + (page - 1)}>← {L('上一页', 'Previous')}</a>
+      )}
+      {total > 15 && (
+        <a href={base + '?tab=' + active + '&page=' + (page + 1)}>{L('下一页', 'Next')} →</a>
+      )}
+    </div>
+  </div>
+</MainLayout>

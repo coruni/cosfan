@@ -1,0 +1,201 @@
+---
+import AdminLayout from '@/layouts/AdminLayout.astro';
+import Action from '@/components/common/CommunityAction.astro';
+import { pageContext, intParam } from '@/lib/page';
+import { localizePath } from '@/lib/i18n';
+import { getDb } from '@/lib/db/client';
+import { adminGuard } from '@/lib/admin/guard';
+import { inviteCutoff } from '@/lib/community';
+const ctx = await pageContext(Astro);
+const denied = await adminGuard(Astro, ctx);
+if (denied) return denied;
+const { locale, t, config, session, pathname } = ctx;
+const db = getDb()!;
+const L = (zh: string, en: string) => (locale === 'en' ? en : zh);
+const title = L('社区运营', 'Community');
+const tabs = {
+  reports: L('举报处理', 'Reports'),
+  invites: L('邀请码', 'Invites'),
+  points: L('积分活动', 'Points'),
+  messages: L('系统消息', 'Messages'),
+  commission: L('佣金明细', 'Commissions'),
+};
+const tab = Astro.url.searchParams.get('tab') || 'reports';
+const page = Math.min(100000, intParam(Astro.url, 'page', 1));
+const base = localizePath('/dashboard/community', locale);
+const seo = ctx.seo({ title, canonical: base, noIndex: true });
+const options = { orderBy: { id: 'desc' as const }, skip: (page - 1) * 20, take: 21 };
+const reports = tab === 'reports' ? await db.report.findMany(options) : [];
+const comments = reports.length
+  ? await db.comment.findMany({
+      where: { id: { in: reports.filter((r) => r.targetType === 'comment').map((r) => r.targetId) } },
+      select: { id: true, content: true, articleId: true },
+    })
+  : [];
+const invites = tab === 'invites' ? await db.invite.findMany(options) : [];
+const points =
+  tab === 'points' ? await db.pointsActivity.findMany({ ...options, where: { type: 'CLAIM' } }) : [];
+const commissions =
+  tab === 'commission'
+    ? await db.walletTransaction.findMany({ ...options, where: { type: 'commission' } })
+    : [];
+const messages =
+  tab === 'messages' ? await db.message.findMany({ ...options, where: { type: 'SYSTEM' } }) : [];
+const count = reports.length + invites.length + points.length + commissions.length + messages.length;
+const cutoff = inviteCutoff(config?.invite_code_expire_days);
+const input = 'min-w-0 max-w-full rounded-lg border bg-background p-2 text-sm';
+const date = (d: Date) =>
+  d.toLocaleString(locale === 'en' ? 'en-GB' : 'zh-CN', { timeZone: 'Asia/Shanghai' });
+---
+
+<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active="/dashboard/community">
+  <div class="space-y-5">
+    <h1 class="text-2xl font-bold">{title}</h1>
+    <nav class="flex flex-wrap gap-2">
+      {Object.entries(tabs).map(([key, label]) => (
+        <a
+          href={base + '?tab=' + key}
+          class:list={[
+            'rounded-lg px-3 py-2 text-sm',
+            key === tab ? 'bg-primary text-primary-foreground' : 'bg-muted hover:bg-accent',
+          ]}
+        >
+          {label}
+        </a>
+      ))}
+    </nav>
+    {tab === 'messages' && (
+      <Action action="message" label={L('发送系统消息', 'Send')} {locale}>
+        <input
+          class={input}
+          name="id"
+          type="number"
+          min="1"
+          placeholder={L('接收用户 ID', 'User ID')}
+          required
+        />
+        <textarea
+          class={input + ' flex-1 basis-64'}
+          name="content"
+          maxlength="1000"
+          placeholder={L('消息内容', 'Message')}
+          required
+        ></textarea>
+      </Action>
+    )}
+    {tab === 'points' && (
+      <Action action="activity" label={L('发布活动', 'Publish')} {locale}>
+        <input
+          class={input}
+          name="name"
+          maxlength="80"
+          placeholder={L('活动名称，每人限领一次', 'Activity, once per account')}
+          required
+        />
+        <input
+          class={input}
+          name="points"
+          type="number"
+          min="1"
+          max="100000"
+          placeholder={L('积分', 'Points')}
+          required
+        />
+      </Action>
+    )}
+    {tab === 'invites' &&
+      (config?.invite_code_enabled ? (
+        <Action action="invite" label={L('生成邀请码', 'Generate invite')} {locale} />
+      ) : (
+        <a href={localizePath('/dashboard/settings?group=invite', locale)}>
+          {L('前往设置启用邀请', 'Enable invitations in settings')} →
+        </a>
+      ))}
+    {tab === 'reports' && (
+      <p class="text-sm text-muted-foreground">
+        {L(
+          '请先在图集或评论管理中处理内容，再更新举报结果。',
+          'Moderate the article or comment before closing a report.',
+        )}
+      </p>
+    )}
+    <section class="divide-y rounded-xl border bg-card text-sm wrap-anywhere">
+      {!count && <p class="p-8 text-center text-muted-foreground">{L('暂无记录', 'No records')}</p>}
+      {reports.slice(0, 20).map((r) => {
+        const c = r.targetType === 'comment' ? comments.find((c) => c.id === r.targetId) : null;
+        return (
+          <article class="space-y-2 p-4">
+            <b>
+              #{String(r.id)} · {r.targetType} #{String(r.targetId)} · {r.status}
+            </b>
+            <p>
+              {date(r.createdAt)} · UID {String(r.userId)}
+            </p>
+            <p>{r.reason}</p>
+            {c && <blockquote class="rounded-lg bg-muted p-3">{c.content}</blockquote>}
+            <div class="flex flex-wrap items-center gap-3">
+              <a
+                class="text-primary"
+                href={localizePath(
+                  r.targetType === 'comment'
+                    ? '/dashboard/comments?commentId=' + r.targetId
+                    : '/dashboard/articles/' + r.targetId + '/edit',
+                  locale,
+                )}
+              >
+                {L('管理内容', 'Moderate')} →
+              </a>
+              {r.status === 'PENDING' && (
+                <>
+                  <Action action="resolve" id={r.id} label={L('已处理', 'Resolve')} {locale} />
+                  <Action action="reject" id={r.id} label={L('不采纳', 'Reject')} {locale} />
+                </>
+              )}
+            </div>
+          </article>
+        );
+      })}
+      {invites.slice(0, 20).map((i) => (
+        <article class="flex flex-wrap items-center justify-between gap-3 p-4">
+          <code>{i.code}</code>
+          <span>
+            {date(i.createdAt)} · UID {String(i.inviterId ?? '—')} → {String(i.usedById ?? '—')}
+          </span>
+          {!i.usedAt && (
+            <>
+              {i.createdAt < cutoff && L('已过期', 'Expired')}
+              <Action action="revoke" id={i.id} label={L('撤销', 'Revoke')} {locale} />
+            </>
+          )}
+        </article>
+      ))}
+      {points.slice(0, 20).map((a) => (
+        <article class="flex flex-wrap items-center justify-between gap-2 p-4">
+          {a.name} · +{a.points} · {date(a.createdAt)}
+          {a.isActive ? (
+            <Action action="closeActivity" id={a.id} label={L('结束活动', 'End')} {locale} />
+          ) : (
+            L('已结束', 'Ended')
+          )}
+        </article>
+      ))}
+      {messages.slice(0, 20).map((m) => (
+        <article class="p-4">
+          UID {String(m.userId)} · {date(m.createdAt)} · {m.title}
+          <p>{m.content}</p>
+        </article>
+      ))}
+      {commissions.slice(0, 20).map((w) => (
+        <article class="p-4">
+          UID {String(w.userId)} · ¥{w.amount.toFixed(2)} · {w.remark} · {date(w.createdAt)}
+        </article>
+      ))}
+    </section>
+    <div class="flex justify-between">
+      {page > 1 && (
+        <a href={base + '?tab=' + tab + '&page=' + (page - 1)}>← {L('上一页', 'Previous')}</a>
+      )}
+      {count > 20 && <a href={base + '?tab=' + tab + '&page=' + (page + 1)}>{L('下一页', 'Next')} →</a>}
+    </div>
+  </div>
+</AdminLayout>

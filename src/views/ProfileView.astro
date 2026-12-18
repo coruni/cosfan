@@ -34,7 +34,7 @@ const { locale, t, session, config, pathname } = ctx;
 
 const url = Astro.url;
 
-const TABS = [
+const allTabs = [
   { id: 'history', icon: 'eye', label: t('profile.tabs.history'), description: t('profile.historyDesc') },
   { id: 'likes', icon: 'heart', label: t('profile.tabs.likes'), description: t('profile.likesDesc') },
   {
@@ -45,8 +45,9 @@ const TABS = [
   },
 ] as const;
 
+const TABS = allTabs.filter(tab=>tab.id!=='favorites'||config?.favorite_enabled!==false);
 const requestedTab = url.searchParams.get('tab') ?? 'history';
-const activeTab = TABS.find((tab) => tab.id === requestedTab) ?? TABS[0];
+const activeTab = TABS.find((tab) => tab.id === requestedTab) ?? allTabs[0];
 const page = intParam(url, 'page', 1);
 const basePath = localizePath('/profile', locale);
 
@@ -120,7 +121,7 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
         {/* ---------------------------------------------------- 资料卡 */}
         <Card class="mb-6">
           <CardContent class="p-6">
-            <div class="flex flex-col items-start gap-6 md:flex-row md:items-center">
+            <div class="flex flex-col items-start gap-6 lg:flex-row lg:items-center">
               <Avatar
                 src={user.avatar}
                 alt={displayName}
@@ -129,8 +130,8 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
                 loading="eager"
               />
 
-              <div class="flex-1">
-                <div class="mb-2 flex items-center gap-2">
+              <div class="min-w-0 max-w-full flex-1 wrap-anywhere">
+                <div class="mb-2 flex flex-wrap items-center gap-2">
                   <h1 class="text-2xl font-bold">{displayName}</h1>
                   {isVip && (
                     <Badge class="border-0 bg-gradient-to-r from-amber-500 to-orange-500 text-white">
@@ -146,7 +147,7 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
                 {user.email && <p class="text-muted-foreground text-sm">{user.email}</p>}
               </div>
 
-              <div class="flex gap-2">
+              <div class="flex flex-wrap gap-2">
                 <Button variant="outline" size="sm" href={localizePath('/settings', locale)}>
                   {t('profile.actions.goSettings')}
                 </Button>
@@ -238,6 +239,9 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
         </Card>
 
         {/* ---------------------------------------------------- 内容 Tabs */}
+        <a class="mb-5 flex items-center justify-between rounded-xl border bg-card p-4 font-medium hover:bg-accent" href={localizePath('/profile/center',locale)}>
+          {locale==='en'?'Messages · Orders · Wallet · Points · Invitations':'消息中心 · 我的订单 · 钱包 · 积分 · 邀请'} <span>→</span>
+        </a>
         <div class="space-y-6">
           <div
             role="tablist"

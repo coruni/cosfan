@@ -7,9 +7,11 @@
  * - 审核 worker 审核完某张图后回填暴露等级
  * - 后台可手动改暴露等级 / 切换烘焙标记
  */
+import { cacheInvalidate } from '../cache';
 import { getDb } from '../db/client';
 import {
-  classifyExposure,
+  decideExposure,
+  isNsfwLevel,
   violationSnapshot,
   type ExposureLevel,
   type ModerationOptions,
@@ -93,9 +95,9 @@ export async function registerMediaBatch(
   const CHUNK = 10;
   for (let i = 0; i < items.length; i += CHUNK) {
     await Promise.all(
-      items.slice(i, i + CHUNK).map((item) =>
-        registerMediaAsset({ url: item.url, role: item.role, articleId }),
-      ),
+      items
+        .slice(i, i + CHUNK)
+        .map((item) => registerMediaAsset({ url: item.url, role: item.role, articleId })),
     );
   }
 }
@@ -105,38 +107,55 @@ export async function registerMediaBatch(
  * scores 为 nsfwpy 返回的 类别→概率；命中类别快照另存 violations。
  * 用 upsert：即使媒体登记还没跑完/失败，也能补建记录并写入 DONE，避免页面一直显示未审。
  */
+interface ReviewSnapshot {
+  scores: Record<string, number>;
+  detections?: Record<string, number>;
+  detectorFailed: boolean;
+  options: Partial<ModerationOptions>;
+  decision: ReturnType<typeof decideExposure>;
+  violations: ModerationViolation[];
+}
+
 export async function applyModerationToMedia(
   url: string,
   scores: Record<string, number>,
-  options?: Partial<ModerationOptions>,
+  options: Partial<ModerationOptions> = {},
   articleId?: number,
-): Promise<{ exposure: ExposureLevel; score: number } | null> {
+  nsfwLabels: string[] = [],
+  detections?: Record<string, number>,
+  detectorFailed = false,
+) {
   const db = getDb();
   if (!db || !url) return null;
-
-  const { exposure, score } = classifyExposure(scores, options);
-  const violations = violationSnapshot(scores, options);
-  const patch = {
-    exposure,
-    exposureScore: score,
-    moderationStatus: 'DONE',
-    violations: violations.length ? JSON.stringify(violations) : null,
+  const decision = decideExposure(scores, options, nsfwLabels, detections);
+  const snapshot: ReviewSnapshot = {
+    scores,
+    detections,
+    detectorFailed,
+    options,
+    decision,
+    violations: violationSnapshot(scores, options),
   };
-  try {
-    await db.mediaAsset.upsert({
-      where: { url },
-      create: {
-        url,
-        ...patch,
-        ...(articleId ? { articleId: BigInt(articleId) } : {}),
-      },
-      update: patch,
+  const patch = {
+    exposure: decision.exposure,
+    exposureScore: decision.score,
+    moderationStatus: 'DONE',
+    violations: JSON.stringify(snapshot),
+  };
+  return db.$transaction(async (tx) => {
+    await tx.mediaAsset.createMany({
+      data: [{ url, ...patch, articleId: articleId ? BigInt(articleId) : null }],
+      skipDuplicates: true,
     });
-    return { exposure, score };
-  } catch (error) {
-    console.warn('[media] 回填暴露等级失败', url, error);
-    return null;
-  }
+    const updated = await tx.mediaAsset.updateMany({
+      where: { url, moderationStatus: { not: 'MANUAL' } },
+      data: patch,
+    });
+    if (updated.count) return { ...decision, manual: false };
+    const row = await tx.mediaAsset.findUniqueOrThrow({ where: { url }, select: { exposure: true } });
+    const exposure = row.exposure as ExposureLevel;
+    return { exposure, score: 0, winner: 'MANUAL', nsfw: isNsfwLevel(exposure), manual: true };
+  });
 }
 
 // ---------------------------------------------------------------- 查询
@@ -167,14 +186,21 @@ export interface MediaItem {
   exposureScore: number | null;
   moderationStatus: string;
   violations: ModerationViolation[] | null;
+  review: ReviewSnapshot | null;
   createdAt: string | null;
 }
 
 function toItem(row: Record<string, unknown>): MediaItem {
+  let review: ReviewSnapshot | null = null;
   let violations: ModerationViolation[] | null = null;
   if (typeof row.violations === 'string') {
     try {
-      violations = JSON.parse(row.violations) as ModerationViolation[];
+      const data = JSON.parse(row.violations);
+      if (Array.isArray(data)) violations = data;
+      else if (data?.scores && data?.decision && data?.options) {
+        review = data;
+        violations = data.violations;
+      }
     } catch {
       violations = null;
     }
@@ -189,7 +215,8 @@ function toItem(row: Record<string, unknown>): MediaItem {
     width: row.width != null ? Number(row.width) : null,
     height: row.height != null ? Number(row.height) : null,
     role: String(row.role ?? 'GALLERY'),
-    articleId: article?.id != null ? Number(article.id) : row.articleId != null ? Number(row.articleId) : null,
+    articleId:
+      article?.id != null ? Number(article.id) : row.articleId != null ? Number(row.articleId) : null,
     articleTitle: article?.title ?? null,
     isBaked: Boolean(row.isBaked),
     bakedFromId: row.bakedFromId != null ? Number(row.bakedFromId) : null,
@@ -197,6 +224,7 @@ function toItem(row: Record<string, unknown>): MediaItem {
     exposureScore: row.exposureScore != null ? Number(row.exposureScore) : null,
     moderationStatus: String(row.moderationStatus ?? 'NONE'),
     violations,
+    review,
     createdAt: row.createdAt ? new Date(row.createdAt as string).toISOString() : null,
   };
 }
@@ -256,7 +284,11 @@ export async function updateMedia(
   const db = getDb();
   if (!db || !id) return false;
   const patch: Record<string, unknown> = {};
-  if (data.exposure !== undefined) patch.exposure = data.exposure;
+  if (data.exposure !== undefined) {
+    patch.exposure = data.exposure;
+    patch.exposureScore = null;
+    patch.moderationStatus = data.exposure === 'UNREVIEWED' ? 'NONE' : 'MANUAL';
+  }
   if (data.isBaked !== undefined) patch.isBaked = data.isBaked;
   if (data.bakedFromId !== undefined) {
     patch.bakedFromId = data.bakedFromId ? BigInt(data.bakedFromId) : null;
@@ -264,6 +296,7 @@ export async function updateMedia(
   if (Object.keys(patch).length === 0) return false;
   try {
     await db.mediaAsset.update({ where: { id: BigInt(id) }, data: patch });
+    if (data.exposure !== undefined) await cacheInvalidate('article:');
     return true;
   } catch (error) {
     console.warn('[media] 更新失败', id, error);

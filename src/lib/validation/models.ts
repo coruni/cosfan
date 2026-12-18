@@ -125,7 +125,7 @@ export const paginationMetaSchema = z
 
 export type PaginationMeta = z.infer<typeof paginationMetaSchema>;
 
-export const paginatedSchema = <T extends z.ZodTypeAny>(item: T) =>
+export const paginatedSchema = <T extends z.ZodType>(item: T) =>
   z
     .object({
       data: z.array(item).default([]),

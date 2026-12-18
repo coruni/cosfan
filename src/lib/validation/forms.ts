@@ -15,7 +15,7 @@ export const registerSchema = z
       .trim()
       .min(3, 'validation.usernameMinLength')
       .max(20, 'validation.usernameMaxLength'),
-    email: z.string().trim().email('validation.validEmail'),
+    email: z.string().trim().pipe(z.email('validation.validEmail').max(120)),
     password: z
       .string()
       .min(6, 'validation.passwordMinLength')
@@ -57,7 +57,7 @@ export const notificationConfigSchema = z.object({
 export const commentCreateSchema = z.object({
   articleId: z.coerce.number().int().positive(),
   content: z.string().trim().min(1, 'validation.required').max(1000),
-  parentId: z.coerce.number().int().positive().optional(),
+  parentId: z.preprocess(v=>v===''?undefined:v,z.coerce.number().int().positive().optional()),
 });
 
 export const articleCreateSchema = z.object({
@@ -119,7 +119,7 @@ export const userCreateSchema = z.object({
   username: z.string().trim().min(3).max(50),
   nickname: z.string().optional(),
   password: z.string().min(6),
-  email: z.string().email().optional().or(z.literal('')),
+  email: z.email().optional().or(z.literal('')),
   phone: z.string().optional(),
   roleIds: z.array(z.coerce.number()).optional(),
   wallet: z.coerce.number().default(0),
@@ -133,7 +133,7 @@ export const paymentCreateSchema = z.object({
   orderId: z.coerce.number().int().positive(),
   paymentMethod: z.enum(['ALIPAY', 'WECHAT', 'BALANCE', 'EPAY']),
   type: z.enum(['wxpay', 'alipay', 'usdt']).optional(),
-  returnUrl: z.string().url().optional(),
+  returnUrl: z.url().optional(),
 });
 
 export const paginationQuerySchema = z.object({

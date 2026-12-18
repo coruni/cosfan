@@ -1,3 +1,5 @@
+import { getPublicConfig } from '../api/endpoints';
+import { cacheDel, cacheInvalidate, cacheKey } from '../cache';
 import { getDb } from '../db/client';
 import { clean, ensureCategory, ensureCharacter, ensureWork, type Db } from '../db/entities';
 import { enqueueArticleModeration } from '../moderation';
@@ -13,7 +15,7 @@ import { enqueueArticleModeration } from '../moderation';
  * 顺序与覆盖约定（工具端倒序采集 → 旧→新 依次发布）：
  *   - 判重取 id 最大的那篇，重复采集只更新最近一条，不会去改写老文章；
  *   - createdAt 不动，文章在列表（createdAt desc）里的位置由首次发布决定；
- *   - 已发布的不降级为草稿，空图集/空下载/空标签不覆盖已有内容。
+ *   - 未开启人工审核时已发布的不降级为草稿，空图集/空下载/空标签不覆盖已有内容。
  * 这样后发布的新内容永远比先发布的旧内容"更新"，旧的盖不住新的。
  */
 
@@ -164,7 +166,8 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
 
   const images = cleanImages(input.images);
   const downloads = cleanDownloads(input.downloads);
-  const status = clean(input.status) === 'PUBLISHED' ? 'PUBLISHED' : 'DRAFT';
+  const cfg=await getPublicConfig();
+  const status = clean(input.status) === 'PUBLISHED' ? (cfg.audit_article_enabled?'PENDING':'PUBLISHED') : 'DRAFT';
   const type = clean(input.type) || (images.length ? 'mixed' : 'mixed');
 
   const data = {
@@ -174,7 +177,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     cover: clean(input.cover) || images[0] || null,
     status,
     type,
-    isNsfw: Boolean(input.isNsfw),
+    isNsfw: input.isNsfw ?? (cfg.content_default_nsfw === true),
     coserId,
     workId,
     characterId,
@@ -209,10 +212,10 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
 
   if (existing) {
     // 更新时的三条「不让旧数据覆盖新数据」规则：
-    //   1. 已发布的不降级——旧批次重跑不该把线上文章打回草稿
+    //   1. 未开启人工审核时，已发布的不降级——旧批次重跑不该把线上文章打回草稿
     //   2. 空图集 / 空下载 / 空标签不覆盖已有内容（缺数据不等于要清空）
     //   3. createdAt 不动，文章在列表里的位置由首次发布决定
-    const mergedStatus = existing.status === 'PUBLISHED' ? 'PUBLISHED' : data.status;
+    const mergedStatus = cfg.audit_article_enabled ? data.status : existing.status === 'PUBLISHED' ? 'PUBLISHED' : data.status;
     const keepImages = relImages.length > 0;
     const keepDownloads = relDownloads.length > 0;
     const keepTags = tagIds.length > 0;
@@ -221,6 +224,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
       data: {
         ...data,
         status: mergedStatus,
+        isNsfw:input.isNsfw??existing.isNsfw,
         imageCount: keepImages ? relImages.length : existing.imageCount,
         ...(keepImages ? { images: { deleteMany: {}, create: relImages } } : {}),
         ...(keepDownloads ? { downloads: { deleteMany: {}, create: relDownloads } } : {}),
@@ -244,6 +248,8 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   }
 
   // 发布后才入审核队列；入队本身失败不影响发布
+  await cacheDel(cacheKey.article(Number(articleId)));
+  await cacheInvalidate('article:');
   if (finalStatus === 'PUBLISHED') {
     void enqueueArticleModeration(Number(articleId)).catch(() => {});
   }

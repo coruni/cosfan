@@ -89,13 +89,13 @@ function controlOf(item: ConfigItem): Control {
   }
 
   // 数值型参数（审核置信度、模糊强度等）用数字输入框，避免手填出错
-  if (NUMERIC_CONFIG_KEYS.has(item.key)) return 'number';
+  if (/^content_moderation_.*_confidence$/.test(item.key) || NUMERIC_CONFIG_KEYS.has(item.key)) return 'number';
 
   const value = item.value.toLowerCase();
   if (value === 'true' || value === 'false') return 'switch';
 
   const key = item.key.toLowerCase();
-  if (key.includes('logo') || key.includes('favicon') || key.includes('banner')) return 'image';
+  if (key === 'user_default_avatar' || key.includes('logo') || key.includes('favicon') || key.includes('banner')) return 'image';
 
   // 私钥 / 公钥 / API 密钥：PEM 与长串，用 textarea
   if (key.includes('private_key') || key.includes('public_key') || key.includes('api_key')) {
@@ -238,8 +238,8 @@ const blurMinExposure = (() => {
               </p>
               <p class="text-muted-foreground">
                 {locale === 'zh'
-                  ? 'nsfwpy 返回 drawing / hentai / neutral / porn / sexy 五类概率：porn、hentai 归为 EXPLICIT（明确裸露，算 NSFW）；sexy 归为 SUGGESTIVE（擦边，不算 NSFW）；drawing / neutral 为安全。概率低于站点置信度门槛的类别直接忽略。'
-                  : 'nsfwpy returns five class scores: drawing / hentai / neutral / porn / sexy. porn and hentai map to EXPLICIT (counts as NSFW); sexy maps to SUGGESTIVE (does not count as NSFW); drawing / neutral are safe. Scores below the site confidence threshold are ignored.'}
+                  ? '在达标的类别中取最高分，安全类别也参与比较。擦边默认门槛最高为 0.3，部分暴露和明确裸露默认跟随全局门槛。调高全局门槛不会自动重审旧图，请在媒体管理中重审。'
+                  : 'The highest eligible score wins, including safe classes. Suggestive defaults to at most 0.3. Partial and explicit inherit the global threshold. Recheck older images in Media after saving.'}
               </p>
               <p class="text-muted-foreground mt-1">
                 {locale === 'zh'
@@ -255,6 +255,7 @@ const blurMinExposure = (() => {
           data-ajax-form
           data-ajax-owner="page"
           data-config-form
+          class="pb-16"
           data-locale={locale}
         >
           <input type="hidden" name="locale" value={locale} />
@@ -269,8 +270,8 @@ const blurMinExposure = (() => {
                   <div class="space-y-2" data-config-row data-key={item.key}>
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <Label for={`cfg-${item.key}`}>
-                        {item.description || item.key}
-                        <code class="bg-muted rounded px-1 py-0.5 font-mono text-[11px] font-normal">
+                        {item.key==='content_moderation_min_confidence' ? (locale==='zh'?'全局置信度门槛（0 到 1，单独设置的等级优先）':'Global confidence threshold (0–1)') : item.description || item.key}
+                        <code class="bg-muted break-all rounded px-1 py-0.5 font-mono text-[11px] font-normal">
                           {item.key}
                         </code>
                       </Label>
@@ -432,7 +433,9 @@ const blurMinExposure = (() => {
                       <Input
                         id={`cfg-${item.key}`}
                         type="number"
-                        step={item.key === 'content_moderation_min_confidence' ? '0.05' : '1'}
+                        step={item.key.endsWith('_confidence') ? 'any' : '1'}
+                        min={item.key.endsWith('_confidence')?0:undefined}
+                        max={item.key.endsWith('_confidence')?1:undefined}
                         data-config-value={item.key}
                         value={item.value}
                       />

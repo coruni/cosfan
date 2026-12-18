@@ -5,13 +5,13 @@
  *   SAFE（安全） < SUGGESTIVE（擦边） < PARTIAL（部分暴露） < EXPLICIT（明确裸露）
  * 另加 UNREVIEWED（未审）作为初始态。
  *
- * ── 与 nsfwpy 的对应关系（这是判定边界的唯一依据）──────────────────────
+ * ── nsfwpy 初判映射（可选 NudeNet 复核）──────────────────────
  * nsfwpy 的 POST /classify 返回五类概率（和约等于 1）：
  *   porn     → EXPLICIT（明确裸露，算 NSFW）
  *   hentai   → EXPLICIT（动漫色情，算 NSFW）
  *   sexy     → SUGGESTIVE（擦边/性感，不算 NSFW）
- *   drawing  → 安全（不参与分级）
- *   neutral  → 安全（不参与分级）
+ *   drawing  → 安全
+ *   neutral  → 安全
  *
  * NSFW 门槛 = PARTIAL 及以上（即 EXPLICIT / PARTIAL 命中）；SUGGESTIVE 擦边不算。
  * 由于 nsfwpy 不自带每类阈值，置信度门槛由站点配置 content_moderation_min_confidence
@@ -24,7 +24,7 @@
  *     {"PARTIAL":["sexy"],"EXPLICIT":["porn","hentai"]}；
  *     留空使用内置映射（sexy→SUGGESTIVE、porn/hentai→EXPLICIT）。
  *   content_moderation_nsfw_labels —— 额外升格为 NSFW 的 nsfwpy 类别（逗号分隔，默认 porn,hentai），
- *     命中即算 NSFW（sexy 属擦边，校验层禁止放入）。
+ *     仅最终胜出且达标时升格 NSFW（sexy 属擦边，校验层禁止放入）。
  *
  * 注意：匹配一律按「类别名整名/按段」比较，绝不做裸子串 includes，
  * 避免 `sexy` 命中 `sexual` 之类的误伤。
@@ -83,6 +83,10 @@ export const DEFAULT_NSFW_LABELS: readonly string[] = ['porn', 'hentai'];
 export interface ModerationOptions {
   /** 置信度门槛（0~1） */
   minConfidence: number;
+  suggestiveConfidence?: number;
+  partialConfidence?: number;
+  explicitConfidence?: number;
+  detectorConfidence?: number;
   /** 类别 → 暴露等级映射表 */
   rules: LabelRule[];
 }
@@ -109,9 +113,7 @@ export function normalizeLabel(value: unknown): string {
 
 /** 把归一后的名字切成段（`sexual_activity` → ['sexual','activity']） */
 function segmentsOf(value: unknown): string[] {
-  return normalizeLabel(value)
-    .split('_')
-    .filter(Boolean);
+  return normalizeLabel(value).split('_').filter(Boolean);
 }
 
 /**
@@ -191,62 +193,106 @@ export function parseLabelRules(raw: string | null | undefined): LabelRule[] | n
 
 export interface ExposureClassification {
   exposure: ExposureLevel;
-  /** 最高暴露等级内的最高类别概率 */
+  winner: string;
+  /** 决定最终等级的类别概率 */
   score: number;
   /** 达到门槛且归入暴露等级的类别（排障/快照用） */
   matched: string[];
   /** 被置信度门槛过滤掉的类别名（排障用） */
   ignored: string[];
-  /** 达到门槛但属于安全/未知类别（drawing / neutral 等，不参与分级） */
+  /** 安全和未知类别，只有 drawing / neutral 参与安全类比较 */
   unrelated: string[];
 }
 
-/**
- * 依据 nsfwpy 返回的类别概率归类暴露等级。
- * - 概率低于站点门槛的类别直接忽略（记入 ignored）
- * - 命中安全/未知类别（drawing / neutral 等）记入 unrelated，不影响等级
- * - 取命中的最高暴露等级；score 取该等级内最高概率
- * - 无任何敏感类别命中 → SAFE（score = 0）
- */
+export function thresholdFor(level: ExposureLevel, options: Partial<ModerationOptions> = {}) {
+  const base = options.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
+  if (level === 'SUGGESTIVE') return options.suggestiveConfidence ?? Math.min(base, 0.3);
+  if (level === 'PARTIAL') return options.partialConfidence ?? base;
+  if (level === 'EXPLICIT') return options.explicitConfidence ?? base;
+  return 0;
+}
+
+// 五类概率互相竞争，选择达标且分数最高的标签。相同概率优先采用较低等级。
 export function classifyExposure(
   scores: Record<string, number>,
-  options?: Partial<ModerationOptions>,
+  options: Partial<ModerationOptions> = {},
 ): ExposureClassification {
-  const minConfidence = options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
-  const rules = options?.rules ?? DEFAULT_LABEL_RULES;
-
-  let best: ExposureLevel = 'SAFE';
-  let bestScore = 0;
-  const matched: string[] = [];
-  const ignored: string[] = [];
-  const unrelated: string[] = [];
-
-  for (const [rawName, rawConfidence] of Object.entries(scores ?? {})) {
-    const name = normalizeLabel(rawName) || String(rawName ?? '');
-    const confidence = Number(rawConfidence);
-    if (!Number.isFinite(confidence)) continue;
-
-    if (confidence < minConfidence) {
-      ignored.push(name);
+  const result: ExposureClassification = {
+    exposure: 'SAFE',
+    winner: '',
+    score: 0,
+    matched: [],
+    ignored: [],
+    unrelated: [],
+  };
+  for (const [raw, confidence] of Object.entries(scores)) {
+    const name = normalizeLabel(raw);
+    const level = levelOfCategory(name, options.rules) ?? 'SAFE';
+    if (
+      !Number.isFinite(confidence) ||
+      confidence <= 0 ||
+      confidence > 1 ||
+      confidence < thresholdFor(level, options)
+    ) {
+      result.ignored.push(name);
       continue;
     }
-
-    const level = levelOfCategory(name, rules);
-    if (!level) {
-      unrelated.push(name);
-      continue;
-    }
-
-    matched.push(name);
-    if (EXPOSURE_RANK[level] > EXPOSURE_RANK[best]) {
-      best = level;
-      bestScore = confidence;
-    } else if (level === best) {
-      bestScore = Math.max(bestScore, confidence);
+    if (level === 'SAFE') {
+      result.unrelated.push(name);
+      if (name !== 'drawing' && name !== 'neutral') continue;
+    } else result.matched.push(name);
+    if (
+      confidence > result.score ||
+      (confidence === result.score && EXPOSURE_RANK[level] < EXPOSURE_RANK[result.exposure])
+    ) {
+      result.winner = name;
+      result.exposure = level;
+      result.score = confidence;
     }
   }
+  return result;
+}
 
-  return { exposure: best, score: bestScore, matched, ignored, unrelated };
+export function decideExposure(
+  scores: Record<string, number>,
+  options: Partial<ModerationOptions>,
+  nsfwLabels: string[],
+  detections?: Record<string, number>,
+) {
+  const cls = classifyExposure(scores, options);
+  let { winner, exposure, score } = cls;
+  const detectorThreshold = options.detectorConfidence ?? 0.9;
+  const detected = detections ?? {};
+  const evidence = (names: string[]) =>
+    names
+      .filter(
+        (n) =>
+          Number.isFinite(detected[n]) &&
+          detected[n] > 0 &&
+          detected[n] <= 1 &&
+          detected[n] >= detectorThreshold,
+      )
+      .sort((a, b) => detected[b] - detected[a])[0];
+  const intimate = ['FEMALE_GENITALIA_EXPOSED', 'MALE_GENITALIA_EXPOSED', 'ANUS_EXPOSED'];
+  const partialLabels = ['FEMALE_BREAST_EXPOSED', 'BUTTOCKS_EXPOSED'];
+  const conflicting = [...intimate, ...partialLabels].some((k) => detected[k] > 0);
+  const explicit = evidence(intimate);
+  const partial = evidence(partialLabels);
+  const covered = evidence(['FEMALE_BREAST_COVERED']);
+  const original = winner;
+  // 无检测结果或检测服务不可用时保留原分级。仅对照片类 porn 做有遮挡的交叉确认。
+  if (explicit || partial) {
+    winner = explicit || partial;
+    exposure = explicit ? 'EXPLICIT' : 'PARTIAL';
+    score = detected[winner];
+  } else if (covered && original === 'porn' && !conflicting) {
+    winner = covered;
+    exposure = 'SUGGESTIVE';
+    score = detected[winner];
+  }
+  const nsfw =
+    isNsfwLevel(exposure) || (winner === original && promotesWinner(cls, nsfwLabels, options));
+  return { winner, original, exposure, score, nsfw };
 }
 
 /**
@@ -267,16 +313,19 @@ export function hasNsfwCategory(
   nsfwLabels: string[],
   options?: Partial<ModerationOptions>,
 ): boolean {
-  const minConfidence = options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
-  const labels = (nsfwLabels ?? []).map(normalizeLabel).filter(Boolean);
-  if (labels.length === 0) return false;
-
-  for (const [rawName, rawConfidence] of Object.entries(scores ?? {})) {
-    const confidence = Number(rawConfidence);
-    if (!Number.isFinite(confidence) || confidence < minConfidence) continue;
-    if (matchWords(rawName, labels)) return true;
-  }
-  return false;
+  return promotesWinner(classifyExposure(scores, options), nsfwLabels, options);
+}
+function promotesWinner(
+  cls: ExposureClassification,
+  nsfwLabels: string[],
+  options?: Partial<ModerationOptions>,
+) {
+  return (
+    Boolean(cls.winner) &&
+    !['sexy', 'neutral', 'drawing'].includes(cls.winner) &&
+    cls.score >= (options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE) &&
+    matchWords(cls.winner, nsfwLabels)
+  );
 }
 
 /**
@@ -287,15 +336,15 @@ export function violationSnapshot(
   scores: Record<string, number>,
   options?: Partial<ModerationOptions>,
 ): ModerationViolation[] {
-  const minConfidence = options?.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
   const rules = options?.rules ?? DEFAULT_LABEL_RULES;
   const out: ModerationViolation[] = [];
 
   for (const [rawName, rawConfidence] of Object.entries(scores ?? {})) {
     const confidence = Number(rawConfidence);
-    if (!Number.isFinite(confidence) || confidence < minConfidence) continue;
+    if (!Number.isFinite(confidence) || confidence <= 0 || confidence > 1) continue;
     const name = normalizeLabel(rawName) || String(rawName ?? '');
-    if (!levelOfCategory(name, rules)) continue;
+    const level = levelOfCategory(name, rules);
+    if (!level || confidence < thresholdFor(level, options)) continue;
     out.push({ name, confidence });
   }
 

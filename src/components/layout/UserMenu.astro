@@ -64,6 +64,9 @@ const canEnterDashboard = isAdmin(user);
           </DropdownItem>
         )
       }
+      <DropdownItem href={link('/profile/center')}>
+        <Icon name="user" size={16} />{locale==='en'?'Account center':'消息与账户'}
+      </DropdownItem>
       <DropdownItem href={link('/profile')}>
         <Icon name="user" size={16} />
         {t('component.userDropdown.profile')}
@@ -115,6 +118,9 @@ const canEnterDashboard = isAdmin(user);
           </DropdownItem>
         )
       }
+      <DropdownItem href={link('/profile/center')}>
+        <Icon name="user" size={16} />{locale==='en'?'Account center':'消息与账户'}
+      </DropdownItem>
       <DropdownItem href={link('/profile')}>
         <Icon name="user" size={16} />
         {t('component.userDropdown.profile')}

@@ -31,6 +31,7 @@ export async function POST(context: APIContext): Promise<Response> {
   }
 
   if (action === 'requeue') {
+    if(!isModerationConfigured()) return json({ok:false,message:'未配置 NSFWPY_URL'},503);
     const articleId = Number(body.articleId);
     if (!Number.isFinite(articleId) || articleId <= 0) {
       return json({ ok: false, message: t('admin.operationFailed') }, 422);
