@@ -17,6 +17,7 @@ import Switch from '@/components/ui/Switch.astro';
 import Label from '@/components/ui/Label.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Dialog from '@/components/ui/Dialog.astro';
+import { confidenceDefaults, resolveConfidence } from '@/lib/media/confidence';
 import { getConfigGroup, type ConfigItem } from '@/lib/api/endpoints';
 import { pageContext } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
@@ -167,10 +168,9 @@ const itemsJson = JSON.stringify(
 /** 内容分组顶部的「当前审核策略」摘要（只读展示，避免管理员看不出边界规则） */
 const configValueOf = (key: string): string =>
   items.find((i) => i.key === key)?.value ?? '';
-const contentModerationConfidence = (() => {
-  const raw = configValueOf('content_moderation_min_confidence').trim();
-  return raw === '' ? '0.3（默认）' : raw;
-})();
+const globalValue = configValueOf('content_moderation_min_confidence');
+const fallback = confidenceDefaults(globalValue);
+const contentModerationConfidence = resolveConfidence({ content_moderation_min_confidence: globalValue }).minConfidence;
 const contentModerationLabelsState =
   configValueOf('content_moderation_labels').trim() === ''
     ? locale === 'zh'
@@ -279,10 +279,13 @@ const blurMinExposure = (() => {
                         type="button"
                         variant="link"
                         size="xs"
-                        class="text-destructive"
+                        class={Object.hasOwn(fallback, item.key) ? 'text-muted-foreground' : 'text-destructive'}
                         data-remove-config={item.id}
+                        data-reset-confidence={Object.hasOwn(fallback, item.key) ? item.key : undefined}
                       >
-                        {t('admin.delete')}
+                        {Object.hasOwn(fallback, item.key)
+                          ? (locale === 'zh' ? '恢复默认' : 'Reset to default')
+                          : t('admin.delete')}
                       </Button>
                     </div>
 
@@ -434,6 +437,7 @@ const blurMinExposure = (() => {
                         id={`cfg-${item.key}`}
                         type="number"
                         step={item.key.endsWith('_confidence') ? 'any' : '1'}
+                        placeholder={Object.hasOwn(fallback, item.key) ? String(fallback[item.key]) : undefined}
                         min={item.key.endsWith('_confidence')?0:undefined}
                         max={item.key.endsWith('_confidence')?1:undefined}
                         data-config-value={item.key}
@@ -538,6 +542,7 @@ const blurMinExposure = (() => {
 
 <script>
   import '@/scripts/admin-form';
+  import { confidenceDefaults } from '@/lib/media/confidence';
 
   const s3Serializers: Array<() => void> = [];
 
@@ -716,6 +721,14 @@ const blurMinExposure = (() => {
     .forEach((container) => initS3Editor(container));
 
   const form = document.querySelector<HTMLFormElement>('[data-config-form]');
+  const globalInput = form?.querySelector<HTMLInputElement>('#cfg-content_moderation_min_confidence');
+  function refreshDefaults() {
+    for (const [key, value] of Object.entries(confidenceDefaults(globalInput?.value))) {
+      const input = form?.querySelector<HTMLInputElement>('#cfg-' + key);
+      if (input) input.placeholder = String(value);
+    }
+  }
+  globalInput?.addEventListener('input', refreshDefaults);
 
   /**
    * 读取一行的当前值。
@@ -781,6 +794,15 @@ const blurMinExposure = (() => {
   // 删除单条配置
   document.querySelectorAll<HTMLElement>('[data-remove-config]').forEach((button) => {
     button.addEventListener('click', async () => {
+      const resetKey = button.dataset.resetConfidence;
+      if (resetKey) {
+        const input = form?.querySelector<HTMLInputElement>('#cfg-' + resetKey);
+        if (!input) return;
+        input.value = '';
+        refreshDefaults();
+        window.toast?.(form?.dataset.locale === 'en' ? 'Save changes to apply the default.' : '点击保存后恢复默认值', 'success');
+        return;
+      }
       const id = button.dataset.removeConfig ?? '';
       if (!id || !window.confirm('Delete this config?')) return;
 

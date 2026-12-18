@@ -1,3 +1,5 @@
+import { resolveConfidence, confidenceDefaults } from '../src/lib/media/confidence.ts';
+import { DEFAULT_CONFIGS } from '../src/lib/config/defaults.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {
@@ -74,4 +76,34 @@ test('detector separates partial and explicit evidence', () => {
     'EXPLICIT',
   );
   assert.equal(decide(scores, { BELLY_EXPOSED: 0.96 }).exposure, 'SUGGESTIVE');
+});
+
+test('fresh installations, missing settings and cleared fields share the same defaults', () => {
+  const expected = {
+    minConfidence: 0.9, suggestiveConfidence: 0.3, partialConfidence: 0.9,
+    explicitConfidence: 0.9, detectorConfidence: 0.9,
+  };
+  const seed = Object.fromEntries(DEFAULT_CONFIGS.map(({ key, value }) => [key, value]));
+  assert.deepEqual(resolveConfidence(seed), expected);
+  assert.deepEqual(resolveConfidence({}), expected);
+  for (const value of ['', '  ', null, 'invalid', '-1', '1.1']) {
+    const cleared = Object.fromEntries(Object.keys(confidenceDefaults()).map(key => [key, value]));
+    assert.deepEqual(resolveConfidence(cleared), expected);
+  }
+  assert.equal(classifyExposure({ porn: 0.89 }).exposure, 'SAFE');
+  assert.equal(classifyExposure({ porn: 0.9 }).exposure, 'EXPLICIT');
+});
+
+test('empty overrides inherit the global threshold, including zero', () => {
+  const cfg = resolveConfidence({
+    content_moderation_min_confidence: '0.8',
+    content_moderation_partial_confidence: '',
+    content_moderation_explicit_confidence: '0.95',
+    content_moderation_detector_confidence: '0',
+  });
+  assert.equal(cfg.partialConfidence, 0.8);
+  assert.equal(cfg.explicitConfidence, 0.95);
+  assert.equal(cfg.detectorConfidence, 0);
+  assert.equal(confidenceDefaults('0.8').content_moderation_partial_confidence, cfg.partialConfidence);
+  assert.equal(confidenceDefaults('0').content_moderation_suggestive_confidence, 0);
 });

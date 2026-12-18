@@ -57,6 +57,25 @@ function initArticleForm(): void {
 
   const imagesHost = form.querySelector<HTMLElement>('[data-images]');
   const imagesCount = form.querySelector<HTMLElement>('[data-images-count]');
+  const coverInput = form.querySelector<HTMLInputElement>('#cover');
+  const coverPreview = form.querySelector<HTMLImageElement>('[data-preview="cover"]');
+  const creating = form.dataset.mode === 'create';
+  let autoCover = creating && !coverInput?.value.trim();
+
+  // 自动封面跟随图集排序。清空自定义封面后，在离开输入框时恢复首图。
+  function syncCover(): void {
+    if (!coverInput || !coverPreview) return;
+    if (autoCover) coverInput.value = state.images[0] ?? '';
+    const url = coverInput.value.trim();
+    coverPreview.hidden = !url;
+    if (url) coverPreview.src = thumbUrl(url, 240);
+    else coverPreview.removeAttribute('src');
+  }
+  coverInput?.addEventListener('input', () => {
+    autoCover = creating && !coverInput.value.trim();
+  });
+  coverInput?.addEventListener('change', syncCover);
+
   const downloadsHost = form.querySelector<HTMLElement>('[data-downloads]');
   const downloadsCount = form.querySelector<HTMLElement>('[data-downloads-count]');
 
@@ -145,6 +164,7 @@ function initArticleForm(): void {
     for (const placeholder of pendingCards) imagesHost.appendChild(placeholder);
 
     if (imagesCount) imagesCount.textContent = String(state.images.length);
+    if (autoCover) syncCover();
   }
 
   /**
@@ -162,6 +182,7 @@ function initArticleForm(): void {
     imagesHost.insertBefore(fragment, firstPending ?? null);
 
     if (imagesCount) imagesCount.textContent = String(state.images.length);
+    if (autoCover) syncCover();
   }
 
   form.querySelector('[data-add-image-url]')?.addEventListener('click', () => {
@@ -245,6 +266,7 @@ function initArticleForm(): void {
         if (!url) return;
 
         target.value = url;
+        if (target === coverInput) autoCover = false;
         // 预览限定在表单内查找，避免与其它表单的同名 data-preview 串台
         const name = target.dataset.field ?? target.name;
         const preview = form?.querySelector<HTMLImageElement>(`[data-preview="${name}"]`);
@@ -627,6 +649,11 @@ function initArticleForm(): void {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
 
+    if (pendingCards.size || form.querySelector('[data-upload-for="cover"][aria-busy="true"]')) {
+      window.toast?.(form.dataset.locale === 'en' ? 'Wait for images to finish uploading.' : '请等待图片上传完成', 'error');
+      return;
+    }
+
     const readValue = (name: string): string =>
       form.querySelector<HTMLInputElement | HTMLTextAreaElement>(`[name="${name}"]`)?.value ?? '';
 
@@ -663,7 +690,7 @@ function initArticleForm(): void {
       workId: readValue('workId') ? Number(readValue('workId')) : undefined,
       characterId,
       characterName,
-      cover: readValue('cover'),
+      cover: autoCover ? state.images[0] ?? '' : readValue('cover').trim(),
       status: readValue('status') || 'DRAFT',
       type: readValue('type') || 'mixed',
       sort: 0,

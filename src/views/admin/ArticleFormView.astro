@@ -269,6 +269,13 @@ const STATUS_OPTIONS = [
                   {t('common.upload')}
                 </Button>
               </div>
+              {mode === 'create' && (
+                <p class="text-muted-foreground text-xs">
+                  {locale === 'zh'
+                    ? '默认使用图集第一张图片，清空自定义封面可恢复自动选择。'
+                    : 'The first gallery image is used by default. Clear a custom cover to restore it.'}
+                </p>
+              )}
               <img
                 data-preview="cover"
                 alt=""

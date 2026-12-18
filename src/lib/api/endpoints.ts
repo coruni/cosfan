@@ -2088,7 +2088,9 @@ async function registerSavedArticleMedia(
   const items: Array<{ url: string; role: 'COVER' | 'GALLERY' }> = [];
   const coverUrl = typeof cover === 'string' ? cover.trim() : '';
   if (coverUrl) items.push({ url: coverUrl, role: 'COVER' });
-  for (const url of images) if (url) items.push({ url, role: 'GALLERY' });
+  for (const url of images) {
+    if (url && url !== coverUrl) items.push({ url, role: 'GALLERY' });
+  }
   if (items.length === 0) return;
   await registerMediaBatch(items, articleId);
 }
@@ -2467,7 +2469,9 @@ export async function adminRequest<T>(
     case '/article': {
       if (method === 'DELETE') return del('article');
 
-      const images = Array.isArray(body.images) ? (body.images as string[]).filter(Boolean) : [];
+      const images = Array.isArray(body.images)
+        ? body.images.map((url) => typeof url === 'string' ? url.trim() : '').filter(Boolean)
+        : [];
       const downloads = Array.isArray(body.downloads)
         ? (body.downloads as Array<Record<string, unknown>>).filter((item) => item?.url)
         : [];
@@ -2574,6 +2578,7 @@ export async function adminRequest<T>(
         data: {
           ...(data as object),
           title: String(body.title ?? ''),
+          cover: (typeof body.cover === 'string' && body.cover.trim()) || images[0] || null,
           status: String(data.status ?? 'DRAFT'),
           images: { create: images.map((url, index) => ({ url, sort: index })) },
           downloads: {
@@ -2587,7 +2592,7 @@ export async function adminRequest<T>(
         },
       });
       await cacheDel(cacheKey.articleList(''));
-      await registerSavedArticleMedia(Number(row.id), body.cover, images).catch(() => {});
+      await registerSavedArticleMedia(Number(row.id), row.cover, images).catch(() => {});
       if (row.status === 'PUBLISHED') {
         void enqueueArticleModeration(Number(row.id)).catch(() => {});
       }

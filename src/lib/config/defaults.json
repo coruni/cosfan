@@ -115,7 +115,7 @@
   },
   {
     "key": "content_moderation_min_confidence",
-    "value": "0.3",
+    "value": "0.9",
     "group": "content",
     "remark": "识别置信度门槛 0~1（nsfwpy 类别概率低于此值忽略）：调低更敏感（更多图被判敏感并模糊），调高更保守（少误报但可能漏放）"
   },

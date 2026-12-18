@@ -15,10 +15,10 @@
  *
  * NSFW 门槛 = PARTIAL 及以上（即 EXPLICIT / PARTIAL 命中）；SUGGESTIVE 擦边不算。
  * 由于 nsfwpy 不自带每类阈值，置信度门槛由站点配置 content_moderation_min_confidence
- * （0~1，默认 0.3）决定：低于门槛的概率视为噪声忽略。
+ * （0~1，默认 0.9）决定：低于门槛的概率视为噪声忽略。
  *
  * 「识别精度」怎么调（后台 系统设置 → 内容）：
- *   content_moderation_min_confidence —— 置信度门槛（0~1，默认 0.3）。
+ *   content_moderation_min_confidence —— 置信度门槛（0~1，默认 0.9）。
  *   content_moderation_labels —— nsfwpy 类别 → 暴露等级映射表（JSON），
  *     仅列 PARTIAL / SUGGESTIVE / EXPLICIT 三个非安全档，例如
  *     {"PARTIAL":["sexy"],"EXPLICIT":["porn","hentai"]}；
@@ -29,6 +29,7 @@
  * 注意：匹配一律按「类别名整名/按段」比较，绝不做裸子串 includes，
  * 避免 `sexy` 命中 `sexual` 之类的误伤。
  */
+import { DEFAULT_MIN_CONFIDENCE, DEFAULT_DETECTOR_CONFIDENCE, DEFAULT_SUGGESTIVE_CONFIDENCE } from './confidence';
 import type { ModerationViolation } from '../moderation/categories';
 
 export const EXPOSURE_LEVELS = ['UNREVIEWED', 'SAFE', 'SUGGESTIVE', 'PARTIAL', 'EXPLICIT'] as const;
@@ -71,7 +72,7 @@ export const DEFAULT_LABEL_RULES: LabelRule[] = [
 ];
 
 /** 默认置信度门槛：低于此值的类别概率视为噪声忽略 */
-export const DEFAULT_MIN_CONFIDENCE = 0.3;
+export { DEFAULT_MIN_CONFIDENCE };
 
 /**
  * 默认「直接升格为 NSFW」的类别名（nsfwpy 类别）。
@@ -206,7 +207,7 @@ export interface ExposureClassification {
 
 export function thresholdFor(level: ExposureLevel, options: Partial<ModerationOptions> = {}) {
   const base = options.minConfidence ?? DEFAULT_MIN_CONFIDENCE;
-  if (level === 'SUGGESTIVE') return options.suggestiveConfidence ?? Math.min(base, 0.3);
+  if (level === 'SUGGESTIVE') return options.suggestiveConfidence ?? Math.min(base, DEFAULT_SUGGESTIVE_CONFIDENCE);
   if (level === 'PARTIAL') return options.partialConfidence ?? base;
   if (level === 'EXPLICIT') return options.explicitConfidence ?? base;
   return 0;
@@ -261,7 +262,7 @@ export function decideExposure(
 ) {
   const cls = classifyExposure(scores, options);
   let { winner, exposure, score } = cls;
-  const detectorThreshold = options.detectorConfidence ?? 0.9;
+  const detectorThreshold = options.detectorConfidence ?? DEFAULT_DETECTOR_CONFIDENCE;
   const detected = detections ?? {};
   const evidence = (names: string[]) =>
     names
