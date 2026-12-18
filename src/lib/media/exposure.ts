@@ -1,5 +1,5 @@
 /** 图片分级采用固定策略，后台仅保留类别映射与展示方式。 */
-export const POLICY_VERSION = 4;
+export const POLICY_VERSION = 6;
 import type { ModerationViolation } from '../moderation/categories';
 
 export const EXPOSURE_LEVELS = [
@@ -219,8 +219,12 @@ const anatomy: Record<string, ExposureLevel> = {
   FEMALE_GENITALIA_EXPOSED: 'EXPLICIT',
   MALE_GENITALIA_EXPOSED: 'EXPLICIT',
   ANUS_EXPOSED: 'EXPLICIT',
+  PUSSY: 'EXPLICIT',
   FEMALE_BREAST_EXPOSED: 'PARTIAL',
-  BUTTOCKS_EXPOSED: 'PARTIAL',
+  MALE_BREAST_EXPOSED: 'PARTIAL',
+  NIPPLE: 'PARTIAL',
+  NIPPLE_EXPOSED: 'PARTIAL',
+  BUTTOCKS_EXPOSED: 'SUGGESTIVE',
   FEMALE_BREAST_COVERED: 'SUGGESTIVE',
   BUTTOCKS_COVERED: 'SUGGESTIVE',
   FEMALE_GENITALIA_COVERED: 'SUGGESTIVE',
@@ -239,7 +243,14 @@ export function decideExposure(
     const winner = raw.trim().toUpperCase();
     const exposure = anatomy[winner];
     if (!exposure || !validScore(score)) continue;
-    if (!detector || outranks(score, exposure, winner, detector)) detector = { winner, exposure, score };
+    // 敏感裸露优先，组内按最高分定级，避免被更高分的遮挡或臀部标签抵消。
+    if (detector) {
+      const sensitive = isNsfwLevel(exposure);
+      if (sensitive === isNsfwLevel(detector.exposure)) {
+        if (!outranks(score, exposure, winner, detector)) continue;
+      } else if (!sensitive) continue;
+    }
+    detector = { winner, exposure, score };
   }
   const decision = (exposure: ExposureLevel, reason: string, useDetector = false) => ({
     original: cls.winner,
@@ -253,12 +264,13 @@ export function decideExposure(
   if (!cls.winner) return decision('REVIEW', 'missing');
   if (!detector) return decision(cls.exposure, 'top');
   const sensitive = cls.exposure === 'EXPLICIT' || cls.exposure === 'PARTIAL';
+  if (detector.winner === 'BUTTOCKS_EXPOSED') return decision('SUGGESTIVE', 'buttocksOnly', true);
   if (detector.exposure === 'SUGGESTIVE') {
     if (sensitive) return decision('SUGGESTIVE', 'coveredTop', true);
     return decision(cls.exposure, 'consistent');
   }
   if (!sensitive) return decision('REVIEW', 'conflict', true);
-  return decision(detector.exposure, 'cross', true);
+  return decision(detector.exposure, 'sensitiveTop', true);
 }
 
 export function isNsfwLevel(level: ExposureLevel): boolean {

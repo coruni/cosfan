@@ -29,7 +29,7 @@ test('reported scores require protection even without the second model', () => {
   };
   const result = decide(scores, detections);
   assert.equal(result.exposure, 'PARTIAL');
-  assert.equal(result.reason, 'cross');
+  assert.equal(result.reason, 'sensitiveTop');
   assert.equal(result.nsfw, true);
   assert.equal(isBakeEligible(result.exposure, 'PARTIAL'), true);
   assert.equal(decide(scores).exposure, 'EXPLICIT');
@@ -80,15 +80,50 @@ test('retired settings are absent and cannot be restored', () => {
   }
 });
 
+test('buttocks alone are suggestive, regardless of primary winner', () => {
+  for (const scores of [{ neutral: 0.99 }, { sexy: 0.8 }, { porn: 0.98 }, { hentai: 0.7 }]) {
+    for (const detections of [
+      { BUTTOCKS_EXPOSED: 0.99 },
+      { BUTTOCKS_EXPOSED: 0.8, FEMALE_BREAST_EXPOSED: 0, ANUS_EXPOSED: 0 },
+    ]) {
+      const result = decide(scores, detections);
+      assert.equal(result.exposure, 'SUGGESTIVE');
+      assert.equal(result.nsfw, false);
+      assert.equal(isBakeEligible(result.exposure, 'PARTIAL'), false);
+    }
+  }
+});
+
+test('exposed nipples and genitals stay NSFW even behind higher scoring non-sensitive labels', () => {
+  for (const label of ['FEMALE_BREAST_EXPOSED', 'MALE_BREAST_EXPOSED', 'nipple', 'NIPPLE_EXPOSED', 'pussy', 'FEMALE_GENITALIA_EXPOSED']) {
+    for (const scores of [{ neutral: 0.99 }, { sexy: 0.8 }, { porn: 0.98 }, { hentai: 0.7 }]) {
+      for (const extra of [{}, { BUTTOCKS_EXPOSED: 0.98, FEMALE_BREAST_COVERED: 0.99 }]) {
+        const result = decide(scores, { ...extra, [label]: 0.4 });
+        assert.equal(result.nsfw, true);
+        assert.equal(result.winner, label.toUpperCase());
+        assert.equal(isBakeEligible(result.exposure, 'PARTIAL'), true);
+      }
+    }
+  }
+});
+
+test('private exposure still participates in cross-checks', () => {
+  for (const label of ['FEMALE_GENITALIA_EXPOSED', 'MALE_GENITALIA_EXPOSED', 'ANUS_EXPOSED']) {
+    const result = decide({ porn: 0.7 }, { BUTTOCKS_EXPOSED: 0.7, [label]: 0.8 });
+    assert.equal(result.exposure, 'EXPLICIT');
+    assert.equal(result.nsfw, true);
+  }
+});
+
 test('same ordering at different scales and ties produce stable results', () => {
   for (const scale of [1, 0.01]) {
     const scores = { porn: 0.94 * scale, sexy: 0.06 * scale };
-    const covered = { FEMALE_BREAST_COVERED: 0.6 * scale, FEMALE_BREAST_EXPOSED: 0.5 * scale };
+    const covered = { FEMALE_BREAST_COVERED: 0.6 * scale };
     assert.equal(decide(scores, covered).exposure, 'SUGGESTIVE');
     assert.equal(decide(scores, covered).nsfw, false);
     assert.equal(decide(scores, { ...covered, FEMALE_BREAST_EXPOSED: 0.7 * scale }).exposure, 'PARTIAL');
     assert.equal(
-      decide(scores, { ...covered, FEMALE_GENITALIA_EXPOSED: 0.6 * scale }).exposure,
+      decide(scores, { ...covered, FEMALE_BREAST_EXPOSED: 0.6 * scale, FEMALE_GENITALIA_EXPOSED: 0.6 * scale }).exposure,
       'EXPLICIT',
     );
   }
@@ -96,7 +131,7 @@ test('same ordering at different scales and ties produce stable results', () => 
 
 test('conflict requires review and unrelated anatomy does not vote', () => {
   for (const scores of [{ neutral: 0.97 }, { sexy: 0.44 }]) {
-    const conflict = decide(scores, { FEMALE_BREAST_EXPOSED: 0.01 });
+    const conflict = decide(scores, { FEMALE_GENITALIA_EXPOSED: 0.01 });
     assert.equal(conflict.exposure, 'REVIEW');
     assert.equal(conflict.nsfw, true);
     assert.equal(

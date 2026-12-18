@@ -136,8 +136,9 @@ export async function detectAnatomy(base64: string): Promise<Record<string, numb
     if (!json || typeof json !== 'object' || Array.isArray(json)) return;
     const out: Record<string, number> = {};
     for (const [key, value] of Object.entries(json)) {
-      if (!/^[A-Z_]+$/.test(key) || typeof value !== 'number' || value < 0 || value > 1) return;
-      out[key] = value;
+      if (!/^[A-Za-z_]+$/.test(key) || typeof value !== 'number' || value < 0 || value > 1) return;
+      const label = key.toUpperCase();
+      out[label] = Math.max(out[label] ?? 0, value);
     }
     return out;
   } catch {
