@@ -12,7 +12,7 @@ import { getArticleRecommendations, getArticleRelated, getArticles, getCommentCo
 import { pageContext } from '@/lib/page';
 import { localizePath } from '@/lib/i18n';
 import { formatDate } from '@/lib/format';
-import { articleJsonLd, breadcrumbJsonLd, absoluteUrl } from '@/lib/seo';
+import { articleJsonLd, breadcrumbJsonLd, absoluteUrl, mergeKeywords } from '@/lib/seo';
 import { pageContainer } from '@/lib/layout';
 import type { Article } from '@/lib/validation/models';
 
@@ -69,11 +69,17 @@ const seo = ctx.seo({
   description:
     article.summary ||
     `${article.title} - ${locale === 'zh' ? '高清图集' : 'HD Gallery'}`,
-  keywords: [config?.seo_long_tail_keywords, config?.seo_article_page_keywords]
-    .filter(Boolean)
-    .join(',')
-    .split(',')
-    .filter(Boolean),
+  keywords: [
+    ...new Set(
+      mergeKeywords(
+        article.coser?.name,
+        article.work?.name,
+        article.character?.name,
+        config?.seo_long_tail_keywords,
+        config?.seo_article_page_keywords,
+      ),
+    ),
+  ],
   canonical: localizePath(articlePath, locale),
   image: coverImage,
   type: 'article',
