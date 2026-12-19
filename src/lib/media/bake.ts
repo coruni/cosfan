@@ -426,7 +426,7 @@ export async function resolveBakedMap(
       out.set(o.url, { bakedUrl, exposure: o.exposure });
     }));
   } catch {
-    /* 文章级 NSFW 标记仍会触发占位图兜底。 */
+    /* 没有读到图片分级时，调用方沿用现有地址。 */
   }
   return out;
 }

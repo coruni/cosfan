@@ -264,8 +264,8 @@ async function applyNsfwMedia(
     const blurred: string[] = [];
     const displayUrl = (src: string): string => {
       const asset = media.get(src);
-      if (!article.isNsfw && !(asset && isNsfwLevel(asset.exposure))) return src;
-      return asset?.bakedUrl ?? '/logo.png';
+      if (!asset || !isNsfwLevel(asset.exposure)) return src;
+      return asset.bakedUrl ?? '/logo.png';
     };
     article.images = (article.images ?? []).map((src) => {
       const displayed = displayUrl(src);
