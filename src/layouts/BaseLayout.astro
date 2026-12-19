@@ -1,6 +1,7 @@
 ---
 import '@/styles/globals.css';
 import JsonLd from '@/components/seo/JsonLd.astro';
+import Sonner from '@/components/ui/Sonner.astro';
 import type { SeoResult, JsonLd as JsonLdData } from '@/lib/seo';
 import { absoluteUrl } from '@/lib/seo';
 import type { Locale } from '@/lib/i18n';
@@ -117,12 +118,7 @@ const enHref = absoluteUrl(path === '/' ? '/en' : `/en${path}`);
       <slot />
     </div>
     {/* Toast 容器：固定定位，绝不参与文档流（否则每条提示都会把页面顶一下） */}
-    <div
-      id="toaster"
-      aria-live="polite"
-      aria-atomic="false"
-      class="pointer-events-none fixed right-4 bottom-4 z-[1700] flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2"
-    ></div>
+    <Sonner />
     <script>
       import '@/scripts/interactions';
     </script>

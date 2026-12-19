@@ -1,0 +1,32 @@
+---
+/**
+ * Toast 容器（对标 shadcn/ui 的 Sonner）。
+ *
+ * 服务端只渲染外壳，具体条目由 `src/scripts/toast.ts` 动态挂载；
+ * 视觉与堆叠动画定义在 `globals.css` 的「Toast」段。
+ * 页面里放一份即可（BaseLayout 已内置）。
+ */
+interface Props {
+  class?: string;
+  id?: string;
+}
+
+const { class: className, id = 'toaster' } = Astro.props;
+---
+
+<section
+  id={id}
+  data-sonner-toaster
+  aria-label="Notifications"
+  aria-live="polite"
+  aria-relevant="additions text"
+  aria-atomic="false"
+  tabindex="-1"
+  class={className}
+>
+  <ol data-sonner-list></ol>
+</section>
+
+<script>
+  import '@/scripts/toast';
+</script>

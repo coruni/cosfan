@@ -1,14 +1,9 @@
 /**
- * 全局原生交互：对话框 / 抽屉 / 下拉菜单 / 主题 / 开关 / Toast / 表单异步提交 / 顶部进度条。
+ * 全局原生交互：对话框 / 抽屉 / 下拉菜单 / 主题 / 开关 / 表单异步提交 / 顶部进度条。
  * 全部基于 data-* 属性与事件委托，页面无需额外 JS。
+ * （Toast 已拆到 src/scripts/toast.ts，这里只做透传，保持 `import '@/scripts/interactions'` 的页面不受影响。）
  */
-
-type ToastKind = 'success' | 'error' | 'info';
-
-interface ToastOptions {
-  kind?: ToastKind;
-  duration?: number;
-}
+import { toast } from './toast';
 
 const THEME_KEY = 'theme';
 
@@ -34,70 +29,7 @@ function syncScrollLock(): void {
   else delete document.documentElement.dataset.scrollLocked;
 }
 
-// ------------------------------------------------------------------ Toast
-
-/** 服务端已在 BaseLayout 渲染 #toaster，这里兜底补上定位样式 */
-const TOASTER_CLASS =
-  'fixed bottom-4 right-4 z-[1700] flex max-w-[calc(100vw-2rem)] flex-col items-end gap-2 pointer-events-none';
-
-function ensureToaster(): HTMLElement {
-  let host = document.getElementById('toaster');
-  if (!host) {
-    host = document.createElement('div');
-    host.id = 'toaster';
-    host.setAttribute('aria-live', 'polite');
-    document.body.appendChild(host);
-  }
-  if (!host.className.includes('z-[1700]')) {
-    host.className = [host.className, TOASTER_CLASS].filter(Boolean).join(' ').trim();
-  }
-  return host;
-}
-
-let lastToast = { message: '', at: 0 };
-
-export function toast(message: string, options: ToastOptions | ToastKind = {}): void {
-  const opts: ToastOptions = typeof options === 'string' ? { kind: options } : options;
-  const kind = opts.kind ?? 'info';
-  if (!message) return;
-
-  // 相同内容 1.2s 内只弹一次，避免重复提交/多次校验堆叠
-  const now = Date.now();
-  if (message === lastToast.message && now - lastToast.at < 1200) return;
-  lastToast = { message, at: now };
-
-  const host = ensureToaster();
-
-  // 最多同时 3 条，超出移除最旧的
-  while (host.children.length >= 3) host.firstElementChild?.remove();
-
-  const el = document.createElement('div');
-  const tone =
-    kind === 'success'
-      ? 'border-emerald-500/30 bg-emerald-50 text-emerald-900 dark:bg-emerald-950 dark:text-emerald-100'
-      : kind === 'error'
-        ? 'border-destructive/30 bg-destructive/10 text-destructive'
-        : 'border-border bg-popover text-popover-foreground';
-
-  el.className = `pointer-events-auto flex items-center gap-2 rounded-lg border px-4 py-3 text-sm shadow-lg ${tone}`;
-  el.setAttribute('role', kind === 'error' ? 'alert' : 'status');
-  el.textContent = message;
-  host.appendChild(el);
-
-  window.setTimeout(() => {
-    el.style.transition = 'opacity 200ms ease, transform 200ms ease';
-    el.style.opacity = '0';
-    el.style.transform = 'translateY(6px)';
-    window.setTimeout(() => el.remove(), 220);
-  }, opts.duration ?? 3200);
-}
-
-declare global {
-  interface Window {
-    toast?: typeof toast;
-  }
-}
-window.toast = toast;
+export { toast };
 
 // ------------------------------------------------------------------ 主题
 
