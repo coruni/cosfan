@@ -45,6 +45,19 @@ test('only four final grades are selectable and old records keep NSFW protection
   assert.equal(isNsfwLevel('REVIEW'), true);
 });
 
+test('real-photo porn prediction is suggestive when NudeNet finds no relevant anatomy', () => {
+  const scores = { porn: 0.87097406, neutral: 0.1056287, sexy: 0.02046034, hentai: 0.00276814, drawing: 0.00016873 };
+  for (const detections of [{}, { FACE_FEMALE: 0.37358007 }]) {
+    const result = decide(scores, detections);
+    assert.equal(result.original, 'porn');
+    assert.equal(result.exposure, 'SUGGESTIVE');
+    assert.equal(result.nsfw, false);
+  }
+  assert.equal(decide(scores).nsfw, true);
+  assert.equal(decide(scores, { FEMALE_GENITALIA_EXPOSED: 0.4 }).exposure, 'EXPLICIT');
+  assert.equal(decide({ hentai: 0.9 }, {}).exposure, 'EXPLICIT');
+});
+
 test('safe and suggestive winners survive weaker signals', () => {
   const scores = { sexy: 0.62, porn: 0.36, neutral: 0.02 };
   assert.equal(decide(scores).exposure, 'SUGGESTIVE');

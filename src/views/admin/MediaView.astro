@@ -46,12 +46,14 @@ const [{ list, stats }, bake] = await Promise.all([
 ]);
 const reviewIds = [...new Set(list.data.filter(m=>!m.isBaked&&m.articleId).map(m=>m.articleId))];
 const reasons: Record<string, string> = isZh ? {
+  pornUnconfirmed: '主模型判为色情，部位检测未提供相关裸露证据，按擦边分级',
   buttocksOnly:'仅露臀，按擦边处理', sensitiveTop:'按得分最高的敏感裸露部位分级',
   breastOnly:'仅检出胸部裸露（可能只是内衣），无法证明露点，按擦边处理',
   top:'采用主模型最高分类，未取得相关部位结果',missing:'主模型无有效分类',consistent:'部位遮挡与主模型结果相符',coveredTop:'遮挡类别得分最高，按擦边处理',cross:'主模型判为敏感，按最高分部位分级',conflict:'旧版模型结果冲突，按部分暴露处理',
   primary:'主模型分类',corroborated:'多项敏感信号相互印证',uncertain:'旧版证据不足，按部分暴露处理',
   intimate:'高分私密部位检测',partial:'高分局部裸露检测',covered:'检测到遮挡，未检出冲突证据',
 } : {
+  pornUnconfirmed: 'Primary model predicted porn; anatomy detection found no relevant exposure, so the image is suggestive',
   buttocksOnly:'Buttocks only, classified as suggestive', sensitiveTop:'Highest scoring sensitive exposure',
   breastOnly:'Breast exposure only (may be lingerie); no nipple evidence, classified as suggestive',
   top:'Primary winner only',missing:'No valid primary class',consistent:'Covered evidence supports primary result',coveredTop:'Covered detection wins',cross:'Sensitive content graded by leading detection',conflict:'Legacy disagreement, treated as partial exposure',
@@ -268,9 +270,9 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
                 </div>
                 <div data-lock-label class:list={['text-xs font-medium text-primary',m.moderationStatus!=='MANUAL'&&'hidden']}>{isZh?'人工锁定':'Manual override'}</div>
                 {m.review && <details class="text-xs wrap-anywhere">
-                  <summary class="cursor-pointer">{isZh?'上次判定':'Last review'} · {m.review.decision.winner||'—'} {pct(m.review.decision.score)}</summary>
+                  <summary class="cursor-pointer">{isZh?'上次判定':'Last review'} · {exposureLabel(m.review.decision.exposure,locale)}</summary>
                   <div class="mt-2 space-y-1 rounded bg-muted p-2">
-                    <b>{exposureLabel(m.review.decision.exposure,locale)} · {m.review.decision.nsfw?'NSFW':'SFW'}</b>
+                    <b>{m.review.decision.nsfw?'NSFW':'SFW'}</b>
                     {Object.entries(m.review.scores).sort((a,b)=>b[1]-a[1]).map(([key,value])=><p>{key} {pct(value)}</p>)}
                     {m.review.decision.detector&&<p>{m.review.decision.original||'—'} × {m.review.decision.detector}</p>}
                     <p>{reasons[m.review.decision.reason] ?? (isZh?'历史规则，建议重新审核':'Legacy decision. Review again.')}</p>

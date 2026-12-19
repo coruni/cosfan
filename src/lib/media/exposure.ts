@@ -1,5 +1,5 @@
 /** 图片分级采用固定策略，后台仅保留类别映射与展示方式。 */
-export const POLICY_VERSION = 8;
+export const POLICY_VERSION = 9;
 import type { ModerationViolation } from '../moderation/categories';
 
 export const EXPOSURE_LEVELS = [
@@ -245,11 +245,11 @@ export function decideExposure(
   scores: Record<string, number>,
   options: Partial<ModerationOptions>,
   nsfwLabels: string[],
-  detections: Record<string, number> = {},
+  detections?: Record<string, number>,
 ) {
   const cls = classifyExposure(scores, options);
   let detector: { winner: string; exposure: ExposureLevel; score: number } | undefined;
-  for (const [raw, score] of Object.entries(detections)) {
+  for (const [raw, score] of Object.entries(detections ?? {})) {
     const winner = raw.trim().toUpperCase();
     const exposure = anatomy[winner];
     if (!exposure || !validScore(score)) continue;
@@ -269,10 +269,16 @@ export function decideExposure(
     score: useDetector && detector ? detector.score : cls.score,
     exposure,
     reason,
-    nsfw: isNsfwLevel(exposure) || (!useDetector && promotesWinner(cls, nsfwLabels)),
+    nsfw: isNsfwLevel(exposure) || (reason !== 'pornUnconfirmed' && !useDetector && promotesWinner(cls, nsfwLabels)),
   });
   if (!cls.winner) throw new Error('主模型没有返回有效分类');
-  if (!detector) return decision(cls.exposure, 'top');
+  if (!detector) {
+    // 空结果或仅有无关部位代表检测已完成，undefined 代表没有取得部位结果。
+    if (detections && cls.winner === 'porn' && cls.exposure === 'EXPLICIT') {
+      return decision('SUGGESTIVE', 'pornUnconfirmed');
+    }
+    return decision(cls.exposure, 'top');
+  }
   const sensitive = cls.exposure === 'EXPLICIT' || cls.exposure === 'PARTIAL';
   // 近似标签（胸部无整片遮挡，可能只是内衣）单独出现不判 NSFW：
   // 主模型明确裸露时两者相互印证保留原等级，其余情况一律按擦边处理。
