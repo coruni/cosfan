@@ -3,5 +3,5 @@
  */
 export { isModerationConfigured, moderateImageBase64, NSFWPY_CATEGORIES } from './client';
 export type { ModerationResult, ModerationViolation } from './client';
-export { enqueueArticleModeration, moderationQueueStats } from './queue';
+export { enqueueArticleModeration, enqueueUnreviewedGalleries, moderationQueueStats } from './queue';
 export { startModerationWorker, stopModerationWorker, reapStaleModerationJobs } from './worker';

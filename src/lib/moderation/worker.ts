@@ -70,6 +70,19 @@ interface JobProgress {
   images: JobResultImage[];
 }
 
+function savedDecision(snapshot: string | null): { winner?: string; nsfw?: boolean } {
+  if (!snapshot) return {};
+  try {
+    const decision = JSON.parse(snapshot)?.decision;
+    return {
+      winner: typeof decision?.winner === 'string' ? decision.winner : undefined,
+      nsfw: decision?.nsfw === true,
+    };
+  } catch {
+    return {};
+  }
+}
+
 /** 把 URL 读成 base64；支持本地 /uploads/*、绝对 http(s)、data: 三种来源 */
 async function urlToBase64(url: string): Promise<string | null> {
   try {
@@ -264,6 +277,7 @@ async function runJob(jobId: bigint): Promise<void> {
       .update(
         JSON.stringify([
           POLICY_VERSION,
+          ...(job.kind === 'ARTICLE_RETRY' ? [job.kind] : []),
           uniqueUrls,
           moderationOptions,
           nsfwLabels,
@@ -296,16 +310,22 @@ async function runJob(jobId: bigint): Promise<void> {
       const url = uniqueUrls[progress.cursor];
       const asset = await db.mediaAsset.findUnique({
         where: { url },
-        select: { moderationStatus: true, exposure: true },
+        select: { moderationStatus: true, exposure: true, exposureScore: true, violations: true },
       });
-      if (asset?.moderationStatus === 'MANUAL') {
+      const manual = asset?.moderationStatus === 'MANUAL';
+      if (asset && (manual || (
+        job.kind === 'ARTICLE_RETRY' && asset.moderationStatus === 'DONE'
+        && storedExposure(asset.exposure) !== 'UNREVIEWED'
+      ))) {
         const exposure = storedExposure(asset.exposure);
+        const previous = manual ? {} : savedDecision(asset.violations);
         progress.images.push({
           url,
           ok: true,
-          winner: 'MANUAL',
+          winner: manual ? 'MANUAL' : previous.winner ?? 'SAVED',
           exposure,
-          isSafe: !isNsfwLevel(exposure),
+          score: manual ? undefined : asset.exposureScore ?? undefined,
+          isSafe: !isNsfwLevel(exposure) && !previous.nsfw,
           violations: [],
         });
         if (isBakeEligible(exposure, blurThreshold))

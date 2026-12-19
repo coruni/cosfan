@@ -123,11 +123,20 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
       </div>
       <div class="flex flex-wrap items-center gap-2 text-sm">
         <span class="text-xs text-muted-foreground">{env.moderation.baseUrl ? (env.moderation.detectorUrl?'nsfwpy + NudeNet':'nsfwpy') : isZh?'未配置 NSFWPY_URL':'NSFWPY_URL not configured'}</span>
+        <button
+          type="button"
+          data-retry-unreviewed
+          data-locale={locale}
+          class="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50"
+          disabled={!env.moderation.baseUrl}
+        >
+          {isZh ? '重试未审图片' : 'Retry unreviewed images'}
+        </button>
         {reviewIds.length>0&&<button type="button" data-review-page={JSON.stringify(reviewIds)} data-locale={locale}
           class="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!env.moderation.baseUrl}>
           {isZh?'重审本页关联图集':'Review linked galleries'} ({reviewIds.length})
         </button>}
-        <p class="w-full text-xs text-muted-foreground">{isZh?'手动选择等级后将锁定，选择「未审」可解除。重审会检查整篇图集，跳过人工锁定图。':'Manual levels are locked. Set Unreviewed to unlock. Reviews cover whole galleries.'}</p>
+        <p class="w-full text-xs text-muted-foreground">{isZh?'重试未审图片会补审关联图集中尚未完成的图片。手动选择等级后将锁定，选择「未审」可解除。':'Retry processes unfinished images in linked galleries. Manual levels stay locked until set to Unreviewed.'}</p>
       </div>
       <div class="flex flex-wrap gap-2 text-sm">
         <Badge variant="outline">{isZh ? '总数' : 'Total'} <span data-stat="total">{stats.total}</span></Badge>
@@ -453,7 +462,36 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
     });
   });
 
-  // 单张未审图 → 重审其所属文章（复用审核队列，文章全部图片按批补齐）
+  const retryUnreviewed = document.querySelector<HTMLButtonElement>('[data-retry-unreviewed]');
+  retryUnreviewed?.addEventListener('click', async () => {
+    const zh = retryUnreviewed.dataset.locale !== 'en';
+    const failure = zh ? '未能加入审核队列' : 'Could not queue moderation';
+    retryUnreviewed.disabled = true;
+    try {
+      const res = await fetch('/api/admin/moderation', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        credentials: 'same-origin',
+        body: JSON.stringify({ _action: 'retryUnreviewed', locale: retryUnreviewed.dataset.locale }),
+      });
+      const result = await res.json() as {
+        ok: boolean; message?: string; queued: number; alreadyQueued: number; failed: number;
+      };
+      if (!res.ok || !result.ok) throw new Error(result.message || failure);
+      const message = result.queued || result.alreadyQueued || result.failed
+        ? zh
+          ? `已入队 ${result.queued} 篇，${result.alreadyQueued} 篇已有任务，失败 ${result.failed} 篇`
+          : `${result.queued} queued, ${result.alreadyQueued} already in queue, ${result.failed} failed`
+        : zh ? '没有需要补审的关联图集' : 'No linked galleries need a retry';
+      window.toast?.(message, result.failed ? 'error' : 'success');
+    } catch (error) {
+      window.toast?.(error instanceof Error ? error.message : failure, 'error');
+    } finally {
+      retryUnreviewed.disabled = false;
+    }
+  });
+
+  // 重审本页关联图集。
   const batch=document.querySelector<HTMLButtonElement>('[data-review-page]');
   batch?.addEventListener('click',async()=>{
     const ids:number[]=JSON.parse(batch.dataset.reviewPage||'[]');

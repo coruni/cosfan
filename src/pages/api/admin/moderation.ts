@@ -4,7 +4,7 @@ import { createTranslator } from '@/lib/i18n';
 import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
 import { getDb } from '@/lib/db/client';
-import { enqueueArticleModeration, moderationQueueStats, isModerationConfigured } from '@/lib/moderation';
+import { enqueueArticleModeration, enqueueUnreviewedGalleries, moderationQueueStats, isModerationConfigured } from '@/lib/moderation';
 
 export const prerender = false;
 
@@ -28,6 +28,12 @@ export async function POST(context: APIContext): Promise<Response> {
   if (action === 'stats') {
     const stats = await moderationQueueStats();
     return json({ ok: true, configured: isModerationConfigured(), stats });
+  }
+
+  if (action === 'retryUnreviewed') {
+    const result = await enqueueUnreviewedGalleries();
+    if (!result) return json({ ok: false, message: t('admin.operationFailed') }, 503);
+    return json({ ok: true, ...result });
   }
 
   if (action === 'requeue') {

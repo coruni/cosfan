@@ -14,6 +14,7 @@ export interface EnqueueResult {
   ok: boolean;
   jobId?: number;
   skipped?: boolean;
+  alreadyQueued?: boolean;
   message?: string;
 }
 
@@ -26,7 +27,10 @@ export interface EnqueueResult {
  *   若文章在运行期间被修改（新增/替换图片），必须靠这条后续任务补审。
  *   （worker 间是串行消费的，PENDING 任务会在当前任务结束后按最新内容执行）
  */
-export async function enqueueArticleModeration(articleId: number): Promise<EnqueueResult> {
+export async function enqueueArticleModeration(
+  articleId: number | bigint,
+  unreviewedOnly = false,
+): Promise<EnqueueResult> {
   if (!isModerationConfigured()) {
     return { ok: true, skipped: true, message: '未配置审核服务，已跳过' };
   }
@@ -35,31 +39,76 @@ export async function enqueueArticleModeration(articleId: number): Promise<Enque
   if (!db || !articleId) return { ok: false, message: '数据库不可用' };
 
   try {
-    const existing = await db.moderationJob.findFirst({
-      where: {
-        articleId: BigInt(articleId),
-        status: 'PENDING',
-      },
-      orderBy: { id: 'desc' },
-    });
-    if (existing) {
-      return { ok: true, jobId: Number(existing.id), message: '已存在待审核任务' };
-    }
+    const id = BigInt(articleId);
+    return await db.$transaction(async (tx) => {
+      await tx.$queryRaw`SELECT id FROM articles WHERE id = ${id} FOR UPDATE`;
+      const existing = await tx.moderationJob.findFirst({
+        where: {
+          articleId: id,
+          status: unreviewedOnly ? { in: ['PENDING', 'RUNNING'] } : 'PENDING',
+        },
+        orderBy: [{ status: 'asc' }, { id: 'desc' }],
+      });
+      if (existing) {
+        let reused = true;
+        if (!unreviewedOnly && existing.kind === 'ARTICLE_RETRY') {
+          const upgraded = await tx.moderationJob.updateMany({
+            where: { id: existing.id, status: 'PENDING' },
+            data: { kind: 'ARTICLE', result: null, attempts: 0, runAt: new Date(), error: null },
+          });
+          reused = upgraded.count === 1;
+        }
+        if (reused) {
+          return { ok: true, alreadyQueued: true, jobId: Number(existing.id), message: '审核任务已在队列中' };
+        }
+      }
 
-    const job = await db.moderationJob.create({
-      data: {
-        articleId: BigInt(articleId),
-        kind: 'ARTICLE',
-        status: 'PENDING',
-        runAt: new Date(),
-      },
+      const job = await tx.moderationJob.create({
+        data: {
+          articleId: id,
+          kind: unreviewedOnly ? 'ARTICLE_RETRY' : 'ARTICLE',
+          status: 'PENDING',
+          runAt: new Date(),
+        },
+      });
+      return { ok: true, jobId: Number(job.id) };
     });
-    return { ok: true, jobId: Number(job.id) };
   } catch (error) {
     // 入队失败不能影响发布主流程
     console.warn('[moderation] 入队失败', articleId, error);
     return { ok: false, message: '入队失败' };
   }
+}
+
+/** 按文章实际引用的封面和图集找未审图，共用同一图片的文章分别入队。 */
+export async function enqueueUnreviewedGalleries() {
+  const db = getDb();
+  if (!db || !isModerationConfigured()) return null;
+
+  const articles = await db.$queryRaw<Array<{ id: bigint }>>`
+    WITH article_media AS (
+      SELECT id AS article_id, cover AS url FROM articles WHERE cover IS NOT NULL AND cover <> ''
+      UNION ALL
+      SELECT article_id, url FROM article_images WHERE url <> ''
+    )
+    SELECT DISTINCT refs.article_id AS id
+    FROM article_media refs
+    LEFT JOIN media_assets media ON media.url = refs.url
+    WHERE media.id IS NULL OR (
+      NOT media.is_baked
+      AND media.moderation_status <> 'MANUAL'
+      AND (media.exposure = 'UNREVIEWED' OR media.moderation_status <> 'DONE')
+    )
+    ORDER BY id
+  `;
+  const result = { queued: 0, alreadyQueued: 0, failed: 0 };
+  for (const article of articles) {
+    const entry = await enqueueArticleModeration(article.id, true);
+    if (!entry.ok) result.failed++;
+    else if (entry.alreadyQueued) result.alreadyQueued++;
+    else result.queued++;
+  }
+  return result;
 }
 
 /** 队列统计（后台概览 / 健康检查用） */
