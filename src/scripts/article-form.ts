@@ -60,6 +60,10 @@ function initArticleForm(): void {
   const coverInput = form.querySelector<HTMLInputElement>('#cover');
   const coverPreview = form.querySelector<HTMLImageElement>('[data-preview="cover"]');
   const creating = form.dataset.mode === 'create';
+  let nsfwChanged = false;
+  form.querySelector<HTMLInputElement>('[name="isNsfw"]')?.addEventListener('change', () => {
+    nsfwChanged = true;
+  });
   let autoCover = creating && !coverInput?.value.trim();
 
   // 自动封面跟随图集排序。清空自定义封面后，在离开输入框时恢复首图。
@@ -700,7 +704,7 @@ function initArticleForm(): void {
       requirePayment: readChecked('requirePayment'),
       requireMembership: readChecked('requireMembership'),
       listRequireLogin: readChecked('listRequireLogin'),
-      isNsfw: readChecked('isNsfw'),
+      isNsfw: nsfwChanged ? readChecked('isNsfw') : undefined,
       images: state.images,
       downloads: state.downloads,
     };

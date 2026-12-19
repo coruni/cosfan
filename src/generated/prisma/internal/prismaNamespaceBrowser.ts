@@ -236,6 +236,7 @@ export const ArticleScalarFieldEnum = {
   status: 'status',
   type: 'type',
   isNsfw: 'isNsfw',
+  nsfwManual: 'nsfwManual',
   requireLogin: 'requireLogin',
   requireFollow: 'requireFollow',
   requirePayment: 'requirePayment',

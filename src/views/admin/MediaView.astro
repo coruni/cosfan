@@ -46,6 +46,7 @@ const [{ list, stats }, bake] = await Promise.all([
 ]);
 const reviewIds = [...new Set(list.data.filter(m=>!m.isBaked&&m.articleId).map(m=>m.articleId))];
 const reasons: Record<string, string> = isZh ? {
+  exposureUnconfirmed: '主模型判为敏感，部位检测未发现相关裸露证据，按擦边分级',
   pornUnconfirmed: '主模型判为色情，部位检测未提供相关裸露证据，按擦边分级',
   buttocksOnly:'仅露臀，按擦边处理', sensitiveTop:'按得分最高的敏感裸露部位分级',
   breastOnly:'仅检出胸部裸露（可能只是内衣），无法证明露点，按擦边处理',
@@ -53,6 +54,7 @@ const reasons: Record<string, string> = isZh ? {
   primary:'主模型分类',corroborated:'多项敏感信号相互印证',uncertain:'旧版证据不足，按部分暴露处理',
   intimate:'高分私密部位检测',partial:'高分局部裸露检测',covered:'检测到遮挡，未检出冲突证据',
 } : {
+  exposureUnconfirmed: 'Primary model flagged the image; anatomy detection found no relevant exposure, so the image is suggestive',
   pornUnconfirmed: 'Primary model predicted porn; anatomy detection found no relevant exposure, so the image is suggestive',
   buttocksOnly:'Buttocks only, classified as suggestive', sensitiveTop:'Highest scoring sensitive exposure',
   breastOnly:'Breast exposure only (may be lingerie); no nipple evidence, classified as suggestive',
@@ -186,8 +188,9 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
             type="text"
             name="q"
             value={keyword}
-            placeholder={isZh ? '搜索文件名 / 路径' : 'Search filename / path'}
-            class="bg-muted h-9 w-56 rounded-md px-3 text-sm"
+            placeholder={isZh ? '文章标题、ID、文件名或路径' : 'Article title, ID, filename or path'}
+            aria-label={isZh ? '搜索媒体' : 'Search media'}
+            class="bg-muted h-9 w-72 max-w-full rounded-md px-3 text-sm"
           />
           {exposureFilter && <input type="hidden" name="exposure" value={exposureFilter} />}
           {bakedFilter && <input type="hidden" name="baked" value={bakedFilter} />}

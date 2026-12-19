@@ -1,5 +1,5 @@
 /** 图片分级采用固定策略，后台仅保留类别映射与展示方式。 */
-export const POLICY_VERSION = 9;
+export const POLICY_VERSION = 10;
 import type { ModerationViolation } from '../moderation/categories';
 
 export const EXPOSURE_LEVELS = [
@@ -269,17 +269,16 @@ export function decideExposure(
     score: useDetector && detector ? detector.score : cls.score,
     exposure,
     reason,
-    nsfw: isNsfwLevel(exposure) || (reason !== 'pornUnconfirmed' && !useDetector && promotesWinner(cls, nsfwLabels)),
+    nsfw: isNsfwLevel(exposure) || (detections === undefined && promotesWinner(cls, nsfwLabels)),
   });
   if (!cls.winner) throw new Error('主模型没有返回有效分类');
+  const sensitive = isNsfwLevel(cls.exposure) || promotesWinner(cls, nsfwLabels);
   if (!detector) {
-    // 空结果或仅有无关部位代表检测已完成，undefined 代表没有取得部位结果。
-    if (detections && cls.winner === 'porn' && cls.exposure === 'EXPLICIT') {
-      return decision('SUGGESTIVE', 'pornUnconfirmed');
+    if (detections !== undefined && sensitive) {
+      return decision('SUGGESTIVE', 'exposureUnconfirmed');
     }
     return decision(cls.exposure, 'top');
   }
-  const sensitive = cls.exposure === 'EXPLICIT' || cls.exposure === 'PARTIAL';
   // 近似标签（胸部无整片遮挡，可能只是内衣）单独出现不判 NSFW：
   // 主模型明确裸露时两者相互印证保留原等级，其余情况一律按擦边处理。
   if (APPROXIMATE_EXPOSURE.has(detector.winner)) {

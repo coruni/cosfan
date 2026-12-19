@@ -2516,7 +2516,6 @@ export async function adminRequest<T>(
         'viewPrice',
       ]);
       for (const key of [
-        'isNsfw',
         'requireLogin',
         'requireFollow',
         'requirePayment',
@@ -2524,6 +2523,11 @@ export async function adminRequest<T>(
         'listRequireLogin',
       ]) {
         if (body[key] !== undefined) data[key] = Boolean(body[key]);
+      }
+      const manualNsfw = typeof body.isNsfw === 'boolean';
+      if (manualNsfw) {
+        data.isNsfw = body.isNsfw;
+        data.nsfwManual = true;
       }
       for (const key of ['coserId', 'workId', 'characterId']) {
         if (body[key] !== undefined) {
@@ -2541,7 +2545,8 @@ export async function adminRequest<T>(
       if (method !== 'PATCH' && data.isNsfw === undefined)
         data.isNsfw = settings.content_default_nsfw === true;
       // 复用已分级的图片时，保存前就沿用其 NSFW 标记，无需等待下一轮审核。
-      if (!data.isNsfw) {
+      let inferredNsfw = false;
+      if (!manualNsfw && !data.isNsfw) {
         const cover = method === 'PATCH' && data.cover === undefined
           ? (await db.article.findUnique({ where: { id: BigInt(id) }, select: { cover: true } }))?.cover
           : typeof data.cover === 'string' ? data.cover.trim() : null;
@@ -2549,7 +2554,7 @@ export async function adminRequest<T>(
         if (urls.length && await db.mediaAsset.findFirst({
           where: { url: { in: urls }, exposure: { in: [...EXPOSURE_LEVELS.filter(isNsfwLevel), 'REVIEW'] } },
           select: { id: true },
-        })) data.isNsfw = true;
+        })) inferredNsfw = true;
       }
       if (settings.audit_article_enabled && data.status === 'PUBLISHED') {
         const current =
@@ -2560,21 +2565,25 @@ export async function adminRequest<T>(
       }
 
       if (method === 'PATCH') {
-        const row = await db.article.update({
-          where: { id: BigInt(id) },
-          data: {
-            ...data,
-            images: { deleteMany: {}, create: images.map((url, index) => ({ url, sort: index })) },
-            downloads: {
-              deleteMany: {},
-              create: downloads.map((item) => ({
-                type: String(item.type ?? 'other'),
-                url: String(item.url),
-                password: item.password ? String(item.password) : null,
-                extractionCode: item.extractionCode ? String(item.extractionCode) : null,
-              })),
+        const row = await db.$transaction(async (tx) => {
+          const updated = await tx.article.update({
+            where: { id: BigInt(id) },
+            data: {
+              ...data,
+              images: { deleteMany: {}, create: images.map((url, index) => ({ url, sort: index })) },
+              downloads: {
+                deleteMany: {},
+                create: downloads.map((item) => ({
+                  type: String(item.type ?? 'other'),
+                  url: String(item.url),
+                  password: item.password ? String(item.password) : null,
+                  extractionCode: item.extractionCode ? String(item.extractionCode) : null,
+                })),
+              },
             },
-          },
+          });
+          if (!inferredNsfw || updated.nsfwManual || updated.isNsfw) return updated;
+          return tx.article.update({ where: { id: updated.id }, data: { isNsfw: true } });
         });
         await cacheInvalidate('article:');
         // 把封面 + 图集登记进媒体库（幂等；显式传入 articleId 以确保回链正确）
@@ -2592,6 +2601,7 @@ export async function adminRequest<T>(
       const row = await db.article.create({
         data: {
           ...(data as object),
+          ...(inferredNsfw ? { isNsfw: true } : {}),
           title: String(body.title ?? ''),
           cover: (typeof body.cover === 'string' && body.cover.trim()) || images[0] || null,
           status: String(data.status ?? 'DRAFT'),

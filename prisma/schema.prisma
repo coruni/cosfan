@@ -181,6 +181,7 @@ model Article {
   status           String   @default("DRAFT") @db.VarChar(20)
   type             String   @default("mixed") @db.VarChar(20)
   isNsfw           Boolean  @default(false) @map("is_nsfw")
+  nsfwManual       Boolean  @default(false) @map("nsfw_manual")
   requireLogin     Boolean  @default(false) @map("require_login")
   requireFollow    Boolean  @default(false) @map("require_follow")
   requirePayment   Boolean  @default(false) @map("require_payment")

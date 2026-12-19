@@ -55,7 +55,20 @@ test('real-photo porn prediction is suggestive when NudeNet finds no relevant an
   }
   assert.equal(decide(scores).nsfw, true);
   assert.equal(decide(scores, { FEMALE_GENITALIA_EXPOSED: 0.4 }).exposure, 'EXPLICIT');
-  assert.equal(decide({ hentai: 0.9 }, {}).exposure, 'EXPLICIT');
+});
+
+test('empty, unrelated and covered-only detections cannot confirm a primary NSFW result', () => {
+  const detections = [{}, { FACE_FEMALE: 0.8 }, { FEMALE_BREAST_COVERED: 0.8 }];
+  for (const parts of detections) {
+    for (const result of [
+      decide({ hentai: 0.9 }, parts),
+      decideExposure({ sexy: 0.8 }, { rules: [{ level: 'PARTIAL', words: ['sexy'] }] }, [], parts),
+      decideExposure({ sexy: 0.8 }, {}, ['sexy'], parts),
+    ]) {
+      assert.equal(result.exposure, 'SUGGESTIVE');
+      assert.equal(result.nsfw, false);
+    }
+  }
 });
 
 test('safe and suggestive winners survive weaker signals', () => {

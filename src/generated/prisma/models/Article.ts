@@ -71,6 +71,7 @@ export type ArticleMinAggregateOutputType = {
   status: string | null
   type: string | null
   isNsfw: boolean | null
+  nsfwManual: boolean | null
   requireLogin: boolean | null
   requireFollow: boolean | null
   requirePayment: boolean | null
@@ -100,6 +101,7 @@ export type ArticleMaxAggregateOutputType = {
   status: string | null
   type: string | null
   isNsfw: boolean | null
+  nsfwManual: boolean | null
   requireLogin: boolean | null
   requireFollow: boolean | null
   requirePayment: boolean | null
@@ -129,6 +131,7 @@ export type ArticleCountAggregateOutputType = {
   status: number
   type: number
   isNsfw: number
+  nsfwManual: number
   requireLogin: number
   requireFollow: number
   requirePayment: number
@@ -190,6 +193,7 @@ export type ArticleMinAggregateInputType = {
   status?: true
   type?: true
   isNsfw?: true
+  nsfwManual?: true
   requireLogin?: true
   requireFollow?: true
   requirePayment?: true
@@ -219,6 +223,7 @@ export type ArticleMaxAggregateInputType = {
   status?: true
   type?: true
   isNsfw?: true
+  nsfwManual?: true
   requireLogin?: true
   requireFollow?: true
   requirePayment?: true
@@ -248,6 +253,7 @@ export type ArticleCountAggregateInputType = {
   status?: true
   type?: true
   isNsfw?: true
+  nsfwManual?: true
   requireLogin?: true
   requireFollow?: true
   requirePayment?: true
@@ -364,6 +370,7 @@ export type ArticleGroupByOutputType = {
   status: string
   type: string
   isNsfw: boolean
+  nsfwManual: boolean
   requireLogin: boolean
   requireFollow: boolean
   requirePayment: boolean
@@ -416,6 +423,7 @@ export type ArticleWhereInput = {
   status?: Prisma.StringFilter<"Article"> | string
   type?: Prisma.StringFilter<"Article"> | string
   isNsfw?: Prisma.BoolFilter<"Article"> | boolean
+  nsfwManual?: Prisma.BoolFilter<"Article"> | boolean
   requireLogin?: Prisma.BoolFilter<"Article"> | boolean
   requireFollow?: Prisma.BoolFilter<"Article"> | boolean
   requirePayment?: Prisma.BoolFilter<"Article"> | boolean
@@ -458,6 +466,7 @@ export type ArticleOrderByWithRelationInput = {
   status?: Prisma.SortOrder
   type?: Prisma.SortOrder
   isNsfw?: Prisma.SortOrder
+  nsfwManual?: Prisma.SortOrder
   requireLogin?: Prisma.SortOrder
   requireFollow?: Prisma.SortOrder
   requirePayment?: Prisma.SortOrder
@@ -503,6 +512,7 @@ export type ArticleWhereUniqueInput = Prisma.AtLeast<{
   status?: Prisma.StringFilter<"Article"> | string
   type?: Prisma.StringFilter<"Article"> | string
   isNsfw?: Prisma.BoolFilter<"Article"> | boolean
+  nsfwManual?: Prisma.BoolFilter<"Article"> | boolean
   requireLogin?: Prisma.BoolFilter<"Article"> | boolean
   requireFollow?: Prisma.BoolFilter<"Article"> | boolean
   requirePayment?: Prisma.BoolFilter<"Article"> | boolean
@@ -545,6 +555,7 @@ export type ArticleOrderByWithAggregationInput = {
   status?: Prisma.SortOrder
   type?: Prisma.SortOrder
   isNsfw?: Prisma.SortOrder
+  nsfwManual?: Prisma.SortOrder
   requireLogin?: Prisma.SortOrder
   requireFollow?: Prisma.SortOrder
   requirePayment?: Prisma.SortOrder
@@ -582,6 +593,7 @@ export type ArticleScalarWhereWithAggregatesInput = {
   status?: Prisma.StringWithAggregatesFilter<"Article"> | string
   type?: Prisma.StringWithAggregatesFilter<"Article"> | string
   isNsfw?: Prisma.BoolWithAggregatesFilter<"Article"> | boolean
+  nsfwManual?: Prisma.BoolWithAggregatesFilter<"Article"> | boolean
   requireLogin?: Prisma.BoolWithAggregatesFilter<"Article"> | boolean
   requireFollow?: Prisma.BoolWithAggregatesFilter<"Article"> | boolean
   requirePayment?: Prisma.BoolWithAggregatesFilter<"Article"> | boolean
@@ -611,6 +623,7 @@ export type ArticleCreateInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -649,6 +662,7 @@ export type ArticleUncheckedCreateInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -687,6 +701,7 @@ export type ArticleUpdateInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -725,6 +740,7 @@ export type ArticleUncheckedUpdateInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -763,6 +779,7 @@ export type ArticleCreateManyInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -792,6 +809,7 @@ export type ArticleUpdateManyMutationInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -817,6 +835,7 @@ export type ArticleUncheckedUpdateManyInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -856,6 +875,7 @@ export type ArticleCountOrderByAggregateInput = {
   status?: Prisma.SortOrder
   type?: Prisma.SortOrder
   isNsfw?: Prisma.SortOrder
+  nsfwManual?: Prisma.SortOrder
   requireLogin?: Prisma.SortOrder
   requireFollow?: Prisma.SortOrder
   requirePayment?: Prisma.SortOrder
@@ -900,6 +920,7 @@ export type ArticleMaxOrderByAggregateInput = {
   status?: Prisma.SortOrder
   type?: Prisma.SortOrder
   isNsfw?: Prisma.SortOrder
+  nsfwManual?: Prisma.SortOrder
   requireLogin?: Prisma.SortOrder
   requireFollow?: Prisma.SortOrder
   requirePayment?: Prisma.SortOrder
@@ -929,6 +950,7 @@ export type ArticleMinOrderByAggregateInput = {
   status?: Prisma.SortOrder
   type?: Prisma.SortOrder
   isNsfw?: Prisma.SortOrder
+  nsfwManual?: Prisma.SortOrder
   requireLogin?: Prisma.SortOrder
   requireFollow?: Prisma.SortOrder
   requirePayment?: Prisma.SortOrder
@@ -1279,6 +1301,7 @@ export type ArticleCreateWithoutAuthorInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1316,6 +1339,7 @@ export type ArticleUncheckedCreateWithoutAuthorInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1382,6 +1406,7 @@ export type ArticleScalarWhereInput = {
   status?: Prisma.StringFilter<"Article"> | string
   type?: Prisma.StringFilter<"Article"> | string
   isNsfw?: Prisma.BoolFilter<"Article"> | boolean
+  nsfwManual?: Prisma.BoolFilter<"Article"> | boolean
   requireLogin?: Prisma.BoolFilter<"Article"> | boolean
   requireFollow?: Prisma.BoolFilter<"Article"> | boolean
   requirePayment?: Prisma.BoolFilter<"Article"> | boolean
@@ -1411,6 +1436,7 @@ export type ArticleCreateWithoutCoserInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1448,6 +1474,7 @@ export type ArticleUncheckedCreateWithoutCoserInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1511,6 +1538,7 @@ export type ArticleCreateWithoutWorkInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1548,6 +1576,7 @@ export type ArticleUncheckedCreateWithoutWorkInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1611,6 +1640,7 @@ export type ArticleCreateWithoutCharacterInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1648,6 +1678,7 @@ export type ArticleUncheckedCreateWithoutCharacterInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1711,6 +1742,7 @@ export type ArticleCreateWithoutImagesInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1748,6 +1780,7 @@ export type ArticleUncheckedCreateWithoutImagesInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1801,6 +1834,7 @@ export type ArticleUpdateWithoutImagesInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1838,6 +1872,7 @@ export type ArticleUncheckedUpdateWithoutImagesInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -1875,6 +1910,7 @@ export type ArticleCreateWithoutDownloadsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1912,6 +1948,7 @@ export type ArticleUncheckedCreateWithoutDownloadsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -1965,6 +2002,7 @@ export type ArticleUpdateWithoutDownloadsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2002,6 +2040,7 @@ export type ArticleUncheckedUpdateWithoutDownloadsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2039,6 +2078,7 @@ export type ArticleCreateWithoutTagsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2076,6 +2116,7 @@ export type ArticleUncheckedCreateWithoutTagsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2129,6 +2170,7 @@ export type ArticleUpdateWithoutTagsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2166,6 +2208,7 @@ export type ArticleUncheckedUpdateWithoutTagsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2203,6 +2246,7 @@ export type ArticleCreateWithoutCommentsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2240,6 +2284,7 @@ export type ArticleUncheckedCreateWithoutCommentsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2293,6 +2338,7 @@ export type ArticleUpdateWithoutCommentsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2330,6 +2376,7 @@ export type ArticleUncheckedUpdateWithoutCommentsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2367,6 +2414,7 @@ export type ArticleCreateWithoutLikesRelInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2404,6 +2452,7 @@ export type ArticleUncheckedCreateWithoutLikesRelInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2457,6 +2506,7 @@ export type ArticleUpdateWithoutLikesRelInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2494,6 +2544,7 @@ export type ArticleUncheckedUpdateWithoutLikesRelInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2531,6 +2582,7 @@ export type ArticleCreateWithoutFavoritesInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2568,6 +2620,7 @@ export type ArticleUncheckedCreateWithoutFavoritesInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2621,6 +2674,7 @@ export type ArticleUpdateWithoutFavoritesInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2658,6 +2712,7 @@ export type ArticleUncheckedUpdateWithoutFavoritesInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2695,6 +2750,7 @@ export type ArticleCreateWithoutHistoriesInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2732,6 +2788,7 @@ export type ArticleUncheckedCreateWithoutHistoriesInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2785,6 +2842,7 @@ export type ArticleUpdateWithoutHistoriesInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2822,6 +2880,7 @@ export type ArticleUncheckedUpdateWithoutHistoriesInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2859,6 +2918,7 @@ export type ArticleCreateWithoutModerationJobsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2896,6 +2956,7 @@ export type ArticleUncheckedCreateWithoutModerationJobsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -2949,6 +3010,7 @@ export type ArticleUpdateWithoutModerationJobsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -2986,6 +3048,7 @@ export type ArticleUncheckedUpdateWithoutModerationJobsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3023,6 +3086,7 @@ export type ArticleCreateWithoutMediaAssetsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3060,6 +3124,7 @@ export type ArticleUncheckedCreateWithoutMediaAssetsInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3113,6 +3178,7 @@ export type ArticleUpdateWithoutMediaAssetsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3150,6 +3216,7 @@ export type ArticleUncheckedUpdateWithoutMediaAssetsInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3187,6 +3254,7 @@ export type ArticleCreateManyAuthorInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3215,6 +3283,7 @@ export type ArticleUpdateWithoutAuthorInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3252,6 +3321,7 @@ export type ArticleUncheckedUpdateWithoutAuthorInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3289,6 +3359,7 @@ export type ArticleUncheckedUpdateManyWithoutAuthorInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3317,6 +3388,7 @@ export type ArticleCreateManyCoserInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3345,6 +3417,7 @@ export type ArticleUpdateWithoutCoserInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3382,6 +3455,7 @@ export type ArticleUncheckedUpdateWithoutCoserInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3419,6 +3493,7 @@ export type ArticleUncheckedUpdateManyWithoutCoserInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3447,6 +3522,7 @@ export type ArticleCreateManyWorkInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3475,6 +3551,7 @@ export type ArticleUpdateWithoutWorkInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3512,6 +3589,7 @@ export type ArticleUncheckedUpdateWithoutWorkInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3549,6 +3627,7 @@ export type ArticleUncheckedUpdateManyWithoutWorkInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3577,6 +3656,7 @@ export type ArticleCreateManyCharacterInput = {
   status?: string
   type?: string
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3605,6 +3685,7 @@ export type ArticleUpdateWithoutCharacterInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3642,6 +3723,7 @@ export type ArticleUncheckedUpdateWithoutCharacterInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3679,6 +3761,7 @@ export type ArticleUncheckedUpdateManyWithoutCharacterInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   type?: Prisma.StringFieldUpdateOperationsInput | string
   isNsfw?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  nsfwManual?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireLogin?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requireFollow?: Prisma.BoolFieldUpdateOperationsInput | boolean
   requirePayment?: Prisma.BoolFieldUpdateOperationsInput | boolean
@@ -3810,6 +3893,7 @@ export type ArticleSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs 
   status?: boolean
   type?: boolean
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3853,6 +3937,7 @@ export type ArticleSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exten
   status?: boolean
   type?: boolean
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3886,6 +3971,7 @@ export type ArticleSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exten
   status?: boolean
   type?: boolean
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3919,6 +4005,7 @@ export type ArticleSelectScalar = {
   status?: boolean
   type?: boolean
   isNsfw?: boolean
+  nsfwManual?: boolean
   requireLogin?: boolean
   requireFollow?: boolean
   requirePayment?: boolean
@@ -3933,7 +4020,7 @@ export type ArticleSelectScalar = {
   updatedAt?: boolean
 }
 
-export type ArticleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "content" | "summary" | "cover" | "sort" | "views" | "likes" | "favoriteCount" | "commentCount" | "imageCount" | "status" | "type" | "isNsfw" | "requireLogin" | "requireFollow" | "requirePayment" | "requireMembership" | "listRequireLogin" | "viewPrice" | "authorId" | "coserId" | "workId" | "characterId" | "createdAt" | "updatedAt", ExtArgs["result"]["article"]>
+export type ArticleOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "title" | "content" | "summary" | "cover" | "sort" | "views" | "likes" | "favoriteCount" | "commentCount" | "imageCount" | "status" | "type" | "isNsfw" | "nsfwManual" | "requireLogin" | "requireFollow" | "requirePayment" | "requireMembership" | "listRequireLogin" | "viewPrice" | "authorId" | "coserId" | "workId" | "characterId" | "createdAt" | "updatedAt", ExtArgs["result"]["article"]>
 export type ArticleInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   author?: boolean | Prisma.Article$authorArgs<ExtArgs>
   coser?: boolean | Prisma.Article$coserArgs<ExtArgs>
@@ -3995,6 +4082,7 @@ export type $ArticlePayload<ExtArgs extends runtime.Types.Extensions.InternalArg
     status: string
     type: string
     isNsfw: boolean
+    nsfwManual: boolean
     requireLogin: boolean
     requireFollow: boolean
     requirePayment: boolean
@@ -4457,6 +4545,7 @@ export interface ArticleFieldRefs {
   readonly status: Prisma.FieldRef<"Article", 'String'>
   readonly type: Prisma.FieldRef<"Article", 'String'>
   readonly isNsfw: Prisma.FieldRef<"Article", 'Boolean'>
+  readonly nsfwManual: Prisma.FieldRef<"Article", 'Boolean'>
   readonly requireLogin: Prisma.FieldRef<"Article", 'Boolean'>
   readonly requireFollow: Prisma.FieldRef<"Article", 'Boolean'>
   readonly requirePayment: Prisma.FieldRef<"Article", 'Boolean'>

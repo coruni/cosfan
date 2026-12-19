@@ -152,7 +152,7 @@ async function finishJob(
   articleId: bigint,
   imageCount: number,
   progress: JobProgress,
-  snapshot: { isNsfw: boolean; updatedAt: Date },
+  snapshot: { isNsfw: boolean; nsfwManual: boolean; updatedAt: Date },
 ): Promise<void> {
   const db = getDb();
   if (!db) return;
@@ -203,10 +203,10 @@ async function finishJob(
     const mark = progress.imageNsfw && !snapshot.isNsfw;
     const clear =
       autoMarkedAt && summary.safe && imageCount > 0 && progress.images.length === imageCount;
-    if (mark || clear) {
+    if (!snapshot.nsfwManual && (mark || clear)) {
       const updatedAt = new Date();
       const result = await tx.article.updateMany({
-        where: { id: articleId, updatedAt: snapshot.updatedAt, isNsfw: snapshot.isNsfw },
+        where: { id: articleId, updatedAt: snapshot.updatedAt, isNsfw: snapshot.isNsfw, nsfwManual: false },
         data: { isNsfw: mark, updatedAt },
       });
       if (result.count !== 1) throw Error('审核期间文章已更新，重新检查');
@@ -248,6 +248,7 @@ async function runJob(jobId: bigint): Promise<void> {
         title: true,
         cover: true,
         isNsfw: true,
+        nsfwManual: true,
         updatedAt: true,
         images: { select: { url: true }, orderBy: { sort: 'asc' } },
       },
@@ -340,6 +341,10 @@ async function runJob(jobId: bigint): Promise<void> {
       }
 
       const detections = await detectAnatomy(base64);
+      if (env.moderation.detectorUrl && detections === undefined) {
+        await saveProgress(jobId, progress);
+        throw new Error('部位检测服务未返回有效结果');
+      }
       const cls = await applyModerationToMedia(
         url,
         r.scores,
@@ -347,7 +352,6 @@ async function runJob(jobId: bigint): Promise<void> {
         Number(article.id),
         nsfwLabels,
         detections,
-        !!env.moderation.detectorUrl && !detections,
       );
       if (!cls) throw Error('媒体审核结果写入失败');
       progress.images.push({

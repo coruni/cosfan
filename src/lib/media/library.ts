@@ -9,6 +9,7 @@
  */
 import { cacheInvalidate } from '../cache';
 import { getDb } from '../db/client';
+import type { Prisma } from '@/generated/prisma/client';
 import {
   decideExposure,
   isNsfwLevel,
@@ -237,17 +238,38 @@ export async function listMedia(
   const page = Math.max(Number(query.page) || 1, 1);
   if (!db) return { data: [], meta: { total: 0, page, limit } };
 
-  const where: Record<string, unknown> = {};
+  const where: Prisma.MediaAssetWhereInput = {};
   if (query.exposure) where.exposure = storedExposure(query.exposure) === 'PARTIAL'
     ? { in: ['PARTIAL', 'REVIEW'] } : query.exposure;
   if (query.baked === '1') where.isBaked = true;
   else if (query.baked === '0') where.isBaked = false;
   if (query.role) where.role = query.role;
-  if (query.keyword) {
-    where.OR = [
-      { url: { contains: query.keyword, mode: 'insensitive' } },
-      { filename: { contains: query.keyword, mode: 'insensitive' } },
-    ];
+  const keyword = query.keyword?.trim();
+  if (keyword) {
+    const idText = keyword.replace(/^#/, '');
+    const articleId = /^\d{1,19}$/.test(idText) ? BigInt(idText) : null;
+    const match = { contains: keyword.replace(/[\\%_]/g, '\\$&'), mode: 'insensitive' as const };
+    const articles = await db.article.findMany({
+      where: {
+        OR: [
+          { title: match },
+          ...(articleId !== null && articleId <= 9223372036854775807n ? [{ id: articleId }] : []),
+        ],
+      },
+      select: { cover: true, images: { select: { url: true } } },
+    });
+    // URL 是实际引用。同一张图可能被多篇文章使用，media_assets.article_id 只能记录一篇。
+    const urls = new Set<string>();
+    for (const article of articles) {
+      if (article.cover) urls.add(article.cover);
+      for (const image of article.images) urls.add(image.url);
+    }
+
+    where.OR = [{ url: match }, { filename: match }];
+    if (urls.size > 0) {
+      const articleUrls = { in: [...urls] };
+      where.OR.push({ url: articleUrls }, { bakedFrom: { is: { url: articleUrls } } });
+    }
   }
 
   const [rows, total] = await Promise.all([
@@ -303,7 +325,7 @@ export async function updateMedia(
       // 同一张图可能被多篇文章引用。降级时保留文章标记，避免覆盖人工标记或其他敏感图。
       if (data.exposure && isNsfwLevel(data.exposure)) {
         await tx.article.updateMany({
-          where: { isNsfw: false, OR: [{ cover: url }, { images: { some: { url } } }] },
+          where: { isNsfw: false, nsfwManual: false, OR: [{ cover: url }, { images: { some: { url } } }] },
           data: { isNsfw: true },
         });
       }
