@@ -214,14 +214,19 @@ export function classifyExposure(
   return result;
 }
 
-// 只比较与分级有关的部位。脸、腹部等无法证明有无遮挡。
+// 只比较与分级有关的部位。脸、腹部、腋下、脚部等无法证明有无遮挡或与 NSFW 无关。
+//
+// NudeNet 3.4.2 实际输出 18 个标签，参与分级的只有 10 个：
+//   裸露：FEMALE_GENITALIA_EXPOSED / MALE_GENITALIA_EXPOSED / ANUS_EXPOSED → EXPLICIT
+//         FEMALE_BREAST_EXPOSED / MALE_BREAST_EXPOSED / BUTTOCKS_EXPOSED → SUGGESTIVE（近似）
+//   遮挡：FEMALE_GENITALIA_COVERED / ANUS_COVERED / FEMALE_BREAST_COVERED / BUTTOCKS_COVERED → SUGGESTIVE
+// 其余 FACE_* / BELLY_* / ARMPITS_* / FEET_* 不进入判定表（视为无关标签）。
 const anatomy: Record<string, ExposureLevel> = {
   FEMALE_GENITALIA_EXPOSED: 'EXPLICIT',
   MALE_GENITALIA_EXPOSED: 'EXPLICIT',
   ANUS_EXPOSED: 'EXPLICIT',
+  // 兼容别名：NudeNet 3.4.2 不输出，保留给以后可能接入的其它部位模型。
   PUSSY: 'EXPLICIT',
-  // 只有明确的乳头标签才作为露点证据。NudeNet 3.4.2 的类别集里没有乳头类标签，
-  // 这里保留是为了兼容其它会输出露点类别的部位模型（NudeNet 不会命中）。
   NIPPLE: 'PARTIAL',
   NIPPLE_EXPOSED: 'PARTIAL',
   // 胸部裸露只是近似标签：NudeNet 的 FEMALE_BREAST_EXPOSED 表示该区域没有整片衣物遮挡，
@@ -232,7 +237,6 @@ const anatomy: Record<string, ExposureLevel> = {
   FEMALE_BREAST_COVERED: 'SUGGESTIVE',
   BUTTOCKS_COVERED: 'SUGGESTIVE',
   FEMALE_GENITALIA_COVERED: 'SUGGESTIVE',
-  MALE_GENITALIA_COVERED: 'SUGGESTIVE',
   ANUS_COVERED: 'SUGGESTIVE',
 };
 

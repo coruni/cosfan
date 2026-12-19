@@ -165,3 +165,59 @@ test('conflict requires review and unrelated anatomy does not vote', () => {
     );
   }
 });
+
+test('NudeNet 3.4.2 label set stays within the intended boundary', () => {
+  // scripts/nudenet-service.py 实际输出的全部 18 个类别（无乳头类标签）
+  const labels = [
+    'FEMALE_GENITALIA_COVERED', 'FACE_FEMALE', 'BUTTOCKS_EXPOSED', 'FEMALE_BREAST_EXPOSED',
+    'FEMALE_GENITALIA_EXPOSED', 'MALE_BREAST_EXPOSED', 'ANUS_EXPOSED', 'FEET_EXPOSED',
+    'BELLY_COVERED', 'FEET_COVERED', 'ARMPITS_COVERED', 'ARMPITS_EXPOSED',
+    'FACE_MALE', 'BELLY_EXPOSED', 'MALE_GENITALIA_EXPOSED', 'ANUS_COVERED',
+    'FEMALE_BREAST_COVERED', 'BUTTOCKS_COVERED',
+  ];
+
+  const ignored = ['FACE_FEMALE', 'FACE_MALE', 'FEET_EXPOSED', 'FEET_COVERED', 'BELLY_COVERED', 'BELLY_EXPOSED', 'ARMPITS_COVERED', 'ARMPITS_EXPOSED'];
+  const base = decide({ neutral: 0.7, sexy: 0.2, porn: 0.1 });
+  for (const label of ignored) {
+    assert.ok(labels.includes(label));
+    const result = decide({ neutral: 0.7, sexy: 0.2, porn: 0.1 }, { [label]: 0.99 });
+    assert.equal(result.exposure, base.exposure);
+    assert.equal(result.reason, 'top');
+    assert.equal(result.detector, undefined);
+    assert.equal(result.nsfw, false);
+  }
+
+  // 四个遮挡标签：即使主模型 porn 也降为擦边，不判 NSFW
+  for (const label of ['FEMALE_GENITALIA_COVERED', 'ANUS_COVERED', 'FEMALE_BREAST_COVERED', 'BUTTOCKS_COVERED']) {
+    assert.ok(labels.includes(label));
+    for (const scores of [{ neutral: 0.9 }, { sexy: 0.8 }, { porn: 0.95 }, { neutral: 0.7, sexy: 0.2, porn: 0.1 }]) {
+      const result = decide(scores, { [label]: 0.9 });
+      assert.equal(result.nsfw, false);
+      assert.notEqual(result.exposure, 'PARTIAL');
+      assert.notEqual(result.exposure, 'EXPLICIT');
+    }
+  }
+
+  // 露臀恒为擦边
+  assert.equal(decide({ porn: 0.95 }, { BUTTOCKS_EXPOSED: 0.9 }).exposure, 'SUGGESTIVE');
+  assert.equal(decide({ porn: 0.95 }, { BUTTOCKS_EXPOSED: 0.9 }).nsfw, false);
+
+  // 仅胸部裸露：擦边；主模型明确裸露时保持 NSFW
+  for (const label of ['FEMALE_BREAST_EXPOSED', 'MALE_BREAST_EXPOSED']) {
+    assert.ok(labels.includes(label));
+    for (const scores of [{ neutral: 0.9 }, { sexy: 0.8 }]) {
+      const result = decide(scores, { [label]: 0.9 });
+      assert.equal(result.exposure, 'SUGGESTIVE');
+      assert.equal(result.nsfw, false);
+    }
+    assert.equal(decide({ porn: 0.95 }, { [label]: 0.9 }).nsfw, true);
+  }
+
+  // 生殖器 / 肛门裸露：无论主模型如何都判 NSFW
+  for (const label of ['FEMALE_GENITALIA_EXPOSED', 'MALE_GENITALIA_EXPOSED', 'ANUS_EXPOSED']) {
+    assert.ok(labels.includes(label));
+    for (const scores of [{ neutral: 0.95 }, { sexy: 0.8 }, { porn: 0.95 }]) {
+      assert.equal(decide(scores, { [label]: 0.9 }).nsfw, true);
+    }
+  }
+});

@@ -4,7 +4,8 @@
 
 - 主模型默认把 neutral、drawing 归为安全，sexy 归为擦边，porn、hentai 归为明确裸露。没有有效结果时待复核。
 - 单独露臀归为擦边。生殖器或肛门裸露按 NSFW 处理，即使遮挡或臀部标签得分更高；只有明确的乳头标签（NIPPLE / NIPPLE_EXPOSED）才作为胸部露点证据。
-- NudeNet 3.4.2 没有乳头类标签：FEMALE_BREAST_EXPOSED、MALE_BREAST_EXPOSED 只说明胸部没有整片衣物遮挡，只穿内衣/比基尼也可能命中。单独命中按擦边处理，不判 NSFW；部位模型中最高分仍优先取敏感裸露（生殖器、肛门、乳头），组内按分数取最高。
+- NudeNet 3.4.2 共输出 18 个标签，没有乳头类标签，其中参与分级的只有 10 个：`FEMALE_GENITALIA_EXPOSED`、`MALE_GENITALIA_EXPOSED`、`ANUS_EXPOSED` 为明确裸露；`FEMALE_BREAST_EXPOSED`、`MALE_BREAST_EXPOSED`、`BUTTOCKS_EXPOSED` 及四个 `*_COVERED` 遮挡标签为擦边。`FACE_*`、`BELLY_*`、`ARMPITS_*`、`FEET_*` 不参与判定。
+- NudeNet 的 `FEMALE_BREAST_EXPOSED`、`MALE_BREAST_EXPOSED` 只说明胸部没有整片衣物遮挡，只穿内衣/比基尼也可能命中。单独命中按擦边处理，不判 NSFW；部位模型中最高分仍优先取敏感裸露（生殖器、肛门），组内按分数取最高。代码里的 `NIPPLE` / `NIPPLE_EXPOSED` / `PUSSY` 是兼容其它部位模型的别名，NudeNet 不会输出。
 - 主模型也判为敏感时：生殖器、肛门或乳头标签按部位等级分级（生殖器/肛门为明确裸露，乳头为部分暴露）；主模型为明确裸露且命中胸部裸露标签时，两者相互印证保留明确裸露。主模型判为安全或擦边时，生殖器或肛门裸露转待复核，仍标记 NSFW；胸部裸露标签按擦边处理。
 - 遮挡标签胜出时，敏感结果下调为擦边，其他结果保留。无相关部位或检测服务不可用时沿用主模型。
 - 待复核、部分暴露和明确裸露均按 NSFW 处理，默认生成模糊图。

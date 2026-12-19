@@ -114,8 +114,8 @@ export const env = {
 
   /**
    * 外部资料补全：作品与角色走 Bangumi 百科（动画 / 游戏 / 书籍 / 三次元）
-   * + AniList 动画兜底，Coser 走 X（官方 API 或公共镜像），只有名字时用搜索引擎找 X 账号。
-   * 全部为可选配置，缺省也能工作（功能降级）。
+   * + AniList 动画兜底，Coser 走 X（官方 API 或公共镜像）与微博（Cookie / 开放平台）。
+   * 全部为可选配置，缺省也能工作（功能降级），不使用搜索引擎。
    */
   enrich: {
     /** Bangumi v0 API 要求带可识别的 User-Agent（建议含站点/联系方式） */
@@ -124,11 +124,10 @@ export const env = {
       `cosfan/0.1 (${read('PUBLIC_SITE_URL') ?? 'http://localhost:4321'})`,
     /** X 官方 API v2 Bearer Token；留空则回退到 fxtwitter 公共镜像 */
     xBearerToken: read('X_BEARER_TOKEN') ?? '',
-    /** 搜索 provider：bing / google / duckduckgo（默认 bing，无密钥时走 HTML） */
-    searchEngine: (read('SEARCH_ENGINE') ?? 'bing').toLowerCase(),
-    bingKey: read('BING_SEARCH_API_KEY') ?? '',
-    googleKey: read('GOOGLE_SEARCH_API_KEY') ?? '',
-    googleCseId: read('GOOGLE_CSE_ID') ?? '',
+    /** 微博 Cookie（浏览器登录后复制）；用于微博用户资料与按名字搜索微博账号 */
+    weiboCookie: read('WEIBO_COOKIE') ?? '',
+    /** 微博开放平台 access_token（可选；配置后优先走官方 users/show 接口） */
+    weiboToken: read('WEIBO_ACCESS_TOKEN') ?? '',
     /** 单个外部请求超时（毫秒） */
     timeoutMs: Number(read('ENRICH_TIMEOUT_MS') ?? 8000) || 8000,
   },

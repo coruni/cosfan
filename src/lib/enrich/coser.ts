@@ -2,8 +2,9 @@ import { env } from '../env';
 import { EnrichError, fetchJson, normalizeName } from './http';
 
 export interface EnrichedCoser {
-  /** x = 官方 API；x-mirror = fxtwitter；x-search = 搜索引擎找到的账号 */
-  source: 'x' | 'x-mirror' | 'x-search';
+  /** x = X 官方 API；x-mirror = fxtwitter；weibo = 微博用户资料 */
+  source: 'x' | 'x-mirror' | 'weibo';
+  /** X handle 或微博 uid */
   handle: string;
   name: string;
   description: string;
@@ -44,20 +45,209 @@ export function extractHandle(input: string): string {
   return '';
 }
 
-function decodeEntities(value: string): string {
-  return value
-    .replace(/&amp;/gi, '&')
-    .replace(/&quot;/gi, '"')
-    .replace(/&#0?39;/gi, "'")
-    .replace(/&lt;/gi, '<')
-    .replace(/&gt;/gi, '>');
+/* ------------------------------------------------------------------ 微博 */
+
+/** 微博用户主页链接 → uid（支持 weibo.com/u/ / weibo.com/{uid} / p/100505 / m.weibo.cn/u/ / profile/） */
+const WEIBO_UID_PATTERNS = [
+  /(?:https?:\/\/)?(?:www\.|m\.)?weibo\.(?:com|cn)\/u\/(\d+)/i,
+  /(?:https?:\/\/)?(?:www\.|m\.)?weibo\.(?:com|cn)\/profile\/(\d+)/i,
+  /(?:https?:\/\/)?(?:www\.)?weibo\.com\/p\/100505(\d+)/i,
+  /(?:https?:\/\/)?(?:www\.)?weibo\.com\/(\d{5,})(?:[/?#]|$)/i,
+];
+
+export function extractWeiboUid(input: string): string {
+  const text = input.trim();
+  for (const pattern of WEIBO_UID_PATTERNS) {
+    const match = text.match(pattern);
+    if (match) return match[1];
+  }
+  return '';
 }
 
-function handleFromUrl(url: string): string {
-  const decoded = decodeEntities(url);
-  const match = decoded.match(HANDLE_RE);
-  return match && isHandle(match[1]) ? match[1] : '';
+/** weibo.com/n/{昵称} 是微博的昵称路径，取里面解码后的昵称当名字继续查 */
+export function extractWeiboName(input: string): string {
+  const match = input.trim().match(/(?:https?:\/\/)?(?:www\.|m\.)?weibo\.(?:com|cn)\/n\/([^/?#]+)/i);
+  if (!match) return '';
+  try {
+    return decodeURIComponent(match[1]).trim();
+  } catch {
+    return match[1].trim();
+  }
 }
+
+interface WeiboUser {
+  id?: number | string;
+  idstr?: string;
+  screen_name?: string;
+  description?: string;
+  profile_image_url?: string;
+  avatar_hd?: string;
+  cover_image_phone?: string;
+  cover_image?: string;
+}
+
+function weiboCookie(): string {
+  return env.enrich.weiboCookie.replace(/[\r\n]+/g, ' ').trim();
+}
+
+function weiboHeaders(mobile = false): Record<string, string> {
+  const headers: Record<string, string> = {
+    'User-Agent': mobile
+      ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1'
+      : 'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0 Safari/537.36',
+    Accept: 'application/json, text/plain, */*',
+    Referer: mobile ? 'https://m.weibo.cn/' : 'https://weibo.com/',
+  };
+  if (mobile) {
+    headers['MWeibo-Pwa'] = '1';
+    headers['X-Requested-With'] = 'XMLHttpRequest';
+  }
+  const cookie = weiboCookie();
+  if (cookie) headers.Cookie = cookie;
+  return headers;
+}
+
+function httpsUrl(value: string): string {
+  return String(value ?? '')
+    .trim()
+    .replace(/^http:\/\//i, 'https://');
+}
+
+function mapWeiboUser(user: WeiboUser, fallbackUid: string): EnrichedCoser {
+  const uid = String(user.idstr || user.id || fallbackUid);
+  return {
+    source: 'weibo',
+    handle: uid,
+    name: String(user.screen_name ?? '').trim() || uid,
+    description: String(user.description ?? '').trim(),
+    avatar: httpsUrl(user.avatar_hd || user.profile_image_url || ''),
+    background: httpsUrl(user.cover_image_phone || user.cover_image || ''),
+    url: `https://weibo.com/u/${uid}`,
+  };
+}
+
+/** 微博开放平台 users/show（需要 WEIBO_ACCESS_TOKEN） */
+async function fetchWeiboByToken(uid: string): Promise<EnrichedCoser> {
+  const url = new URL('https://api.weibo.com/2/users/show.json');
+  url.searchParams.set('access_token', env.enrich.weiboToken);
+  url.searchParams.set('uid', uid);
+
+  const payload = await fetchJson<WeiboUser & { error_code?: number; error?: string }>(
+    url.toString(),
+    {},
+    { source: 'weibo' },
+  );
+  if (payload.error_code) {
+    throw new EnrichError(`微博开放平台：${payload.error ?? `错误 ${payload.error_code}`}`, 'weibo');
+  }
+  if (!payload.screen_name) throw new EnrichError('微博开放平台未返回用户资料', 'weibo');
+  return mapWeiboUser(payload, uid);
+}
+
+/** 带 Cookie 的网页接口：优先 PC ajax，失败再试移动端 getIndex */
+async function fetchWeiboByCookie(uid: string): Promise<EnrichedCoser> {
+  try {
+    const payload = await fetchJson<{ ok?: number; data?: { user?: WeiboUser } }>(
+      `https://weibo.com/ajax/profile/info?uid=${encodeURIComponent(uid)}`,
+      { headers: weiboHeaders(false) },
+      { source: 'weibo' },
+    );
+    const user = payload.data?.user;
+    if (user && user.screen_name) return mapWeiboUser(user, uid);
+  } catch {
+    /* 换移动端接口再试一次 */
+  }
+
+  const url = new URL('https://m.weibo.cn/api/container/getIndex');
+  url.searchParams.set('type', 'uid');
+  url.searchParams.set('value', uid);
+  const payload = await fetchJson<{ ok?: number; data?: { userInfo?: WeiboUser } }>(
+    url.toString(),
+    { headers: weiboHeaders(true) },
+    { source: 'weibo' },
+  );
+  const user = payload.data?.userInfo;
+  if (!user || !user.screen_name) {
+    throw new EnrichError('微博未返回用户资料（Cookie 可能已失效）', 'weibo');
+  }
+  return mapWeiboUser(user, uid);
+}
+
+async function fetchWeiboProfile(uid: string): Promise<EnrichedCoser> {
+  if (env.enrich.weiboToken) {
+    try {
+      return await fetchWeiboByToken(uid);
+    } catch (error) {
+      if (!env.enrich.weiboCookie) throw error;
+    }
+  }
+  if (env.enrich.weiboCookie) return fetchWeiboByCookie(uid);
+  throw new EnrichError(
+    '未配置微博凭据：请设置 WEIBO_COOKIE（或 WEIBO_ACCESS_TOKEN）后再获取微博资料',
+    'weibo',
+  );
+}
+
+interface WeiboCandidate {
+  uid: string;
+  screen_name: string;
+}
+
+/** 递归收集微博用户搜索响应里的用户对象（不同卡片结构不一，按特征字段识别） */
+function collectWeiboUsers(node: unknown, out: Map<string, WeiboCandidate>, depth = 0): void {
+  if (!node || typeof node !== 'object' || depth > 8) return;
+  if (Array.isArray(node)) {
+    for (const item of node) collectWeiboUsers(item, out, depth + 1);
+    return;
+  }
+  const obj = node as Record<string, unknown>;
+  const rawUid = obj.idstr ?? obj.id;
+  const screenName = obj.screen_name;
+  const uid = typeof rawUid === 'string' || typeof rawUid === 'number' ? String(rawUid) : '';
+  if (uid && /^\d+$/.test(uid) && typeof screenName === 'string' && screenName.trim()) {
+    if (!out.has(uid)) out.set(uid, { uid, screen_name: screenName.trim() });
+  }
+  for (const value of Object.values(obj)) collectWeiboUsers(value, out, depth + 1);
+}
+
+/** 按名字搜微博用户（需要 WEIBO_COOKIE；未配置返回空结果，接口不可用/失败标记 unavailable） */
+async function searchWeiboUsers(
+  name: string,
+): Promise<{ candidates: WeiboCandidate[]; unavailable: boolean }> {
+  if (!weiboCookie()) return { candidates: [], unavailable: false };
+  try {
+    const url = new URL('https://m.weibo.cn/api/container/getIndex');
+    url.searchParams.set('containerid', `100103type=3&q=${name}`);
+    url.searchParams.set('page_type', 'searchall');
+    const payload = await fetchJson<{ ok?: number; data?: unknown }>(
+      url.toString(),
+      { headers: weiboHeaders(true) },
+      { source: 'weibo' },
+    );
+    if (payload.ok !== 1 || !payload.data) return { candidates: [], unavailable: true };
+    const users = new Map<string, WeiboCandidate>();
+    collectWeiboUsers(payload.data, users);
+
+    const needle = normalizeName(name).replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+    const candidates = [...users.values()]
+      .filter((item) => relatedToName(item.screen_name, item.uid, name))
+      .sort((a, b) => {
+        const rank = (candidate: WeiboCandidate) => {
+          const value = normalizeName(candidate.screen_name).replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+          if (value === needle) return 0;
+          if (value.startsWith(needle) || needle.startsWith(value)) return 1;
+          return 2;
+        };
+        return rank(a) - rank(b);
+      })
+      .slice(0, 8);
+    return { candidates, unavailable: false };
+  } catch {
+    return { candidates: [], unavailable: true };
+  }
+}
+
+/* ------------------------------------------------------------------ X */
 
 /** 官方 X API（需要 X_BEARER_TOKEN） */
 async function fetchOfficial(handle: string): Promise<EnrichedCoser> {
@@ -129,178 +319,85 @@ async function fetchProfile(handle: string): Promise<EnrichedCoser> {
   return fetchMirror(handle);
 }
 
-/* ------------------------------------------------------------------ 搜索引擎 */
-
-function searchQuery(name: string): string {
-  return `"${name}" (site:x.com OR site:twitter.com)`;
-}
-
-function uniqueHandles(values: string[]): string[] {
+function guessHandles(name: string): string[] {
+  const compact = name.replace(/\s+/g, '');
+  const underscored = name.replace(/\s+/g, '_');
   const out: string[] = [];
-  for (const value of values) {
-    if (value && !out.includes(value)) out.push(value);
+  for (const value of [compact, underscored]) {
+    if (value && /^[A-Za-z0-9_]{1,15}$/.test(value) && !out.includes(value)) out.push(value);
   }
   return out;
 }
 
-async function viaBing(query: string): Promise<string[]> {
-  const url = new URL('https://api.bing.microsoft.com/v7.0/search');
-  url.searchParams.set('q', query);
-  url.searchParams.set('count', '10');
-  const payload = await fetchJson<{ webPages?: { value?: Array<{ url?: string }> } }>(
-    url.toString(),
-    { headers: { 'Ocp-Apim-Subscription-Key': env.enrich.bingKey } },
-    { source: 'search' },
-  );
-  return uniqueHandles(
-    (payload.webPages?.value ?? []).map((item) => handleFromUrl(item.url ?? '')).filter(Boolean),
-  );
-}
-
-async function viaGoogle(query: string): Promise<string[]> {
-  const url = new URL('https://www.googleapis.com/customsearch/v1');
-  url.searchParams.set('key', env.enrich.googleKey);
-  url.searchParams.set('cx', env.enrich.googleCseId);
-  url.searchParams.set('q', query);
-  const payload = await fetchJson<{ items?: Array<{ link?: string }> }>(
-    url.toString(),
-    {},
-    { source: 'search' },
-  );
-  return uniqueHandles(
-    (payload.items ?? []).map((item) => handleFromUrl(item.link ?? '')).filter(Boolean),
-  );
-}
-
-async function viaBingHtml(query: string): Promise<string[]> {
-  const url = `https://www.bing.com/search?q=${encodeURIComponent(query)}`;
-  const response = await fetch(url, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
-      'Accept-Language': 'zh-CN,zh;q=0.9,en;q=0.8',
-      Accept: 'text/html',
-    },
-    signal: AbortSignal.timeout(Math.min(env.enrich.timeoutMs, 6000)),
-  });
-  if (!response.ok) throw new EnrichError(`HTTP ${response.status}`, 'search');
-  const html = await response.text();
-  // 扫所有 href；可能混入正文里提到的账号，后续会逐个校验，取不到资料就跳过
-  const handles: string[] = [];
-  for (const match of html.matchAll(/href="([^"]+)"/g)) {
-    const handle = handleFromUrl(match[1]);
-    if (handle) handles.push(handle);
-  }
-  return uniqueHandles(handles);
-}
-
-async function viaDuckDuckGo(query: string): Promise<string[]> {
-  const url = `https://html.duckduckgo.com/html/?q=${encodeURIComponent(query)}`;
-  const response = await fetch(url, {
-    headers: {
-      'User-Agent':
-        'Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124 Safari/537.36',
-      Accept: 'text/html',
-    },
-    // DDG 在部分网络不可达；给更短的超时，避免拖慢 Bing 的结果
-    signal: AbortSignal.timeout(Math.min(env.enrich.timeoutMs, 4000)),
-  });
-  if (!response.ok) throw new EnrichError(`HTTP ${response.status}`, 'search');
-  const html = await response.text();
-  const handles: string[] = [];
-  for (const match of html.matchAll(/uddg=([^&"']+)/g)) {
-    try {
-      const handle = handleFromUrl(decodeURIComponent(match[1]));
-      if (handle) handles.push(handle);
-    } catch {
-      /* 忽略无法解码的结果 */
-    }
-  }
-  return uniqueHandles(handles);
-}
-
-/** 只有名字时，用多个搜索 provider 并发找候选账号（按配置优先，DDG 兜底） */
-async function searchHandles(name: string): Promise<string[]> {
-  const query = searchQuery(name);
-  const engine = env.enrich.searchEngine;
-  const jobs: Array<Promise<string[]>> = [];
-
-  if (engine === 'google' && env.enrich.googleKey && env.enrich.googleCseId) {
-    jobs.push(viaGoogle(query));
-  }
-  if (engine === 'bing' && env.enrich.bingKey) {
-    jobs.push(viaBing(query));
-  }
-  if (engine !== 'duckduckgo') {
-    jobs.push(viaBingHtml(query));
-  }
-  // 不管配置哪个，DDG 都作为兜底（不同网络下可达性差异很大）
-  jobs.push(viaDuckDuckGo(query));
-
-  const results = await Promise.allSettled(jobs);
-  const candidates: string[] = [];
-  for (const result of results) {
-    if (result.status === 'fulfilled') candidates.push(...result.value);
-  }
-  return uniqueHandles(candidates).slice(0, 8);
-}
-
-function guessHandles(name: string): string[] {
-  const compact = name.replace(/\s+/g, '');
-  const underscored = name.replace(/\s+/g, '_');
-  return uniqueHandles(
-    [compact, underscored].filter((value) => /^[A-Za-z0-9_]{1,15}$/.test(value)),
-  );
-}
-
-/** 搜索候选是否与查询名相关，过滤掉搜索页正文里误命中的账号 */
-function relatedTo(profile: EnrichedCoser, query: string): boolean {
+/** 名称是否与查询名相关：处理「伊织萌」↔「伊织萌Official」「coser（原神）」这类差异 */
+function relatedToName(name: string, handle: string, query: string): boolean {
   const needle = normalizeName(query).replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
-  const name = normalizeName(profile.name).replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
-  const handle = profile.handle.toLowerCase();
+  const value = normalizeName(name).replace(/[^a-z0-9\u4e00-\u9fff]/g, '');
+  const h = handle.toLowerCase();
   if (!needle) return false;
   return (
-    (name && (name.includes(needle) || needle.includes(name))) ||
-    handle.includes(needle) ||
-    needle.includes(handle)
+    (value && (value.includes(needle) || needle.includes(value))) ||
+    h.includes(needle) ||
+    needle.includes(h)
   );
+}
+
+function relatedTo(profile: EnrichedCoser, query: string): boolean {
+  return relatedToName(profile.name, profile.handle, query);
 }
 
 /**
- * Coser 补全：
- * 1. 输入是 X 链接 / @handle → 直接取资料（官方 API 优先，fxtwitter 兜底）；
- * 2. 输入只是名字 → 先猜 handle，再用搜索引擎找候选，逐个取资料并校验相关性。
+ * Coser 补全（仅微博 / X 两个来源，不使用搜索引擎）：
+ * 1. 输入是微博主页链接 → 直接取微博资料（需要 WEIBO_COOKIE 或 WEIBO_ACCESS_TOKEN）；
+ * 2. 输入是 X 链接 / @handle → 直接取 X 资料（官方 API 优先，fxtwitter 兜底）；
+ * 3. 输入只是名字 → 先按名字猜 X handle，再用微博用户搜索（配置了 WEIBO_COOKIE 时）找候选账号并校验相关性。
  */
 export async function enrichCoser(input: string): Promise<EnrichedCoser> {
   const raw = input.trim();
   if (!raw) throw new EnrichError('Coser 名称为空', 'x');
 
+  const weiboUid = extractWeiboUid(raw);
+  if (weiboUid) return fetchWeiboProfile(weiboUid);
+
   const direct = extractHandle(raw);
   if (direct) return fetchProfile(direct);
 
-  // 先按名字猜 handle（拉丁名命中率不低，也避免多等一次搜索）
-  for (const handle of guessHandles(raw)) {
+  const name = extractWeiboName(raw) || raw;
+
+  // 拉丁名先按名字猜 X handle（命中率不低，也避免多等一次微博搜索）
+  for (const handle of guessHandles(name)) {
     try {
       const profile = await fetchProfile(handle);
-      if (relatedTo(profile, raw)) return { ...profile, source: 'x-search' };
+      if (relatedTo(profile, name)) return profile;
     } catch {
       /* 猜错就继续 */
     }
   }
 
-  const candidates = await searchHandles(raw);
-  if (candidates.length === 0) {
-    throw new EnrichError('搜索引擎没有找到对应的 X 账号（可直接粘贴主页链接）', 'search');
-  }
-
-  for (const handle of candidates) {
+  const search = await searchWeiboUsers(name);
+  let lastError: EnrichError | null = null;
+  for (const candidate of search.candidates) {
     try {
-      const profile = await fetchProfile(handle);
-      if (relatedTo(profile, raw)) return { ...profile, source: 'x-search' };
-    } catch {
-      // 搜索结果里可能混入失效账号 / 正文里提到的其它账号，继续试下一个
+      const profile = await fetchWeiboProfile(candidate.uid);
+      if (relatedTo(profile, name)) return profile;
+    } catch (error) {
+      // 配置问题 / Cookie 失效要冒泡出来，别吞成「没找到」
+      if (error instanceof EnrichError) lastError = error;
     }
   }
 
-  throw new EnrichError('搜索到的 X 账号都与名称不匹配，请粘贴主页链接', 'search');
+  if (lastError) throw lastError;
+  if (!weiboCookie()) {
+    throw new EnrichError(
+      '没有找到匹配的 X 账号；按名字搜索微博需要配置 WEIBO_COOKIE，也可以直接粘贴 X / 微博主页链接',
+      'coser',
+    );
+  }
+  if (search.unavailable) {
+    throw new EnrichError(
+      '微博用户搜索不可用，请检查 WEIBO_COOKIE 是否有效，或直接粘贴主页链接',
+      'coser',
+    );
+  }
+  throw new EnrichError('微博 / X 都没有找到与名称匹配的账号，请粘贴主页链接', 'coser');
 }

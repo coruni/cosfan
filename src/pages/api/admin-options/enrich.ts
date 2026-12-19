@@ -11,7 +11,7 @@ export const prerender = false;
  * 后台自动补全：GET /api/admin-options/enrich
  *   ?target=work&name=原神
  *   ?target=character&name=甘雨&workId=1（或 work=原神）
- *   ?target=coser&name=@handle | 名字
+ *   ?target=coser&name=@handle | 名字 | 微博/X 主页链接
  *
  * 后台新建 / 编辑弹窗里的「自动获取资料」按钮走这里，
  * 返回的数据由前端回填到对应表单字段。

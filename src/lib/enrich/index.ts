@@ -167,7 +167,7 @@ export async function enrichWorkInfo(work: string): Promise<EnrichedWork> {
   });
 }
 
-/** Coser 资料：X 官方 API / fxtwitter；只有名字时先用搜索引擎找账号 */
+/** Coser 资料：仅从 X（官方 API / fxtwitter）与微博获取，不使用搜索引擎 */
 export async function enrichCoserInfo(name: string): Promise<EnrichedCoser> {
   const input = name.trim();
   if (!input) throw new EnrichError('Coser 名称为空', 'x');

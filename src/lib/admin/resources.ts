@@ -62,7 +62,7 @@ export interface AdminField {
 /**
  * 「自动获取资料」配置。
  *
- * 点击后前端按 name 字段的值去 Bangumi 百科（动画/游戏/书籍/三次元）/ AniList / X 查资料，把结果回填到表单。
+ * 点击后前端按 name 字段的值去 Bangumi 百科（动画/游戏/书籍/三次元）/ AniList / 微博 / X 查资料，把结果回填到表单。
  * target 决定查哪类实体，也决定接口需要的额外参数：
  *   - coser：只需名字
  *   - work：只需名字
@@ -214,7 +214,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       canCreate: true,
       canEdit: true,
       canDelete: true,
-      // Coser：X 主页链接 / @handle / 名字 → 头像、背景、简介
+      // Coser：微博主页链接 / X 主页链接 / @handle / 名字 → 头像、背景、简介
       enrich: { target: 'coser' },
       columns: [
         { key: 'id', label: 'ID', type: 'id' },

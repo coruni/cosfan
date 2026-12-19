@@ -8,7 +8,7 @@ export const prerender = false;
 /**
  * 采集工具的自动补全：GET /api/ingest/enrich
  *   ?type=character&work=原神&name=甘雨  → Bangumi 百科（动画/游戏/书籍/三次元）+ AniList 兜底
- *   ?type=coser&name=@handle | 名字        → X / 搜索引擎
+ *   ?type=coser&name=@handle | 名字 | 微博/X 主页链接  → X / 微博
  *
  * 鉴权与入库端点一致（x-ingest-token）。
  */

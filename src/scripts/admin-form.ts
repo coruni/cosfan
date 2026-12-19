@@ -91,7 +91,7 @@ function fillDetail(dialog: HTMLElement, row: AdminRow): void {
 }
 
 /**
- * 「自动获取资料」：按名称去 Bangumi 百科（动画/游戏/书籍/三次元）/ AniList / X 查资料并回填表单。
+ * 「自动获取资料」：按名称去 Bangumi 百科（动画/游戏/书籍/三次元）/ AniList / 微博 / X 查资料并回填表单。
  *
  * 与新建文章页的快捷新建弹窗同一套后端（/api/admin-options/enrich），
  * 但这里要兼容通用 CRUD 弹窗的两套表单（create-* / edit-*），

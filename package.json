@@ -19,7 +19,7 @@
     "build:standalone": "node scripts/build-standalone.mjs",
     "preview": "astro preview",
     "check": "astro check",
-    "test": "node --import ./scripts/ts-loader.mjs --test tests/community.test.mjs tests/moderation.test.mjs",
+    "test": "node --import ./scripts/ts-loader.mjs --test tests/community.test.mjs tests/moderation.test.mjs tests/enrich.test.mjs",
     "verify:dist": "node scripts/verify-dist.mjs",
     "seed": "node scripts/seed.mjs",
     "config:ensure": "node scripts/ensure-default-config.mjs",
