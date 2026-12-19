@@ -7,7 +7,8 @@ import CardHeader from '@/components/ui/CardHeader.astro';
 import CardTitle from '@/components/ui/CardTitle.astro';
 import CardDescription from '@/components/ui/CardDescription.astro';
 import Icon from '@/components/ui/Icon.astro';
-import { adminList, getCosers } from '@/lib/api/endpoints';
+import { getCosers } from '@/lib/api/endpoints';
+import { getSiteStats, getTrafficStats } from '@/lib/site-stats';
 import { pageContext } from '@/lib/page';
 import { localizePath } from '@/lib/i18n';
 import type { IconName } from '@/components/ui/icon-data';
@@ -23,19 +24,24 @@ const seo = ctx.seo({
   noIndex: true,
 });
 
-const auth = session.auth;
-const [users, articles, works, orders, cosers] = await Promise.all([
-  adminList<Record<string, unknown>>('/user', { limit: 1 }, auth),
-  adminList<Record<string, unknown>>('/article', { limit: 1 }, auth),
-  adminList<Record<string, unknown>>('/parody', { limit: 1 }, auth),
-  adminList<Record<string, unknown>>('/order', { limit: 1 }, auth),
+const [site, traffic, cosers] = await Promise.all([
+  getSiteStats(),
+  getTrafficStats(),
   getCosers({ page: 1, limit: 5 }),
 ]);
+const formatCount = new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en');
+const today = traffic?.at(-1);
+const maxViews = Math.max(1, ...(traffic?.map(day => day.views) ?? []));
+const trafficTotals = [
+  { label: 'todayViews', value: today?.views ?? 0 },
+  { label: 'todayVisitors', value: today?.visitors ?? 0 },
+  { label: 'periodViews', value: traffic?.reduce((sum, day) => sum + day.views, 0) ?? 0 },
+];
 
 interface Stat {
   title: string;
   value: number;
-  description: string;
+  description?: string;
   icon: IconName;
   color: string;
   bg: string;
@@ -44,7 +50,7 @@ interface Stat {
 const stats: Stat[] = [
   {
     title: t('dashboard.stats.totalUsers'),
-    value: users.meta.total,
+    value: site?.users ?? 0,
     description: t('dashboard.stats.totalUsersDesc'),
     icon: 'users',
     color: 'text-blue-600',
@@ -52,7 +58,7 @@ const stats: Stat[] = [
   },
   {
     title: t('dashboard.stats.totalArticles'),
-    value: articles.meta.total,
+    value: site?.articles ?? 0,
     description: t('dashboard.stats.totalArticlesDesc'),
     icon: 'file-text',
     color: 'text-green-600',
@@ -60,7 +66,7 @@ const stats: Stat[] = [
   },
   {
     title: t('dashboard.stats.totalWorks'),
-    value: works.meta.total,
+    value: site?.works ?? 0,
     description: t('dashboard.stats.totalWorksDesc'),
     icon: 'package',
     color: 'text-purple-600',
@@ -68,12 +74,16 @@ const stats: Stat[] = [
   },
   {
     title: t('dashboard.stats.totalOrders'),
-    value: orders.meta.total,
+    value: site?.orders ?? 0,
     description: t('dashboard.stats.totalOrdersDesc'),
     icon: 'shopping-cart',
     color: 'text-orange-600',
     bg: 'bg-orange-100 dark:bg-orange-900/30',
   },
+  { title: t('dashboard.stats.published'), value: site?.published ?? 0, icon: 'check-circle', color: 'text-green-600', bg: 'bg-green-100 dark:bg-green-900/30' },
+  { title: t('dashboard.stats.images'), value: site?.images ?? 0, icon: 'image', color: 'text-blue-600', bg: 'bg-blue-100 dark:bg-blue-900/30' },
+  { title: t('dashboard.stats.cosers'), value: site?.cosers ?? 0, icon: 'users', color: 'text-purple-600', bg: 'bg-purple-100 dark:bg-purple-900/30' },
+  { title: t('dashboard.stats.characters'), value: site?.characters ?? 0, icon: 'user', color: 'text-orange-600', bg: 'bg-orange-100 dark:bg-orange-900/30' },
 ];
 
 const quickActions = [
@@ -108,24 +118,78 @@ const quickActions = [
       <p class="text-muted-foreground">{t('dashboard.overview.welcome')}</p>
     </div>
 
-    <div class="grid gap-4 md:grid-cols-2 lg:grid-cols-4">
-      {
-        stats.map((stat) => (
-          <Card>
-            <CardHeader class="flex flex-row items-center justify-between pb-2">
-              <CardTitle class="text-muted-foreground text-sm font-medium">{stat.title}</CardTitle>
-              <div class={`rounded-lg p-2 ${stat.bg}`}>
-                <Icon name={stat.icon} size={16} class={stat.color} />
-              </div>
-            </CardHeader>
-            <CardContent>
-              <div class="text-2xl font-bold">{stat.value}</div>
-              <p class="text-muted-foreground mt-1 text-xs">{stat.description}</p>
-            </CardContent>
-          </Card>
-        ))
-      }
-    </div>
+    <section aria-labelledby="site-statistics">
+      <h2 id="site-statistics" class="mb-3 text-lg font-semibold">{t('dashboard.stats.siteTitle')}</h2>
+      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {
+          stats.map((stat) => (
+            <Card>
+              <CardHeader class="flex flex-row items-center justify-between pb-2">
+                <CardTitle class="text-muted-foreground text-sm font-medium">{stat.title}</CardTitle>
+                <div class={`rounded-lg p-2 ${stat.bg}`}>
+                  <Icon name={stat.icon} size={16} class={stat.color} />
+                </div>
+              </CardHeader>
+              <CardContent>
+                <div class="text-2xl font-bold tabular-nums">{formatCount.format(stat.value)}</div>
+                {stat.description && <p class="text-muted-foreground mt-1 text-xs">{stat.description}</p>}
+              </CardContent>
+            </Card>
+          ))
+        }
+      </div>
+    </section>
+
+    <Card>
+      <CardHeader>
+        <CardTitle>{t('dashboard.traffic.title')}</CardTitle>
+        <CardDescription>{t('dashboard.traffic.description')}</CardDescription>
+      </CardHeader>
+      <CardContent class="space-y-4">
+        {traffic ? (
+          <>
+            <dl class="grid gap-3 sm:grid-cols-3">
+              {trafficTotals.map(({ label, value }) => (
+                <div class="bg-muted rounded-md p-3">
+                  <dt class="text-muted-foreground text-sm">{t(`dashboard.traffic.${label}`)}</dt>
+                  <dd class="mt-1 text-2xl font-semibold tabular-nums">{formatCount.format(value)}</dd>
+                </div>
+              ))}
+            </dl>
+            <table class="w-full border-collapse text-sm">
+              <thead class="text-muted-foreground">
+                <tr class="border-b">
+                  <th scope="col" class="py-2 text-left font-medium">{t('dashboard.traffic.date')}</th>
+                  <th scope="col" class="py-2 text-right font-medium">{t('dashboard.traffic.views')}</th>
+                  <th scope="col" class="py-2 pl-4 text-right font-medium">{t('dashboard.traffic.visitors')}</th>
+                </tr>
+              </thead>
+              <tbody>
+                {traffic.map(day => (
+                  <tr class="border-b last:border-0">
+                    <th scope="row" class="py-1.5 pr-3 text-left font-normal tabular-nums">
+                      <time datetime={day.day}>{day.day.slice(5)}</time>
+                    </th>
+                    <td class="w-1/2 py-1.5 text-right tabular-nums">
+                      <div class="flex items-center justify-end gap-3">
+                        <div class="bg-muted hidden h-1.5 w-full rounded-full sm:block" aria-hidden="true">
+                          <div class="bg-primary h-1.5 rounded-full" style={`width:${day.views / maxViews * 100}%`}></div>
+                        </div>
+                        <span class="min-w-8">{formatCount.format(day.views)}</span>
+                      </div>
+                    </td>
+                    <td class="py-1.5 pl-4 text-right tabular-nums">{formatCount.format(day.visitors)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+            <p class="text-muted-foreground text-xs">{t('dashboard.traffic.notes')}</p>
+          </>
+        ) : (
+          <p class="text-muted-foreground text-sm">{t('dashboard.traffic.unavailable')}</p>
+        )}
+      </CardContent>
+    </Card>
 
     <div class="grid gap-4 md:grid-cols-2">
       <Card>

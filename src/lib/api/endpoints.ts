@@ -15,7 +15,6 @@ import { cached, cacheKey, cacheDel, cacheInvalidate } from '../cache';
 import { getChannel, loadPaymentConfig } from '../payment';
 import { enqueueArticleModeration } from '../moderation';
 import {
-  EXPOSURE_LEVELS,
   isNsfwLevel,
   findMediaByHash,
   registerMediaAsset,
@@ -1497,10 +1496,9 @@ export async function recordArticleView(articleId: number, auth?: AuthContext): 
   const userId = await userIdOfSession(auth?.token);
 
   try {
-    await db.article.update({
-      where: { id: BigInt(articleId) },
-      data: { views: { increment: 1 } },
-    });
+    // 浏览量变化不属于正文编辑，也不应打断审核来源追踪。
+    const updated = await db.$executeRaw`UPDATE articles SET views = views + 1 WHERE id = ${BigInt(articleId)}`;
+    if (updated === 0) return;
 
     if (userId) {
       await db.browseHistory.upsert({
@@ -2483,18 +2481,6 @@ export async function adminRequest<T>(
       if (method !== 'PATCH' && body.authorId) data.authorId = BigInt(String(body.authorId));
       if (method !== 'PATCH' && data.isNsfw === undefined)
         data.isNsfw = settings.content_default_nsfw === true;
-      // 复用已分级的图片时，保存前就沿用其 NSFW 标记，无需等待下一轮审核。
-      let inferredNsfw = false;
-      if (!manualNsfw && !data.isNsfw) {
-        const cover = method === 'PATCH' && data.cover === undefined
-          ? (await db.article.findUnique({ where: { id: BigInt(id) }, select: { cover: true } }))?.cover
-          : typeof data.cover === 'string' ? data.cover.trim() : null;
-        const urls = cover ? [...images, cover] : images;
-        if (urls.length && await db.mediaAsset.findFirst({
-          where: { url: { in: urls }, exposure: { in: [...EXPOSURE_LEVELS.filter(isNsfwLevel), 'REVIEW'] } },
-          select: { id: true },
-        })) inferredNsfw = true;
-      }
       if (settings.audit_article_enabled && data.status === 'PUBLISHED') {
         const current =
           method === 'PATCH'
@@ -2504,35 +2490,29 @@ export async function adminRequest<T>(
       }
 
       if (method === 'PATCH') {
-        const row = await db.$transaction(async (tx) => {
-          const updated = await tx.article.update({
-            where: { id: BigInt(id) },
-            data: {
-              ...data,
-              images: { deleteMany: {}, create: images.map((url, index) => ({ url, sort: index })) },
-              downloads: {
-                deleteMany: {},
-                create: downloads.map((item) => ({
-                  type: String(item.type ?? 'other'),
-                  url: String(item.url),
-                  password: item.password ? String(item.password) : null,
-                  extractionCode: item.extractionCode ? String(item.extractionCode) : null,
-                })),
-              },
+        const row = await db.article.update({
+          where: { id: BigInt(id) },
+          data: {
+            ...data,
+            images: { deleteMany: {}, create: images.map((url, index) => ({ url, sort: index })) },
+            downloads: {
+              deleteMany: {},
+              create: downloads.map((item) => ({
+                type: String(item.type ?? 'other'),
+                url: String(item.url),
+                password: item.password ? String(item.password) : null,
+                extractionCode: item.extractionCode ? String(item.extractionCode) : null,
+              })),
             },
-          });
-          if (!inferredNsfw || updated.nsfwManual || updated.isNsfw) return updated;
-          return tx.article.update({ where: { id: updated.id }, data: { isNsfw: true } });
+          },
         });
         await cacheInvalidate('article:');
         // 把封面 + 图集登记进媒体库（幂等；显式传入 articleId 以确保回链正确）
         // await：确保媒体记录先于审核回填存在（worker 侧 upsert 兜底，这里避免竞态）
-        await registerSavedArticleMedia(id, body.cover, images).catch(() => {});
-        // 发布/编辑后：仅当状态为 PUBLISHED 时入队审核。
-        // 不 await —— 入队自身是毫秒级 DB 写入，但仍 fire-and-forget 兜住任何异常，
-        // 确保审核链路的任何问题都不会影响发布响应。
-        if (String(data.status ?? body.status ?? '') === 'PUBLISHED') {
-          void enqueueArticleModeration(id).catch(() => {});
+        await registerSavedArticleMedia(id, row.cover, images).catch(() => {});
+        // 入队写入完成后再返回，模型识别由后台任务异步执行。
+        if (row.status === 'PUBLISHED' || row.status === 'PENDING') {
+          await enqueueArticleModeration(id);
         }
         return toJson(row);
       }
@@ -2540,7 +2520,6 @@ export async function adminRequest<T>(
       const row = await db.article.create({
         data: {
           ...(data as object),
-          ...(inferredNsfw ? { isNsfw: true } : {}),
           title: String(body.title ?? ''),
           cover: (typeof body.cover === 'string' && body.cover.trim()) || images[0] || null,
           status: String(data.status ?? 'DRAFT'),
@@ -2557,8 +2536,8 @@ export async function adminRequest<T>(
       });
       await cacheDel(cacheKey.articleList(''));
       await registerSavedArticleMedia(Number(row.id), row.cover, images).catch(() => {});
-      if (row.status === 'PUBLISHED') {
-        void enqueueArticleModeration(Number(row.id)).catch(() => {});
+      if (row.status === 'PUBLISHED' || row.status === 'PENDING') {
+        await enqueueArticleModeration(Number(row.id));
       }
       return toJson(row);
     }

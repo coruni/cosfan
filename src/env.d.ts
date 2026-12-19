@@ -12,6 +12,7 @@ declare global {
       locale: Locale;
       /** 去掉语言前缀的路径，如 /article/1 */
       pathname: string;
+      pageVisitTracking?: boolean;
     }
   }
 }

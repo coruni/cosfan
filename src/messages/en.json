@@ -568,14 +568,31 @@
       "welcome": "Welcome to Admin Panel"
     },
     "stats": {
+      "siteTitle": "Site statistics",
+      "published": "Published galleries",
+      "images": "Gallery images",
+      "cosers": "Coser profiles",
+      "characters": "Characters",
       "totalUsers": "Total Users",
       "totalUsersDesc": "Registered users",
       "totalArticles": "Total Articles",
-      "totalArticlesDesc": "Published articles",
+      "totalArticlesDesc": "Galleries across all statuses",
       "totalWorks": "Total Works",
       "totalWorksDesc": "Available works",
       "totalOrders": "Total Orders",
       "totalOrdersDesc": "Transaction orders"
+    },
+    "traffic": {
+      "title": "Traffic",
+      "description": "Page views over the past 14 days, grouped by Beijing time (UTC+8).",
+      "todayViews": "Views today",
+      "todayVisitors": "Unique browsers today",
+      "periodViews": "Views in the past 14 days",
+      "date": "Date",
+      "views": "Views",
+      "visitors": "Unique browsers",
+      "notes": "Each browser counts once per day. Collection starts when traffic tracking is enabled.",
+      "unavailable": "Traffic statistics are temporarily unavailable."
     },
     "quickActions": {
       "title": "Quick Actions",

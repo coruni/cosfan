@@ -67,7 +67,6 @@ interface JobProgress {
   __progress: 1;
   snapshotKey: string;
   cursor: number;
-  imageNsfw: boolean;
   images: JobResultImage[];
 }
 
@@ -124,7 +123,6 @@ function parseProgress(result: string | null): JobProgress | null {
       __progress: 1,
       snapshotKey: obj.snapshotKey,
       cursor: Math.max(0, obj.cursor as number),
-      imageNsfw: Boolean(obj.imageNsfw),
       images: obj.images as JobResultImage[],
     };
   } catch {
@@ -146,79 +144,84 @@ async function saveProgress(jobId: bigint, progress: JobProgress): Promise<void>
   }
 }
 
-/** 全部图片审完：写结论、命中 NSFW 时标记文章、任务置 DONE */
+/** 汇总当前封面与图集的结果，整篇只更新一次。 */
 async function finishJob(
   jobId: bigint,
   articleId: bigint,
-  imageCount: number,
+  expectedUrls: string[],
   progress: JobProgress,
-  snapshot: { isNsfw: boolean; nsfwManual: boolean; updatedAt: Date },
 ): Promise<void> {
   const db = getDb();
   if (!db) return;
 
-  // 以任务结束时的人工结论为准，避免长任务中途改级后仍按旧分数标记整篇。
-  const locked = await db.mediaAsset.findMany({
-    where: { url: { in: progress.images.map((i) => i.url) }, moderationStatus: 'MANUAL' },
-    select: { url: true, exposure: true },
-  });
-  const overrides = new Map(locked.map((m) => [m.url, storedExposure(m.exposure)]));
-  for (const image of progress.images) {
-    const level = overrides.get(image.url);
-    if (level)
-      Object.assign(image, {
-        ok: true,
-        winner: 'MANUAL',
-        exposure: level,
-        isSafe: !isNsfwLevel(level),
-        score: undefined,
-      });
-  }
-  progress.imageNsfw = progress.images.some((i) => i.ok && !i.isSafe);
-  const summary = {
-    policyVersion: POLICY_VERSION,
-    images: progress.images,
-    imageCount,
-    nsfw: progress.imageNsfw,
-    safe: progress.images.every((x) => x.ok && x.isSafe),
-    at: new Date().toISOString(),
-  };
-
-  // 只有上次自动标记后未被改动的图集才允许自动解除。历史来源不明、人工指定、
-  // 识别不完整或图集为空时保留原有 NSFW 标志。
   await db.$transaction(async (tx) => {
+    // 与文章编辑及人工标记串行，使用提交时的图片集合与锁定状态。
+    await tx.$queryRaw`SELECT id FROM articles WHERE id = ${articleId} FOR UPDATE`;
+    const article = await tx.article.findUniqueOrThrow({
+      where: { id: articleId },
+      select: {
+        cover: true, isNsfw: true, nsfwManual: true, updatedAt: true,
+        images: { select: { url: true }, orderBy: [{ sort: 'asc' }, { id: 'asc' }] },
+      },
+    });
+    const currentUrls = articleModerationUrls(article);
+    if (JSON.stringify(currentUrls) !== JSON.stringify(expectedUrls)) {
+      throw new Error('审核期间文章图片已变更，需要重新审核');
+    }
+
+    const locked = await tx.mediaAsset.findMany({
+      where: { url: { in: currentUrls }, moderationStatus: 'MANUAL' },
+      select: { url: true, exposure: true },
+    });
+    const overrides = new Map(locked.map(item => [item.url, storedExposure(item.exposure)]));
+    const images = progress.images.map(image => {
+      const exposure = overrides.get(image.url);
+      if (!exposure && image.winner === 'MANUAL') {
+        return { ...image, ok: false, isSafe: false, error: '图片已解除人工锁定，需要重新审核' };
+      }
+      if (!exposure) return image;
+      return { ...image, ok: true, isSafe: !isNsfwLevel(exposure), exposure, winner: 'MANUAL', score: undefined, error: undefined };
+    });
+    const complete = expectedUrls.length === 0 || (
+      images.length === expectedUrls.length && images.every((image, index) => image.ok && image.url === expectedUrls[index])
+    );
+    const nsfw = images.some(image => image.ok && !image.isSafe);
+    const safe = complete && !nsfw;
     const prior = await tx.moderationJob.findFirst({
       where: { articleId, status: 'DONE' },
-      orderBy: { finishedAt: 'desc' },
-      select: { result: true },
+      orderBy: { id: 'desc' },
+      select: { id: true, result: true },
     });
     let autoMarkedAt: string | null = null;
     try {
       const previous = JSON.parse(prior?.result ?? 'null');
-      if (snapshot.isNsfw && previous?.autoMarkedAt === snapshot.updatedAt.toISOString())
+      if (!article.nsfwManual && article.isNsfw && previous?.autoMarkedAt === article.updatedAt.toISOString()) {
         autoMarkedAt = previous.autoMarkedAt;
+      }
     } catch {
-      /* 兼容没有来源标记的历史任务 */
+      /* 历史任务可能没有来源标记。 */
     }
-    const mark = progress.imageNsfw && !snapshot.isNsfw;
-    const clear =
-      autoMarkedAt && summary.safe && imageCount > 0 && progress.images.length === imageCount;
-    if (!snapshot.nsfwManual && (mark || clear)) {
-      const updatedAt = new Date();
-      const result = await tx.article.updateMany({
-        where: { id: articleId, updatedAt: snapshot.updatedAt, isNsfw: snapshot.isNsfw, nsfwManual: false },
-        data: { isNsfw: mark, updatedAt },
+    const mark = nsfw && !article.isNsfw;
+    const clear = Boolean(autoMarkedAt && safe && expectedUrls.length > 0);
+    if (complete && !article.nsfwManual && (!prior || prior.id < jobId) && (mark || clear)) {
+      const updated = await tx.article.update({
+        where: { id: articleId },
+        data: { isNsfw: mark },
+        select: { updatedAt: true },
       });
-      if (result.count !== 1) throw Error('审核期间文章已更新，重新检查');
-      autoMarkedAt = mark ? updatedAt.toISOString() : null;
+      autoMarkedAt = mark ? updated.updatedAt.toISOString() : null;
     }
+    const now = new Date();
     await tx.moderationJob.update({
       where: { id: jobId, status: 'RUNNING' },
       data: {
-        status: 'DONE',
-        result: JSON.stringify({ ...summary, autoMarkedAt }),
-        error: null,
-        finishedAt: new Date(),
+        status: complete ? 'DONE' : 'FAILED',
+        result: JSON.stringify({
+          policyVersion: POLICY_VERSION, images, imageCount: expectedUrls.length,
+          nsfw, safe, at: now.toISOString(), autoMarkedAt,
+        }),
+        error: complete ? null : '有图片未能完成审核，文章标记已保留',
+        finishedAt: now,
       },
     });
   });
@@ -247,10 +250,7 @@ async function runJob(jobId: bigint): Promise<void> {
         id: true,
         title: true,
         cover: true,
-        isNsfw: true,
-        nsfwManual: true,
-        updatedAt: true,
-        images: { select: { url: true }, orderBy: { sort: 'asc' } },
+        images: { select: { url: true }, orderBy: [{ sort: 'asc' }, { id: 'asc' }] },
       },
     });
     if (!article) throw new Error('文章不存在');
@@ -259,11 +259,11 @@ async function runJob(jobId: bigint): Promise<void> {
     const blurThreshold = await loadBlurThreshold();
     const moderationOptions = await loadModerationOptions();
     const nsfwLabels = await loadNsfwLabels(env.moderation.nsfwLabels);
-    // 浏览量变化也会刷新 updatedAt，按实际图片和审核策略判断是否能续跑。
+    // 按实际图片和审核策略决定是否续跑。
     const snapshotKey = createHash('sha256')
       .update(
         JSON.stringify([
-            POLICY_VERSION,
+          POLICY_VERSION,
           uniqueUrls,
           moderationOptions,
           nsfwLabels,
@@ -280,14 +280,14 @@ async function runJob(jobId: bigint): Promise<void> {
     const progress: JobProgress =
       saved && saved.snapshotKey === snapshotKey
         ? saved
-        : { __progress: 1, snapshotKey, cursor: 0, imageNsfw: false, images: [] };
+        : { __progress: 1, snapshotKey, cursor: 0, images: [] };
 
     if (uniqueUrls.length === 0) {
       // 没有图片：纯文字文章，跳过图片识别（nsfwpy 是图片识别服务）
       progress.images = [
         { url: '', ok: true, isSafe: true, exposure: 'SAFE', score: 0, violations: [] },
       ];
-      await finishJob(jobId, article.id, 0, progress, article);
+      await finishJob(jobId, article.id, uniqueUrls, progress);
       return;
     }
 
@@ -385,7 +385,7 @@ async function runJob(jobId: bigint): Promise<void> {
       return;
     }
 
-    await finishJob(jobId, article.id, uniqueUrls.length, progress, article);
+    await finishJob(jobId, article.id, uniqueUrls, progress);
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const current = await db.moderationJob.findUnique({

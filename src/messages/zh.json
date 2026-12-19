@@ -568,14 +568,31 @@
       "welcome": "欢迎来到管理后台"
     },
     "stats": {
+      "siteTitle": "站点统计",
+      "published": "已发布图集",
+      "images": "图集图片",
+      "cosers": "收录 Coser",
+      "characters": "收录角色",
       "totalUsers": "用户总数",
       "totalUsersDesc": "平台注册用户",
       "totalArticles": "文章总数",
-      "totalArticlesDesc": "已发布文章",
+      "totalArticlesDesc": "所有状态的图集",
       "totalWorks": "作品总数",
       "totalWorksDesc": "平台收录作品",
       "totalOrders": "订单总数",
       "totalOrdersDesc": "交易订单"
+    },
+    "traffic": {
+      "title": "访问统计",
+      "description": "近 14 天的页面访问趋势，按北京时间统计。",
+      "todayViews": "今日浏览量",
+      "todayVisitors": "今日独立浏览器",
+      "periodViews": "近 14 天浏览量",
+      "date": "日期",
+      "views": "浏览量",
+      "visitors": "独立浏览器",
+      "notes": "同一浏览器在同一天计一次独立访问。数据从功能启用后开始累计。",
+      "unavailable": "访问统计暂不可用。"
     },
     "quickActions": {
       "title": "快速操作",

@@ -120,7 +120,7 @@ const STATUS_OPTIONS = [
       data-msg-failed={t('admin.operationFailed')}
       data-msg-upload={t('toast.uploadFailed')}
       data-success-url={localizePath('/dashboard/articles', locale)}
-      class="grid gap-6 lg:grid-cols-3"
+      class="grid gap-6 pb-20 lg:grid-cols-3"
     >
       {/* -------------------------------------------------- 主列 */}
       <div class="space-y-6 lg:col-span-2">
@@ -392,7 +392,10 @@ const STATUS_OPTIONS = [
           </CardContent>
         </Card>
 
-        <Button type="submit" class="w-full">
+        <Button
+          type="submit"
+          class="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 w-auto shadow-lg sm:left-auto sm:right-6 sm:min-w-36"
+        >
           <Icon name="save" size={16} class="mr-2" />
           {t('admin.save')}
         </Button>

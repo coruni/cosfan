@@ -9,6 +9,7 @@
  */
 import { cacheInvalidate } from '../cache';
 import { getDb } from '../db/client';
+import { enqueueArticleModeration } from '../moderation/queue';
 import type { Prisma } from '@/generated/prisma/client';
 import {
   decideExposure,
@@ -318,19 +319,20 @@ export async function updateMedia(
   }
   if (Object.keys(patch).length === 0) return false;
   try {
-    await db.$transaction(async (tx) => {
-      const { url } = await tx.mediaAsset.update({
-        where: { id: BigInt(id) }, data: patch, select: { url: true },
-      });
-      // 同一张图可能被多篇文章引用。降级时保留文章标记，避免覆盖人工标记或其他敏感图。
-      if (data.exposure && isNsfwLevel(data.exposure)) {
-        await tx.article.updateMany({
-          where: { isNsfw: false, nsfwManual: false, OR: [{ cover: url }, { images: { some: { url } } }] },
-          data: { isNsfw: true },
-        });
-      }
+    const { url } = await db.mediaAsset.update({
+      where: { id: BigInt(id) }, data: patch, select: { url: true },
     });
-    if (data.exposure !== undefined) await cacheInvalidate('article:');
+    if (data.exposure !== undefined) {
+      await cacheInvalidate('article:');
+      const articles = await db.article.findMany({
+        where: {
+          status: { in: ['PUBLISHED', 'PENDING'] },
+          OR: [{ cover: url }, { images: { some: { url } } }],
+        },
+        select: { id: true },
+      });
+      for (const article of articles) await enqueueArticleModeration(Number(article.id));
+    }
     return true;
   } catch (error) {
     console.warn('[media] 更新失败', id, error);

@@ -51,6 +51,7 @@ export const AnyNull = runtime.AnyNull
 
 
 export const ModelName = {
+  SiteVisitDaily: 'SiteVisitDaily',
   User: 'User',
   Role: 'Role',
   Permission: 'Permission',
@@ -98,6 +99,15 @@ export const TransactionIsolationLevel = runtime.makeStrictEnum({
 } as const)
 
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
+
+
+export const SiteVisitDailyScalarFieldEnum = {
+  day: 'day',
+  visitor: 'visitor',
+  views: 'views'
+} as const
+
+export type SiteVisitDailyScalarFieldEnum = (typeof SiteVisitDailyScalarFieldEnum)[keyof typeof SiteVisitDailyScalarFieldEnum]
 
 
 export const UserScalarFieldEnum = {

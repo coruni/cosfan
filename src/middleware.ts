@@ -27,6 +27,7 @@ import { stripLocale } from '@/lib/i18n';
 import { resolveDeviceId } from '@/lib/auth/session';
 import { startModerationWorker } from '@/lib/moderation';
 import { ensureDefaultConfigsOnce } from '@/lib/config/bootstrap';
+import { isPageVisit, recordPageVisit } from '@/lib/site-stats';
 
 function detectLocale(pathname: string): { locale: Locale; bare: string } {
   const segments = pathname.split('/').filter(Boolean);
@@ -63,7 +64,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   };
 
   // 预置 device_id（与旧版中间件行为一致）
-  resolveDeviceId(context.cookies);
+  const deviceId = resolveDeviceId(context.cookies);
 
   // 惰性启动内容审核后台 worker（幂等，仅首个请求真正启动一次；
   // 未配置 NSFWPY_URL 时内部直接返回，不产生任何开销）
@@ -114,10 +115,16 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   // 非默认语言：重写内部路径，复用同一份页面组件（浏览器地址不变）
+  const track = !context.locals.pageVisitTracking && isPageVisit(context.request, route);
+  if (track) context.locals.pageVisitTracking = true;
   const response =
     locale === DEFAULT_LOCALE
       ? await next()
       : await context.rewrite(`${bare === '/' ? '/' : bare}${url.search}`);
+
+  if (track && response.ok && response.headers.get('Content-Type')?.startsWith('text/html')) {
+    await recordPageVisit(deviceId);
+  }
 
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
     response.headers.set(key, value);

@@ -11,6 +11,15 @@ datasource db {
   provider = "postgresql"
 }
 
+model SiteVisitDaily {
+  day     DateTime @db.Date
+  visitor String   @db.VarChar(64)
+  views   Int      @default(1)
+
+  @@id([day, visitor])
+  @@map("site_visit_daily")
+}
+
 // ---------------------------------------------------------------- 账号与权限
 
 model User {

@@ -397,6 +397,7 @@ type FieldRefInputType<Model, FieldType> = Model extends never ? never : FieldRe
 
 
 export const ModelName = {
+  SiteVisitDaily: 'SiteVisitDaily',
   User: 'User',
   Role: 'Role',
   Permission: 'Permission',
@@ -443,10 +444,84 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "user" | "role" | "permission" | "userRole" | "rolePermission" | "session" | "category" | "work" | "character" | "article" | "articleImage" | "download" | "tag" | "articleTag" | "comment" | "articleLike" | "favorite" | "browseHistory" | "order" | "payment" | "walletTransaction" | "config" | "banner" | "report" | "invite" | "pointsActivity" | "message" | "moderationJob" | "mediaAsset" | "emailChallenge" | "pointsEntry"
+    modelProps: "siteVisitDaily" | "user" | "role" | "permission" | "userRole" | "rolePermission" | "session" | "category" | "work" | "character" | "article" | "articleImage" | "download" | "tag" | "articleTag" | "comment" | "articleLike" | "favorite" | "browseHistory" | "order" | "payment" | "walletTransaction" | "config" | "banner" | "report" | "invite" | "pointsActivity" | "message" | "moderationJob" | "mediaAsset" | "emailChallenge" | "pointsEntry"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
+    SiteVisitDaily: {
+      payload: Prisma.$SiteVisitDailyPayload<ExtArgs>
+      fields: Prisma.SiteVisitDailyFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.SiteVisitDailyFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.SiteVisitDailyFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload>
+        }
+        findFirst: {
+          args: Prisma.SiteVisitDailyFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.SiteVisitDailyFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload>
+        }
+        findMany: {
+          args: Prisma.SiteVisitDailyFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload>[]
+        }
+        create: {
+          args: Prisma.SiteVisitDailyCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload>
+        }
+        createMany: {
+          args: Prisma.SiteVisitDailyCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.SiteVisitDailyCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload>[]
+        }
+        delete: {
+          args: Prisma.SiteVisitDailyDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload>
+        }
+        update: {
+          args: Prisma.SiteVisitDailyUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload>
+        }
+        deleteMany: {
+          args: Prisma.SiteVisitDailyDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.SiteVisitDailyUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.SiteVisitDailyUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload>[]
+        }
+        upsert: {
+          args: Prisma.SiteVisitDailyUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$SiteVisitDailyPayload>
+        }
+        aggregate: {
+          args: Prisma.SiteVisitDailyAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateSiteVisitDaily>
+        }
+        groupBy: {
+          args: Prisma.SiteVisitDailyGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SiteVisitDailyGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.SiteVisitDailyCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.SiteVisitDailyCountAggregateOutputType> | number
+        }
+      }
+    }
     User: {
       payload: Prisma.$UserPayload<ExtArgs>
       fields: Prisma.UserFieldRefs
@@ -2780,6 +2855,15 @@ export const TransactionIsolationLevel = runtime.makeStrictEnum({
 export type TransactionIsolationLevel = (typeof TransactionIsolationLevel)[keyof typeof TransactionIsolationLevel]
 
 
+export const SiteVisitDailyScalarFieldEnum = {
+  day: 'day',
+  visitor: 'visitor',
+  views: 'views'
+} as const
+
+export type SiteVisitDailyScalarFieldEnum = (typeof SiteVisitDailyScalarFieldEnum)[keyof typeof SiteVisitDailyScalarFieldEnum]
+
+
 export const UserScalarFieldEnum = {
   id: 'id',
   username: 'username',
@@ -3232,16 +3316,16 @@ export type NullsOrder = (typeof NullsOrder)[keyof typeof NullsOrder]
 
 
 /**
- * Reference to a field of type 'BigInt'
+ * Reference to a field of type 'DateTime'
  */
-export type BigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt'>
+export type DateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DateTime'>
     
 
 
 /**
- * Reference to a field of type 'BigInt[]'
+ * Reference to a field of type 'DateTime[]'
  */
-export type ListBigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt[]'>
+export type ListDateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DateTime[]'>
     
 
 
@@ -3260,20 +3344,6 @@ export type ListStringFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaMod
 
 
 /**
- * Reference to a field of type 'Decimal'
- */
-export type DecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal'>
-    
-
-
-/**
- * Reference to a field of type 'Decimal[]'
- */
-export type ListDecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal[]'>
-    
-
-
-/**
  * Reference to a field of type 'Int'
  */
 export type IntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Int'>
@@ -3288,23 +3358,37 @@ export type ListIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel,
 
 
 /**
+ * Reference to a field of type 'BigInt'
+ */
+export type BigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt'>
+    
+
+
+/**
+ * Reference to a field of type 'BigInt[]'
+ */
+export type ListBigIntFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'BigInt[]'>
+    
+
+
+/**
+ * Reference to a field of type 'Decimal'
+ */
+export type DecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal'>
+    
+
+
+/**
+ * Reference to a field of type 'Decimal[]'
+ */
+export type ListDecimalFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Decimal[]'>
+    
+
+
+/**
  * Reference to a field of type 'Boolean'
  */
 export type BooleanFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'Boolean'>
-    
-
-
-/**
- * Reference to a field of type 'DateTime'
- */
-export type DateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DateTime'>
-    
-
-
-/**
- * Reference to a field of type 'DateTime[]'
- */
-export type ListDateTimeFieldRefInput<$PrismaModel> = FieldRefInputType<$PrismaModel, 'DateTime[]'>
     
 
 
@@ -3472,6 +3556,7 @@ export interface PrismaClientOptionsWithAdapter extends PrismaClientBaseOptions 
  */
 export type PrismaClientOptions = PrismaClientOptionsWithAccelerateUrl | PrismaClientOptionsWithAdapter
 export type GlobalOmitConfig = {
+  siteVisitDaily?: Prisma.SiteVisitDailyOmit
   user?: Prisma.UserOmit
   role?: Prisma.RoleOmit
   permission?: Prisma.PermissionOmit
