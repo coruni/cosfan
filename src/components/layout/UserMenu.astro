@@ -37,7 +37,7 @@ const canEnterDashboard = isAdmin(user);
       </Button>
     </div>
   ) : variant === 'sidebar' ? (
-    <DropdownMenu align="start" width="w-56">
+    <DropdownMenu align="start" width="w-56" rootClass="block w-full">
       <Button slot="trigger" variant="ghost" class="w-full justify-start gap-2" data-dropdown-trigger>
         <Avatar src={user.avatar} alt={displayName} fallback={initial} class="h-6 w-6" />
         <span class="truncate">{displayName}</span>

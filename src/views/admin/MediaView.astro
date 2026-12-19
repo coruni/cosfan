@@ -47,11 +47,13 @@ const [{ list, stats }, bake] = await Promise.all([
 const reviewIds = [...new Set(list.data.filter(m=>!m.isBaked&&m.articleId).map(m=>m.articleId))];
 const reasons: Record<string, string> = isZh ? {
   buttocksOnly:'仅露臀，按擦边处理', sensitiveTop:'按得分最高的敏感裸露部位分级',
+  breastOnly:'仅检出胸部裸露（可能只是内衣），无法证明露点，按擦边处理',
   top:'采用主模型最高分类，未取得相关部位结果',missing:'主模型无有效分类',consistent:'部位遮挡与主模型结果相符',coveredTop:'遮挡类别得分最高，按擦边处理',cross:'主模型判为敏感，按最高分部位分级',conflict:'两模型结果冲突，需人工复核',
   primary:'主模型分类',corroborated:'多项敏感信号相互印证',uncertain:'证据不足或冲突，需人工复核',
   intimate:'高分私密部位检测',partial:'高分局部裸露检测',covered:'检测到遮挡，未检出冲突证据',
 } : {
   buttocksOnly:'Buttocks only, classified as suggestive', sensitiveTop:'Highest scoring sensitive exposure',
+  breastOnly:'Breast exposure only (may be lingerie); no nipple evidence, classified as suggestive',
   top:'Primary winner only',missing:'No valid primary class',consistent:'Covered evidence supports primary result',coveredTop:'Covered detection wins',cross:'Sensitive content graded by leading detection',conflict:'Models disagree, review needed',
   primary:'Primary classifier',corroborated:'Multiple supporting signals',uncertain:'Insufficient or conflicting evidence',
   intimate:'Strong intimate detection',partial:'Strong partial detection',covered:'Covered with no conflicting detections',

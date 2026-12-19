@@ -28,7 +28,8 @@ test('reported scores require protection even without the second model', () => {
     FEMALE_BREAST_COVERED: 0.3595,
   };
   const result = decide(scores, detections);
-  assert.equal(result.exposure, 'PARTIAL');
+  assert.equal(result.exposure, 'EXPLICIT');
+  assert.equal(result.winner, 'FEMALE_GENITALIA_EXPOSED');
   assert.equal(result.reason, 'sensitiveTop');
   assert.equal(result.nsfw, true);
   assert.equal(isBakeEligible(result.exposure, 'PARTIAL'), true);
@@ -95,7 +96,7 @@ test('buttocks alone are suggestive, regardless of primary winner', () => {
 });
 
 test('exposed nipples and genitals stay NSFW even behind higher scoring non-sensitive labels', () => {
-  for (const label of ['FEMALE_BREAST_EXPOSED', 'MALE_BREAST_EXPOSED', 'nipple', 'NIPPLE_EXPOSED', 'pussy', 'FEMALE_GENITALIA_EXPOSED']) {
+  for (const label of ['nipple', 'NIPPLE_EXPOSED', 'pussy', 'FEMALE_GENITALIA_EXPOSED', 'MALE_GENITALIA_EXPOSED', 'ANUS_EXPOSED']) {
     for (const scores of [{ neutral: 0.99 }, { sexy: 0.8 }, { porn: 0.98 }, { hentai: 0.7 }]) {
       for (const extra of [{}, { BUTTOCKS_EXPOSED: 0.98, FEMALE_BREAST_COVERED: 0.99 }]) {
         const result = decide(scores, { ...extra, [label]: 0.4 });
@@ -103,6 +104,27 @@ test('exposed nipples and genitals stay NSFW even behind higher scoring non-sens
         assert.equal(result.winner, label.toUpperCase());
         assert.equal(isBakeEligible(result.exposure, 'PARTIAL'), true);
       }
+    }
+  }
+});
+
+test('breast exposure alone is suggestive, not NSFW (NudeNet has no nipple class)', () => {
+  for (const label of ['FEMALE_BREAST_EXPOSED', 'MALE_BREAST_EXPOSED']) {
+    // 只有胸部裸露：穿内衣/比基尼也会命中，单独存在时按擦边处理
+    for (const scores of [{ neutral: 0.99 }, { sexy: 0.8 }, { neutral: 0.7, sexy: 0.3 }]) {
+      for (const extra of [{}, { BUTTOCKS_EXPOSED: 0.2 }, { FEMALE_BREAST_COVERED: 0.2 }]) {
+        const result = decide(scores, { ...extra, [label]: 0.4 });
+        assert.equal(result.exposure, 'SUGGESTIVE');
+        assert.equal(result.nsfw, false);
+        assert.equal(isBakeEligible(result.exposure, 'PARTIAL'), false);
+      }
+    }
+    // 主模型明确裸露时相互印证，保持 NSFW
+    for (const scores of [{ porn: 0.98 }, { hentai: 0.7 }]) {
+      const result = decide(scores, { [label]: 0.4 });
+      assert.equal(result.exposure, 'EXPLICIT');
+      assert.equal(result.reason, 'corroborated');
+      assert.equal(result.nsfw, true);
     }
   }
 });
@@ -121,7 +143,10 @@ test('same ordering at different scales and ties produce stable results', () => 
     const covered = { FEMALE_BREAST_COVERED: 0.6 * scale };
     assert.equal(decide(scores, covered).exposure, 'SUGGESTIVE');
     assert.equal(decide(scores, covered).nsfw, false);
-    assert.equal(decide(scores, { ...covered, FEMALE_BREAST_EXPOSED: 0.7 * scale }).exposure, 'PARTIAL');
+    // 胸部裸露（近似标签）在主模型明确裸露时保留明确裸露
+    const breast = decide(scores, { ...covered, FEMALE_BREAST_EXPOSED: 0.7 * scale });
+    assert.equal(breast.exposure, 'EXPLICIT');
+    assert.equal(breast.reason, 'corroborated');
     assert.equal(
       decide(scores, { ...covered, FEMALE_BREAST_EXPOSED: 0.6 * scale, FEMALE_GENITALIA_EXPOSED: 0.6 * scale }).exposure,
       'EXPLICIT',

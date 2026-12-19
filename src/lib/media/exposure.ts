@@ -1,5 +1,5 @@
 /** 图片分级采用固定策略，后台仅保留类别映射与展示方式。 */
-export const POLICY_VERSION = 6;
+export const POLICY_VERSION = 7;
 import type { ModerationViolation } from '../moderation/categories';
 
 export const EXPOSURE_LEVELS = [
@@ -220,16 +220,24 @@ const anatomy: Record<string, ExposureLevel> = {
   MALE_GENITALIA_EXPOSED: 'EXPLICIT',
   ANUS_EXPOSED: 'EXPLICIT',
   PUSSY: 'EXPLICIT',
-  FEMALE_BREAST_EXPOSED: 'PARTIAL',
-  MALE_BREAST_EXPOSED: 'PARTIAL',
+  // 只有明确的乳头标签才作为露点证据。NudeNet 3.4.2 的类别集里没有乳头类标签，
+  // 这里保留是为了兼容其它会输出露点类别的部位模型（NudeNet 不会命中）。
   NIPPLE: 'PARTIAL',
   NIPPLE_EXPOSED: 'PARTIAL',
+  // 胸部裸露只是近似标签：NudeNet 的 FEMALE_BREAST_EXPOSED 表示该区域没有整片衣物遮挡，
+  // 只穿内衣/比基尼也可能命中，无法证明乳头实际可见，因此单独命中只算擦边（非 NSFW）。
+  FEMALE_BREAST_EXPOSED: 'SUGGESTIVE',
+  MALE_BREAST_EXPOSED: 'SUGGESTIVE',
   BUTTOCKS_EXPOSED: 'SUGGESTIVE',
   FEMALE_BREAST_COVERED: 'SUGGESTIVE',
   BUTTOCKS_COVERED: 'SUGGESTIVE',
   FEMALE_GENITALIA_COVERED: 'SUGGESTIVE',
+  MALE_GENITALIA_COVERED: 'SUGGESTIVE',
   ANUS_COVERED: 'SUGGESTIVE',
 };
+
+/** 只能说明部位未被整体遮挡、无法证明露点的近似标签（典型：仅穿内衣） */
+const APPROXIMATE_EXPOSURE = new Set(['FEMALE_BREAST_EXPOSED', 'MALE_BREAST_EXPOSED']);
 
 export function decideExposure(
   scores: Record<string, number>,
@@ -264,6 +272,13 @@ export function decideExposure(
   if (!cls.winner) return decision('REVIEW', 'missing');
   if (!detector) return decision(cls.exposure, 'top');
   const sensitive = cls.exposure === 'EXPLICIT' || cls.exposure === 'PARTIAL';
+  // 近似标签（胸部无整片遮挡，可能只是内衣）单独出现不判 NSFW：
+  // 主模型明确裸露时两者相互印证保留原等级，其余情况一律按擦边处理。
+  if (APPROXIMATE_EXPOSURE.has(detector.winner)) {
+    if (cls.exposure === 'EXPLICIT') return decision('EXPLICIT', 'corroborated');
+    if (cls.exposure === 'PARTIAL') return decision('PARTIAL', 'consistent');
+    return decision('SUGGESTIVE', 'breastOnly', true);
+  }
   if (detector.winner === 'BUTTOCKS_EXPOSED') return decision('SUGGESTIVE', 'buttocksOnly', true);
   if (detector.exposure === 'SUGGESTIVE') {
     if (sensitive) return decision('SUGGESTIVE', 'coveredTop', true);
