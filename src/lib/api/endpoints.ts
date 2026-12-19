@@ -21,8 +21,6 @@ import {
   registerMediaAsset,
   registerMediaBatch,
   resolveBakedMap,
-  loadBlurThreshold,
-  isBakeEligible,
   optimizeUploadImage,
 } from '../media';
 import { storeImage } from '../storage';
@@ -131,7 +129,7 @@ function articleQueryKey(prefix: string, query: object): string {
  *
  * NSFW 可见性（这里曾是 bug 源头）：
  * - `nsfw=1` → 只要 NSFW；`nsfw=0` → 只要非 NSFW（显式筛选优先）；
- * - 未指定 → **已登录用户看全部**（图片由 applyNsfwBlurCovers 按「显示敏感内容」
+ * - 未指定 → **已登录用户看全部**（图片由 applyNsfwMedia 按「显示敏感内容」
  *   偏好决定原图 / 烘焙模糊图），匿名访客只看非 NSFW（年龄门槛）。
  *
  * 早前无论是否登录都强制 `isNsfw=false`，导致审核标记过的文章从列表、
@@ -234,7 +232,7 @@ export async function getArticles(
     const articles = rows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
     // 列表页封面同样要走烘焙替换：早前列表封面一直是原图，
     // 没开启「显示敏感内容」也能在列表里看到敏感图的原图封面。
-    await applyNsfwBlurCovers(articles, auth);
+    await applyNsfwMedia(articles, auth);
     return paged(articles, total, page, limit);
   };
 
@@ -243,87 +241,41 @@ export async function getArticles(
   return cached(articleQueryKey(cacheKey.articleList(''), query), 60, loader);
 }
 
-/**
- * 详情页图片按「显示敏感内容」偏好决定原图 / 烘焙模糊图。
- * - 登录用户：读其 nsfwView 偏好；为 true（已开启）则原图直出
- * - 未登录 / 关闭：命中烘焙阈值（且已生成模糊派生图）的图片，用派生图替换原图
- *
- * 覆盖**图集 + 封面**。
- * 早前只把 article.images 交给 resolveBakedMap，而封面通常不在图集里，
- * 于是 bakedMap 里查不到封面 → 封面永远显示原图（没开启「显示敏感内容」也能看到原图封面）。
- */
-async function applyNsfwBlur(article: Article, auth?: AuthContext): Promise<void> {
-  const images = article.images ?? [];
-  let allowOriginal = false;
-  if (auth?.token) {
-    const cfg = (await getUserConfig(auth)) as Record<string, unknown>;
-    allowOriginal = cfg.nsfwView === true;
-  }
-  if (allowOriginal) return;
-
-  const threshold = await loadBlurThreshold();
-  if (threshold === 'OFF') return;
-
-  // 封面与图集一起查 —— 漏掉封面就等于封面没做替换
-  const targets = [...images];
-  if (article.cover && !targets.includes(article.cover)) targets.push(article.cover);
-  const bakedMap = await resolveBakedMap(targets);
-  if (bakedMap.size === 0) return;
-
-  const blurred: string[] = [];
-  const mapped = images.map((src) => {
-    const entry = bakedMap.get(src);
-    // 仅当原图暴露等级达到当前阈值时才用模糊图（阈值调高后旧模糊图不再生效）
-    if (entry && isBakeEligible(entry.exposure, threshold)) {
-      blurred.push(entry.bakedUrl);
-      return entry.bakedUrl;
-    }
-    return src;
-  });
-  article.images = mapped;
-
-  let coverBlurred = false;
-  const coverEntry = article.cover ? bakedMap.get(article.cover) : undefined;
-  if (article.cover && coverEntry && isBakeEligible(coverEntry.exposure, threshold)) {
-    article.cover = coverEntry.bakedUrl;
-    coverBlurred = true;
-  }
-  // 封面被模糊时也要提示（否则页面看着像没做处理）
-  article.nsfwBlurred = blurred.length > 0 || coverBlurred;
-  article.blurredImages = blurred;
+async function allowsOriginalNsfwImages(auth?: AuthContext): Promise<boolean> {
+  return Boolean(auth?.token && (await getUserConfig(auth)).nsfwView === true);
 }
 
-/**
- * 列表页（首页 / 发现 / 搜索 / NSFW 分区 …）的封面替换。
- *
- * 列表页只显示封面，不显示图集，所以只替换 cover。
- * 一次 resolveBakedMap 查全部封面，避免每篇文章一次查询。
- */
-async function applyNsfwBlurCovers(articles: Article[], auth?: AuthContext): Promise<void> {
-  if (articles.length === 0) return;
+/** 列表和详情统一替换图片，未生成烘焙图时使用占位图。 */
+async function applyNsfwMedia(
+  articles: Article[],
+  auth?: AuthContext,
+  allowOriginal?: boolean,
+): Promise<void> {
+  if (articles.length === 0 || (allowOriginal ?? await allowsOriginalNsfwImages(auth))) return;
 
-  let allowOriginal = false;
-  if (auth?.token) {
-    const cfg = (await getUserConfig(auth)) as Record<string, unknown>;
-    allowOriginal = cfg.nsfwView === true;
+  const targets = new Set<string>();
+  for (const article of articles) {
+    if (article.cover) targets.add(article.cover);
+    for (const image of article.images ?? []) targets.add(image);
   }
-  if (allowOriginal) return;
-
-  const threshold = await loadBlurThreshold();
-  if (threshold === 'OFF') return;
-
-  const covers = articles.map((a) => a.cover).filter((c): c is string => Boolean(c));
-  if (covers.length === 0) return;
-
-  const bakedMap = await resolveBakedMap(covers);
-  if (bakedMap.size === 0) return;
+  const media = await resolveBakedMap([...targets]);
 
   for (const article of articles) {
-    if (!article.cover) continue;
-    const entry = bakedMap.get(article.cover);
-    if (entry && isBakeEligible(entry.exposure, threshold)) {
-      article.cover = entry.bakedUrl;
-    }
+    const blurred: string[] = [];
+    const displayUrl = (src: string): string => {
+      const asset = media.get(src);
+      if (!article.isNsfw && !(asset && isNsfwLevel(asset.exposure))) return src;
+      return asset?.bakedUrl ?? '/logo.png';
+    };
+    article.images = (article.images ?? []).map((src) => {
+      const displayed = displayUrl(src);
+      if (displayed !== src) blurred.push(displayed);
+      return displayed;
+    });
+    const originalCover = article.cover;
+    if (originalCover) article.cover = displayUrl(originalCover);
+    article.nsfwBlurred = blurred.length > 0 || originalCover !== article.cover;
+    article.blurredImages = blurred;
   }
 }
 
@@ -349,8 +301,8 @@ export async function getArticle(
     if (row.isNsfw && !auth?.token) return null;
     const flags = await personalFlags(auth, [row.id]);
     const article = M.mapArticle(row, flags.get(articleId)) as Article;
-    // 按用户「显示敏感内容」偏好决定详情页原图 / 烘焙模糊图（仅详情页，列表封面不动）
-    await applyNsfwBlur(article, auth);
+    // 按用户「显示敏感内容」偏好决定详情页原图 / 烘焙模糊图
+    await applyNsfwMedia([article], auth);
     return article;
   };
 
@@ -407,40 +359,38 @@ export async function getArticleRecommendations(
   // 登录用户可见 NSFW，匿名不可见 —— 结果不同，缓存键必须分开，
   // 否则匿名请求会把「只有登录用户该看到的列表」写进缓存给所有人。
   const allowNsfw = Boolean(auth?.token);
-  return cached(
-    cacheKey.articleRelated(`recommend-${articleId}-${allowNsfw ? 'all' : 'sfw'}`),
-    120,
-    async () => {
-      const source = await db.article.findUnique({
-        where: { id: BigInt(articleId) },
-        select: { coserId: true, workId: true },
-      });
-      if (!source) return [];
+  const loader = async () => {
+    const source = await db.article.findUnique({
+      where: { id: BigInt(articleId) },
+      select: { coserId: true, workId: true },
+    });
+    if (!source) return [];
 
-      const rows = await db.article.findMany({
-        where: {
-          status: 'PUBLISHED',
-          ...(allowNsfw ? {} : { isNsfw: false }),
-          id: { not: BigInt(articleId) },
-          OR: [
-            source.coserId ? { coserId: source.coserId } : undefined,
-            source.workId ? { workId: source.workId } : undefined,
-          ].filter(Boolean) as object[],
-        },
-        include: ARTICLE_INCLUDE,
-        orderBy: { views: 'desc' },
-        take: 8,
-      });
+    const rows = await db.article.findMany({
+      where: {
+        status: 'PUBLISHED',
+        ...(allowNsfw ? {} : { isNsfw: false }),
+        id: { not: BigInt(articleId) },
+        OR: [
+          source.coserId ? { coserId: source.coserId } : undefined,
+          source.workId ? { workId: source.workId } : undefined,
+        ].filter(Boolean) as object[],
+      },
+      include: ARTICLE_INCLUDE,
+      orderBy: { views: 'desc' },
+      take: 8,
+    });
 
-      const flags = await personalFlags(
-        auth,
-        rows.map((row) => row.id),
-      );
-      const articles = rows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
-      await applyNsfwBlurCovers(articles, auth);
-      return articles;
-    },
-  );
+    const flags = await personalFlags(
+      auth,
+      rows.map((row) => row.id),
+    );
+    const articles = rows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
+    await applyNsfwMedia(articles, auth);
+    return articles;
+  };
+  if (auth?.token) return loader();
+  return cached(cacheKey.articleRelated(`recommend-${articleId}-sfw-protected`), 120, loader);
 }
 
 export async function getArticleRelated(
@@ -497,7 +447,7 @@ export async function getArticleRelated(
 
   const sameCharacter = characterRows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
   const sameWork = workRows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
-  await Promise.all([applyNsfwBlurCovers(sameCharacter, auth), applyNsfwBlurCovers(sameWork, auth)]);
+  await Promise.all([applyNsfwMedia(sameCharacter, auth), applyNsfwMedia(sameWork, auth)]);
 
   return { sameCharacter, sameWork };
 }
@@ -544,7 +494,7 @@ export async function searchArticles(
   );
   const articles = rows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
   // 封面同样要按「显示敏感内容」偏好决定原图 / 烘焙图
-  await applyNsfwBlurCovers(articles, auth);
+  await applyNsfwMedia(articles, auth);
   return paged(articles, total, page, limit);
 }
 
@@ -593,7 +543,9 @@ export async function getHomeFeed(auth?: AuthContext): Promise<HomeFeed> {
   if (!db) return EMPTY_HOME_FEED;
 
   const allowNsfw = Boolean(auth?.token);
-  return cached(`article:home-feed:${allowNsfw ? 'all' : 'sfw'}`, 60, async () => {
+  const allowOriginal = await allowsOriginalNsfwImages(auth);
+  const audience = allowNsfw ? (allowOriginal ? 'original' : 'protected') : 'anonymous';
+  return cached(`article:home-feed:${audience}`, 60, async () => {
     const where = allowNsfw ? { status: 'PUBLISHED' } : { status: 'PUBLISHED', isNsfw: false };
 
     const [hotRows, latestRows, coserRows, workRows, articleCount, sums, coserCount, workCount] =
@@ -632,11 +584,7 @@ export async function getHomeFeed(auth?: AuthContext): Promise<HomeFeed> {
     const ranked = hotRows.slice(1, 11).map((row) => M.mapArticle(row));
     const latest = latestRows.map((row) => M.mapArticle(row));
     // 首页封面同样按「显示敏感内容」偏好做原图 / 烘焙图替换
-    await Promise.all([
-      spotlight ? applyNsfwBlurCovers([spotlight], auth) : Promise.resolve(),
-      applyNsfwBlurCovers(ranked, auth),
-      applyNsfwBlurCovers(latest, auth),
-    ]);
+    await applyNsfwMedia([...(spotlight ? [spotlight] : []), ...ranked, ...latest], auth, allowOriginal);
 
     return {
       spotlight,
@@ -1416,12 +1364,9 @@ export async function getBrowseHistory(
     db.browseHistory.count({ where }),
   ]);
 
-  return paged(
-    rows.filter((row) => row.article).map((row) => M.mapArticle(row.article)),
-    total,
-    page,
-    limit,
-  );
+  const articles = rows.filter((row) => row.article).map((row) => M.mapArticle(row.article));
+  await applyNsfwMedia(articles, auth);
+  return paged(articles, total, page, limit);
 }
 
 /**
@@ -1595,12 +1540,9 @@ async function articlesByJoin(
       }),
       db.articleLike.count({ where }),
     ]);
-    return paged(
-      rows.map((row) => M.mapArticle(row.article, { isLiked: true })),
-      total,
-      page,
-      limit,
-    );
+    const articles = rows.map((row) => M.mapArticle(row.article, { isLiked: true }));
+    await applyNsfwMedia(articles, auth);
+    return paged(articles, total, page, limit);
   }
 
   const where = { userId: BigInt(userId), article: { status: 'PUBLISHED' } };
@@ -1614,12 +1556,9 @@ async function articlesByJoin(
     }),
     db.favorite.count({ where }),
   ]);
-  return paged(
-    rows.map((row) => M.mapArticle(row.article, { isFavorited: true })),
-    total,
-    page,
-    limit,
-  );
+  const articles = rows.map((row) => M.mapArticle(row.article, { isFavorited: true }));
+  await applyNsfwMedia(articles, auth);
+  return paged(articles, total, page, limit);
 }
 
 export async function getLikedArticles(

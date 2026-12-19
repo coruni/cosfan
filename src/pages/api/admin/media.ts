@@ -4,7 +4,7 @@ import { createTranslator } from '@/lib/i18n';
 import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
 import { listMedia, updateMedia, deleteMedia, getMedia, mediaStats, EXPOSURE_LEVELS } from '@/lib/media';
-import { ensureBakedBatch, bakeCoverageStats, isBakeEligible, isExposureJudged, loadBlurThreshold } from '@/lib/media';
+import { enqueueBake, ensureBakedBatch, bakeCoverageStats, isBakeEligible, isExposureJudged, loadBlurThreshold, isNsfwLevel } from '@/lib/media';
 import { getDb } from '@/lib/db/client';
 
 export const prerender = false;
@@ -123,6 +123,10 @@ export async function POST(context: APIContext): Promise<Response> {
       return json({ ok: false, message: '非法暴露等级' }, 422);
     }
     const ok = await updateMedia(id, { exposure });
+    if (ok && isNsfwLevel(exposure)) {
+      const item = await getMedia(id);
+      if (item && !item.isBaked) void enqueueBake(item.url, item.articleId);
+    }
     return ok ? json({ ok: true, message: '已更新暴露等级' }) : json({ ok: false, message: t('admin.operationFailed') }, 400);
   }
 

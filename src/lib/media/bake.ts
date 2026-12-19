@@ -4,7 +4,7 @@
  * 背景：成人向图片在「用户未开启 NSFW 查看」时不应直接暴露原图，
  * 而是展示一张打过模糊的派生图（baked = 烘焙产物）。是否生成模糊图由
  * 站点配置 `content_nsfw_blur_min_exposure` 决定阈值：
- *   OFF        —— 不生成（全部展示原图）
+ *   OFF        —— 不生成
  *   PARTIAL    —— 部分暴露（PARTIAL）及以上生成（默认；SUGGESTIVE 擦边不生成）
  *   EXPLICIT   —— 仅明确裸露（EXPLICIT）生成
  *
@@ -15,8 +15,9 @@
  * 生成时机有三处：审核 worker（判定完按暴露等级）、后台上传（`ensureBakedIfNeeded`，
  * 只给已判定敏感的图补烘焙，UNREVIEWED 一律跳过）、后台「补齐烘焙图」手动操作。
  */
-import { readFile } from 'node:fs/promises';
+import { readFile, stat } from 'node:fs/promises';
 import path from 'node:path';
+import { cacheInvalidate } from '../cache';
 import { getDb } from '../db/client';
 import { getPublicConfig } from '../api/endpoints';
 import { storeImage, overwriteImage } from '../storage';
@@ -156,6 +157,7 @@ export async function ensureBakedBatch(
       out.set(item.url, { ok: false, message: error instanceof Error ? error.message : String(error) });
     }
   }
+  if ([...out.values()].some(result => result.ok && !result.reused)) await cacheInvalidate('article:');
   return out;
 }
 
@@ -185,8 +187,7 @@ async function bakedExists(url: string): Promise<boolean> {
   const { abs } = resolveUploadPath(url);
   if (!abs) return false;
   try {
-    await readFile(abs);
-    return true;
+    return (await stat(abs)).isFile();
   } catch {
     return false;
   }
@@ -339,6 +340,7 @@ export async function ensureBakedIfNeeded(
 
   // bakeOne 内部会先查派生记录（存在且文件可用则复用），再决定是否重新生成
   const result = await bakeOne(db, url, articleId, await loadBlurParams());
+  if (result.ok && !result.reused) await cacheInvalidate('article:');
   return result.reused ? { ...result, skipped: 'already-baked' } : result;
 }
 
@@ -395,8 +397,8 @@ export async function waitBakeIdle(): Promise<void> {
  */
 export async function resolveBakedMap(
   urls: string[],
-): Promise<Map<string, { bakedUrl: string; exposure: string }>> {
-  const out = new Map<string, { bakedUrl: string; exposure: string }>();
+): Promise<Map<string, { bakedUrl?: string; exposure: string }>> {
+  const out = new Map<string, { bakedUrl?: string; exposure: string }>();
   const db = getDb();
   const list = urls.filter((u) => typeof u === 'string' && u.trim() !== '');
   if (!db || list.length === 0) return out;
@@ -408,19 +410,23 @@ export async function resolveBakedMap(
         exposure: true,
         derivatives: {
           where: { isBaked: true },
+          orderBy: { updatedAt: 'desc' },
           select: { url: true, updatedAt: true },
           take: 1,
         },
       },
     });
-    for (const o of originals) {
+    await Promise.all(originals.map(async (o) => {
       const baked = o.derivatives[0];
-      if (!baked) continue;
-      const version = baked.updatedAt ? `?v=${baked.updatedAt.getTime()}` : '';
-      out.set(o.url, { bakedUrl: `${baked.url}${version}`, exposure: o.exposure });
-    }
+      let bakedUrl: string | undefined;
+      if (baked && await bakedExists(baked.url)) {
+        const separator = baked.url.includes('?') ? '&' : '?';
+        bakedUrl = `${baked.url}${separator}v=${baked.updatedAt.getTime()}`;
+      }
+      out.set(o.url, { bakedUrl, exposure: o.exposure });
+    }));
   } catch {
-    /* 查询失败则全部按原图 */
+    /* 文章级 NSFW 标记仍会触发占位图兜底。 */
   }
   return out;
 }
