@@ -378,6 +378,12 @@
     "remark": "Turnstile Secret Key"
   },
   {
+    "key": "open_api_token",
+    "value": "",
+    "group": "security",
+    "remark": "对外查询接口密钥（Open API；留空时回退采集工具密钥 ingest_token）"
+  },
+  {
     "key": "storage_mode",
     "value": "local",
     "group": "storage",

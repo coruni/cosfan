@@ -4,6 +4,8 @@
 
 [账号与社区功能升级说明](docs/community.md) · 包含数据库增量脚本、SMTP 设置与审核、积分、返佣规则。
 
+[对外查询接口（Open API）](docs/open-api.md) · 外部采集器查询 Coser / 作品 / 角色 / 文章的只读接口，API Key 鉴权。
+
 由 Next.js 16 + React 19 项目 1:1 迁移而来的 **Astro 7 全栈站点**。
 
 - **零 React**：全部页面与组件使用 `.astro` + 原生 TypeScript 编写，未引入 React 岛屿，未套壳任何 React 组件源码

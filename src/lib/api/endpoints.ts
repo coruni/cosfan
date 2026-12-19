@@ -1218,7 +1218,7 @@ const NUM_CONFIG_KEYS = new Set([
  */
 function isSensitiveConfigKey(key: string): boolean {
   if (key.startsWith('user_config:')) return true;
-  if (key === 'ingest_token' || key === 'turnstile_secret_key') return true;
+  if (key === 'ingest_token' || key === 'open_api_token' || key === 'turnstile_secret_key') return true;
   if (key.startsWith('storage_')) return true;
   if (key.startsWith('payment_') && !key.endsWith('_enabled')) return true;
   return false;
