@@ -191,8 +191,7 @@
       "cosers": "Coser管理",
       "articles": "文章管理",
       "parodies": "作品管理",
-      "orders": "订单管理",
-      "payments": "支付管理",
+      "orders": "订单与支付",
       "permissions": "权限管理",
       "roles": "角色管理",
       "comments": "评论管理",
@@ -601,8 +600,8 @@
       "userManagementDesc": "管理平台用户",
       "articleManagement": "文章管理",
       "articleManagementDesc": "审核和管理文章内容",
-      "orderManagement": "订单管理",
-      "orderManagementDesc": "查看和处理订单"
+      "orderManagement": "订单与支付",
+      "orderManagementDesc": "查看订单和支付流水"
     },
     "categoryStats": {
       "title": "Coser 统计",
@@ -725,7 +724,8 @@
   "orders": {
     "title": "订单管理",
     "description": "管理平台所有订单",
-    "searchPlaceholder": "搜索用户ID...",
+    "searchPlaceholder": "搜索订单号",
+    "tabs": { "orders": "订单列表", "payments": "支付流水" },
     "empty": "暂无订单数据",
     "confirmCancel": "确认取消订单",
     "cancelConfirm": "确定要取消订单 \"{orderNo}\" 吗？",
@@ -1185,9 +1185,10 @@
     "payments": {
       "title": "支付管理",
       "description": "管理平台支付记录",
-      "searchPlaceholder": "搜索订单号...",
+      "searchPlaceholder": "搜索订单号或支付流水号",
       "table": {
         "orderNo": "订单号",
+        "tradeNo": "支付流水号",
         "user": "用户",
         "amount": "金额",
         "method": "支付方式",

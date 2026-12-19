@@ -71,7 +71,11 @@ if (dynamicFields.length > 0) {
 const PAGE_SIZE = 10;
 const page = intParam(Astro.url, 'page', 1);
 const keyword = Astro.url.searchParams.get('q') ?? '';
-const basePath = localizePath(`/dashboard/${resource.route ?? resourceKey}`, locale);
+const commerce = resourceKey === 'orders' || resourceKey === 'payments';
+const route = commerce ? '/dashboard/orders' : `/dashboard/${resource.route ?? resourceKey}`;
+const basePath = localizePath(route, locale);
+const tab = resourceKey === 'payments' ? 'payments' : undefined;
+const title = commerce ? t('nav.dashboard.orders') : resource.title;
 
 const query: Record<string, unknown> = { page, limit: PAGE_SIZE };
 // 上游 adminWhere 统一按 q 做关键词匹配，字段由资源路径决定
@@ -87,14 +91,14 @@ const total = list.meta.total;
 const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
 const seo = ctx.seo({
-  title: resource.title,
+  title,
   description: resource.description,
-  canonical: basePath,
+  canonical: withQuery(basePath, { tab }),
   noIndex: true,
 });
 
 const buildUrl = (target: number) =>
-  withQuery(basePath, { status:pending?'PENDING':undefined, q: keyword || undefined, page: target > 1 ? target : undefined });
+  withQuery(basePath, { tab, status: pending ? 'PENDING' : undefined, q: keyword || undefined, page: target > 1 ? target : undefined });
 
 /** 序列化行数据供弹窗回填（去掉大字段，避免 HTML 过大） */
 function rowJson(row: Record<string, unknown>): string {
@@ -127,11 +131,11 @@ function cellText(column: AdminColumn, row: Record<string, unknown>): string {
 const hasActions = Boolean(resource.editFields || resource.detailColumns || resource.canDelete);
 ---
 
-<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active={`/dashboard/${resource.route ?? resourceKey}`}>
+<AdminLayout {seo} {locale} {t} {session} {config} {pathname} active={route}>
   <div class="space-y-6">
     <div class="flex items-center justify-between">
       <div>
-        <h1 class="text-3xl font-bold">{resource.title}</h1>
+        <h1 class="text-3xl font-bold">{title}</h1>
         <p class="text-muted-foreground">{resource.description}</p>
       </div>
       {
@@ -153,11 +157,23 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
       }
     </div>
 
+    {commerce && (
+      <nav class="flex flex-wrap items-center gap-2" aria-label={title}>
+        <Button href={withQuery(basePath, { q: keyword })} variant={tab ? 'outline' : 'default'} aria-current={tab ? undefined : 'page'}>
+          {t('orders.tabs.orders')}
+        </Button>
+        <Button href={withQuery(basePath, { tab: 'payments', q: keyword })} variant={tab ? 'default' : 'outline'} aria-current={tab ? 'page' : undefined}>
+          {t('orders.tabs.payments')}
+        </Button>
+      </nav>
+    )}
+
     <Card>
       <CardHeader>
         {
           resource.searchKey && (
             <form action={basePath} method="get" class="flex flex-1 flex-wrap items-center gap-2">
+              {tab && <input type="hidden" name="tab" value={tab} />}
               {pending&&<input type="hidden" name="status" value="PENDING"/>}
               {reviewable&&<Button variant={pending?'default':'outline'} href={pending?basePath:basePath+'?status=PENDING'}>
                 {pending?(locale==='en'?'Show all':'查看全部'):t('status.pendingReview')}
@@ -168,7 +184,7 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
                 placeholder={resource.searchPlaceholder ?? t('admin.searchPlaceholder')}
                 class="min-w-24 max-w-sm flex-1"
               />
-              <Button type="submit" variant="outline">
+              <Button type="submit" variant="outline" aria-label={t('nav.search')}>
                 <Icon name="search" size={16} />
               </Button>
             </form>

@@ -191,8 +191,7 @@
       "cosers": "Coser Management",
       "articles": "Article Management",
       "parodies": "Works",
-      "orders": "Order Management",
-      "payments": "Payment Management",
+      "orders": "Orders & Payments",
       "permissions": "Permission Management",
       "roles": "Role Management",
       "comments": "Comment Management",
@@ -601,8 +600,8 @@
       "userManagementDesc": "Manage platform users",
       "articleManagement": "Article Management",
       "articleManagementDesc": "Review and manage articles",
-      "orderManagement": "Order Management",
-      "orderManagementDesc": "View and process orders"
+      "orderManagement": "Orders & Payments",
+      "orderManagementDesc": "View orders and payment records"
     },
     "categoryStats": {
       "title": "Coser Statistics",
@@ -725,7 +724,8 @@
   "orders": {
     "title": "Order Management",
     "description": "Manage all platform orders",
-    "searchPlaceholder": "Search user ID...",
+    "searchPlaceholder": "Search by order number",
+    "tabs": { "orders": "Orders", "payments": "Payment records" },
     "empty": "No order data",
     "confirmCancel": "Confirm Cancel Order",
     "cancelConfirm": "Are you sure you want to cancel order \"{orderNo}\"?",
@@ -1185,9 +1185,10 @@
     "payments": {
       "title": "Payments",
       "description": "Manage payment records",
-      "searchPlaceholder": "Search order number...",
+      "searchPlaceholder": "Search by order or transaction number",
       "table": {
         "orderNo": "Order no.",
+        "tradeNo": "Transaction number",
         "user": "User",
         "amount": "Amount",
         "method": "Method",

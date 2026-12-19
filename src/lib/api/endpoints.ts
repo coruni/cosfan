@@ -2071,7 +2071,10 @@ function adminWhere(pathName: string, query: Record<string, unknown>) {
       if (query.status) where.status = query.status;
       break;
     case '/payment/user':
-      if (keyword) where.tradeNo = { contains: keyword, mode: 'insensitive' };
+      if (keyword) {
+        const match = { contains: keyword, mode: 'insensitive' };
+        where.OR = [{ tradeNo: match }, { order: { is: { orderNo: match } } }];
+      }
       break;
     case '/comment':
       if (keyword) where.content = { contains: keyword, mode: 'insensitive' };
@@ -2228,6 +2231,7 @@ export async function adminList<T>(
       rows = (rows as any[]).map((row) => {
         const json = toJson(row);
         json.user = json.order?.user ?? null;
+        json.orderNo = json.order?.orderNo ?? null;
         return json;
       });
       break;

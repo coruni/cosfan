@@ -4,5 +4,7 @@ import { adminGuard } from '@/lib/admin/guard';
 
 const denied = await adminGuard(Astro);
 if (denied) return denied;
+
+const resource = Astro.url.searchParams.get('tab') === 'payments' ? 'payments' : 'orders';
 ---
-<AdminListView resource="orders" />
+<AdminListView {resource} />

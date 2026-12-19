@@ -57,6 +57,7 @@ function initArticleForm(): void {
 
   const imagesHost = form.querySelector<HTMLElement>('[data-images]');
   const imagesCount = form.querySelector<HTMLElement>('[data-images-count]');
+  const imagesEmpty = form.querySelector<HTMLElement>('[data-images-empty]');
   const coverInput = form.querySelector<HTMLInputElement>('#cover');
   const coverPreview = form.querySelector<HTMLImageElement>('[data-preview="cover"]');
   const creating = form.dataset.mode === 'create';
@@ -155,6 +156,12 @@ function initArticleForm(): void {
     return card;
   }
 
+  /** 同步计数与空态提示（上传中即使还没有已完成的图片，也不显示空态） */
+  function syncImageSummary(): void {
+    if (imagesCount) imagesCount.textContent = String(state.images.length);
+    if (imagesEmpty) imagesEmpty.hidden = state.images.length > 0 || pendingCards.size > 0;
+  }
+
   function renderImages(): void {
     if (!imagesHost) return;
     imagesHost.innerHTML = '';
@@ -167,7 +174,7 @@ function initArticleForm(): void {
     // 重建后把仍在进行的上传占位卡挂回末尾
     for (const placeholder of pendingCards) imagesHost.appendChild(placeholder);
 
-    if (imagesCount) imagesCount.textContent = String(state.images.length);
+    syncImageSummary();
     if (autoCover) syncCover();
   }
 
@@ -185,7 +192,7 @@ function initArticleForm(): void {
     const firstPending = pendingCards.values().next().value as HTMLElement | undefined;
     imagesHost.insertBefore(fragment, firstPending ?? null);
 
-    if (imagesCount) imagesCount.textContent = String(state.images.length);
+    syncImageSummary();
     if (autoCover) syncCover();
   }
 
@@ -216,6 +223,7 @@ function initArticleForm(): void {
         pendingCards.add(placeholder.el);
         imagesHost.appendChild(placeholder.el);
       }
+      syncImageSummary();
     }
 
     const label = input.closest('label');
@@ -242,6 +250,7 @@ function initArticleForm(): void {
       }
       input.disabled = false;
       label?.classList.remove('pointer-events-none', 'opacity-60');
+      syncImageSummary();
     }
   });
 
@@ -695,8 +704,8 @@ function initArticleForm(): void {
       characterId,
       characterName,
       cover: autoCover ? state.images[0] ?? '' : readValue('cover').trim(),
-      status: readValue('status') || 'DRAFT',
-      type: readValue('type') || 'mixed',
+      status: readValue('status') || 'PUBLISHED',
+      type: readValue('type') || 'image',
       sort: 0,
       viewPrice: Number(readValue('viewPrice')) || 0,
       requireLogin: readChecked('requireLogin'),

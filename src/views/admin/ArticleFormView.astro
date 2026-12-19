@@ -120,10 +120,10 @@ const STATUS_OPTIONS = [
       data-msg-failed={t('admin.operationFailed')}
       data-msg-upload={t('toast.uploadFailed')}
       data-success-url={localizePath('/dashboard/articles', locale)}
-      class="grid gap-6 pb-20 lg:grid-cols-3"
+      class="flex flex-col gap-6 pb-4 lg:grid lg:grid-cols-3"
     >
       {/* -------------------------------------------------- 主列 */}
-      <div class="space-y-6 lg:col-span-2">
+      <div class="space-y-6 lg:col-span-2 lg:col-start-1 lg:row-start-1">
         <Card>
           <CardContent class="space-y-4 pt-6">
             <div class="space-y-2">
@@ -177,25 +177,22 @@ const STATUS_OPTIONS = [
         <Card>
           <CardHeader class="flex flex-row items-center justify-between">
             <CardTitle class="text-base">
-              {locale === 'zh' ? '图片' : 'Images'} (<span data-images-count>0</span>)
+              {locale === 'zh' ? '图集图片' : 'Gallery images'} (<span data-images-count>0</span>)
             </CardTitle>
           </CardHeader>
           <CardContent class="space-y-3">
-            <div class="flex flex-wrap items-center gap-2">
-              <Input data-image-url placeholder="https://" class="max-w-xs" />
-              <Button type="button" variant="outline" size="sm" data-add-image-url>
-                <Icon name="plus" size={14} class="mr-1" />
-                URL
-              </Button>
-              <label class="bg-secondary hover:bg-secondary/70 inline-flex h-8 cursor-pointer items-center rounded-md px-3 text-xs font-medium">
-                <Icon name="upload" size={14} class="mr-1" />
-                {t('common.upload')}
-                <input data-image-file type="file" accept="image/*" multiple class="hidden" />
-              </label>
-            </div>
+            <p
+              data-images-empty
+              hidden={Boolean(article?.images?.length)}
+              class="border-muted-foreground/30 text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-sm"
+            >
+              {locale === 'zh'
+                ? '还没有图片，在「添加资源」面板中粘贴链接或上传图片。'
+                : 'No images yet. Paste links or upload files in the Add resources panel.'}
+            </p>
             <div
               data-images
-              class="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5"
+              class="grid grid-cols-3 gap-3 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6"
             >
             </div>
           </CardContent>
@@ -218,7 +215,42 @@ const STATUS_OPTIONS = [
       </div>
 
       {/* -------------------------------------------------- 侧列 */}
-      <div class="space-y-6">
+      {/*
+        桌面端侧栏粘性跟随滚动：顶部「添加资源」与底部保存按钮始终可见，
+        中间设置卡片超出视口高度时在侧栏内部滚动，避免卡片从固定元素后方压过去。
+      */}
+      <div class="flex flex-col gap-6 lg:sticky lg:top-6 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:max-h-[calc(100vh-3rem-3.5rem)] lg:self-start">
+        <Card class="shrink-0">
+          <CardHeader>
+            <CardTitle class="text-base">
+              {locale === 'zh' ? '添加资源' : 'Add resources'}
+            </CardTitle>
+          </CardHeader>
+          <CardContent class="space-y-3">
+            <div class="space-y-2">
+              <Label for="image-url">{locale === 'zh' ? '图片链接' : 'Image URL'}</Label>
+              <Input id="image-url" data-image-url placeholder="https://" />
+            </div>
+            <div class="grid grid-cols-2 gap-2">
+              <Button type="button" variant="outline" size="sm" data-add-image-url class="w-full">
+                <Icon name="plus" size={14} />
+                URL
+              </Button>
+              <label class="bg-secondary hover:bg-secondary/70 inline-flex h-8 cursor-pointer items-center justify-center rounded-md px-3 text-xs font-medium">
+                <Icon name="upload" size={14} class="mr-1" />
+                {t('common.upload')}
+                <input data-image-file type="file" accept="image/*" multiple class="hidden" />
+              </label>
+            </div>
+            <p class="text-muted-foreground text-xs">
+              {locale === 'zh'
+                ? '粘贴图片链接或上传本地图片，自动加入图集。'
+                : 'Paste image links or upload files to add them to the gallery.'}
+            </p>
+          </CardContent>
+        </Card>
+
+        <div class="flex flex-col gap-6 lg:min-h-0 lg:overflow-y-auto lg:pr-1">
         <Card>
           <CardHeader>
             <CardTitle class="text-base">{t('admin.edit')}</CardTitle>
@@ -230,7 +262,7 @@ const STATUS_OPTIONS = [
               <Select
                 id="status"
                 name="status"
-                value={article?.status ?? 'DRAFT'}
+                value={article?.status ?? 'PUBLISHED'}
                 options={STATUS_OPTIONS}
               />
               {config?.audit_article_enabled && <p class="text-sm text-muted-foreground">
@@ -245,7 +277,7 @@ const STATUS_OPTIONS = [
               <Select
                 id="type"
                 name="type"
-                value={article?.type ?? 'mixed'}
+                value={article?.type ?? 'image'}
                 options={TYPE_OPTIONS}
               />
             </div>
@@ -391,11 +423,12 @@ const STATUS_OPTIONS = [
             </div>
           </CardContent>
         </Card>
+        </div>
+      </div>
 
-        <Button
-          type="submit"
-          class="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 w-auto shadow-lg sm:left-auto sm:right-6 sm:min-w-36"
-        >
+      {/* 保存：移动端贴底跟随滚动；桌面端固定在侧栏底部随滚动跟随（sticky，不遮挡主列） */}
+      <div class="sticky bottom-4 z-20 lg:bottom-6 lg:z-30 lg:col-span-1 lg:col-start-3 lg:row-start-1 lg:self-end">
+        <Button type="submit" class="w-full shadow-lg lg:shadow-md">
           <Icon name="save" size={16} class="mr-2" />
           {t('admin.save')}
         </Button>

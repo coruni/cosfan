@@ -1,8 +1,12 @@
 ---
-import AdminListView from '@/views/admin/AdminListView.astro';
 import { adminGuard } from '@/lib/admin/guard';
+import { localeFromContext } from '@/lib/auth/context';
+import { localizePath } from '@/lib/i18n';
 
 const denied = await adminGuard(Astro);
 if (denied) return denied;
+
+const params = new URLSearchParams(Astro.url.searchParams);
+params.set('tab', 'payments');
+return Astro.redirect(`${localizePath('/dashboard/orders', localeFromContext(Astro))}?${params}`, 302);
 ---
-<AdminListView resource="payments" />
