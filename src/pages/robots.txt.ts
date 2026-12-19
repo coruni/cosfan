@@ -1,4 +1,7 @@
-# cosfan robots
+import type { APIRoute } from 'astro';
+import { absoluteUrl } from '@/lib/seo';
+
+const rules = `# cosfan robots
 # 说明：
 # - /nsfw 与含成人内容的下载页一律禁止抓取，配合页面 meta noindex，
 #   避免搜索引擎把本站整体判定为成人站点（SafeSearch / rating）。
@@ -43,4 +46,9 @@ Disallow: /en/download/
 Disallow: /profile
 Disallow: /settings
 Disallow: /login
-Disallow: /register
+Disallow: /register`;
+
+export const GET: APIRoute = () => new Response(
+  `${rules}\n\nSitemap: ${absoluteUrl('/sitemap.xml')}\n`,
+  { headers: { 'Content-Type': 'text/plain; charset=utf-8', 'Cache-Control': 'public, max-age=120' } },
+);

@@ -267,7 +267,7 @@ npm warn install-scripts   prisma@7.10.1 (preinstall)
 | 变量 | 必需 | 默认 | 说明 |
 | :-- | :-: | :-- | :-- |
 | `DATABASE_URL` | ✅ | — | PostgreSQL 连接串；数据层唯一数据源 |
-| `PUBLIC_SITE_URL` | ✅ | `http://localhost:4321` | 站点对外地址，用于 canonical / `og:url` |
+| `PUBLIC_SITE_URL` | ✅ | `http://localhost:4321` | 站点对外地址，用于 canonical、`og:url`、`/sitemap.xml`、`/robots.txt` 和 `/llms.txt` |
 | `REDIS_URL` | ⬜ | 空 | 留空或不填 → 直接使用内存缓存 |
 | `REDIS_PREFIX` | ⬜ | `cosfan:` | 键前缀 |
 | `CACHE_TTL` | ⬜ | `60` | 默认缓存秒数 |

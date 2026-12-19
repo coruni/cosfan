@@ -63,6 +63,10 @@ const remainingImages = imageCount > imageUrls.length ? imageCount - imageUrls.l
 const articlePath = `/article/${id}`;
 const articleUrl = absoluteUrl(localizePath(articlePath, locale));
 const coverImage = article.cover || imageUrls[0];
+const noIndex = Boolean(
+  article.isNsfw || article.listRequireLogin || article.requireLogin || article.requireFollow
+  || article.requirePayment || article.requireMembership,
+);
 
 const seo = ctx.seo({
   title: article.title,
@@ -85,15 +89,24 @@ const seo = ctx.seo({
   type: 'article',
   publishedTime: article.createdAt ?? undefined,
   authors: article.author?.nickname ? [article.author.nickname] : undefined,
-  // 成人内容页不进索引：既不污染站点整体评级，也不会被 SafeSearch 判定为成人站点
-  noIndex: Boolean(article.isNsfw),
+  noIndex,
 });
 
-const jsonLd = [
+const jsonLd = noIndex ? undefined : [
   articleJsonLd({
     title: article.title,
     description: article.summary || `${article.title}`,
     url: articleUrl,
+    language: locale === 'zh' ? 'zh-CN' : 'en',
+    work: article.work?.name ? {
+      name: article.work.name,
+      url: article.work.id ? absoluteUrl(localizePath(`/parody/${article.work.id}`, locale)) : undefined,
+    } : undefined,
+    character: article.character?.name ? { name: article.character.name } : undefined,
+    coser: article.coser?.name ? {
+      name: article.coser.name,
+      url: article.coser.id ? absoluteUrl(localizePath(`/cosers/${article.coser.id}`, locale)) : undefined,
+    } : undefined,
     images: coverImage ? [coverImage, ...imageUrls.slice(0, 4)] : undefined,
     datePublished: article.createdAt ?? undefined,
     dateModified: article.updatedAt ?? undefined,

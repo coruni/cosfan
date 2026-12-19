@@ -134,6 +134,10 @@ export function articleJsonLd(input: {
   authorName?: string;
   publisherName?: string;
   publisherLogo?: string;
+  language?: string;
+  work?: { name: string; url?: string };
+  character?: { name: string };
+  coser?: { name: string; url?: string };
 }): JsonLd {
   return {
     '@context': 'https://schema.org',
@@ -141,7 +145,16 @@ export function articleJsonLd(input: {
     headline: input.title,
     description: input.description,
     url: input.url,
-    image: input.images?.filter(Boolean),
+    mainEntityOfPage: input.url,
+    inLanguage: input.language,
+    image: input.images && [...new Set(input.images
+      .filter(src => (src.startsWith('/') || /^https?:\/\//i.test(src)) && URL.canParse(src, input.url))
+      .map(src => new URL(src, input.url).href))],
+    about: input.work || input.character ? [
+      ...(input.work ? [{ '@type': 'CreativeWork', ...input.work }] : []),
+      ...(input.character ? [{ '@type': 'Thing', ...input.character }] : []),
+    ] : undefined,
+    mentions: input.coser ? { '@type': 'Person', ...input.coser } : undefined,
     datePublished: input.datePublished,
     dateModified: input.dateModified || input.datePublished,
     author: input.authorName
