@@ -1,35 +1,39 @@
-# ---------------------------------------------------------------- 内容审核（nsfwpy）
-# 自托管图片识别服务（https://github.com/HG-ha/nsfwpy）。启动：
-#   docker compose -f docker-compose.moderation.yml up -d
-# 镜像内置模型（/home/appuser/.cache/nsfwpy），启动即可离线推理；CPU 推理，无需 API Key。
-# 在 .env 里配置：
-#   NSFWPY_URL=http://127.0.0.1:8000
-#   NSFWPY_WORKER=true              # 站点进程内是否启动审核 worker
-#   NSFWPY_NSFW_LABELS=porn,hentai  # 命中这些类别即标记文章 isNsfw（sexy 擦边不算）
+# 3 核 4 GB 同机部署。两个服务仅监听宿主机回环地址，站点逐张串行调用。
+x-cpu: &cpu
+  restart: unless-stopped
+  cpus: 1.0
+  mem_limit: 512m
+  environment:
+    OMP_NUM_THREADS: "1"
+    OPENBLAS_NUM_THREADS: "1"
+    MKL_NUM_THREADS: "1"
+    OPENCV_IO_MAX_IMAGE_PIXELS: "40000000"
+
+x-health: &health
+  interval: 30s
+  timeout: 8s
+  retries: 3
+  start_period: 30s
+
 services:
   nsfwpy:
-    image: yiminger/nsfwpy
-    container_name: cosfan-nsfwpy
-    restart: unless-stopped
+    <<: *cpu
+    build:
+      context: ./scripts
+      dockerfile: nsfwpy.Dockerfile
     ports:
-      - '8000:8000'
-    environment:
-      # 模型类型：d（默认）/ m2（mobilenet_v2，更快）/ i3（inception_v3，更准）
-      NSFWPY_MODEL_TYPE: ${NSFWPY_MODEL_TYPE:-d}
-      # 每推理 N 次清理会话缓存（内存/显存），0 关闭
-      NSFWPY_CLEANUP_INTERVAL: ${NSFWPY_CLEANUP_INTERVAL:-100}
+      - '127.0.0.1:8000:8000'
     healthcheck:
-      test: ['CMD', 'python', '-c', "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/health').status==200 else 1)"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 60s
+      <<: *health
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health', timeout=5)"]
 
   nudenet:
-    profiles: ["dual"]
+    <<: *cpu
     build:
       context: ./scripts
       dockerfile: nudenet.Dockerfile
-    restart: unless-stopped
     ports:
       - '127.0.0.1:8001:8001'
+    healthcheck:
+      <<: *health
+      test: ['CMD', 'python', '-c', "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/health', timeout=5)"]

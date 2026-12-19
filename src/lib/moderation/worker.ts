@@ -6,7 +6,7 @@
  * - 单实例内串行处理（一个任务跑完再取下一个），避免同一进程里并发打爆识别服务。
  * - 领取任务用 `updateMany where status=PENDING` 做乐观锁（多进程部署也不重复消费）。
  * - 失败按指数退避重试，超过上限置 FAILED，绝不无限重试。
- * - 综合主模型和部位检测分级。待复核、部分暴露和明确裸露均标记为 NSFW。
+ * - 综合主模型和部位检测分级。部分暴露和明确裸露均标记为 NSFW。
  * - 单篇图片超过 `NSFWPY_MAX_IMAGES`（每批上限）时不截断丢弃：进度存在
  *   `moderation_jobs.result`，任务放回 PENDING 分批续跑，直到所有图片都审完。
  * - 图集图片或审核策略在续跑间隙变化时丢弃旧进度，按最新内容从头审。
@@ -14,7 +14,7 @@
  */
 import { readFile } from 'node:fs/promises';
 import path from 'node:path';
-import { POLICY_VERSION } from '../media/exposure';
+import { POLICY_VERSION, storedExposure } from '../media/exposure';
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/client';
 import { env } from '../env';
@@ -162,7 +162,7 @@ async function finishJob(
     where: { url: { in: progress.images.map((i) => i.url) }, moderationStatus: 'MANUAL' },
     select: { url: true, exposure: true },
   });
-  const overrides = new Map(locked.map((m) => [m.url, m.exposure as ExposureLevel]));
+  const overrides = new Map(locked.map((m) => [m.url, storedExposure(m.exposure)]));
   for (const image of progress.images) {
     const level = overrides.get(image.url);
     if (level)
@@ -298,7 +298,7 @@ async function runJob(jobId: bigint): Promise<void> {
         select: { moderationStatus: true, exposure: true },
       });
       if (asset?.moderationStatus === 'MANUAL') {
-        const exposure = asset.exposure as ExposureLevel;
+        const exposure = storedExposure(asset.exposure);
         progress.images.push({
           url,
           ok: true,
@@ -327,7 +327,7 @@ async function runJob(jobId: bigint): Promise<void> {
       if (!r.ok) {
         if (r.skipped) throw new Error('审核服务未配置');
         // 网络级错误：保留已审进度、不推进 cursor，整任务退避重试（重试会重审这张）
-        if (r.message && /请求失败|超时|timeout|ECONN/i.test(r.message)) {
+        if (r.retryable || (r.message && /请求失败|超时|timeout|ECONN/i.test(r.message))) {
           await saveProgress(jobId, progress);
           throw new Error(r.message);
         }

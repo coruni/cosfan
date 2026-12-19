@@ -92,7 +92,7 @@ async function renderBlurred(input: Buffer, params: BlurParams): Promise<Buffer>
  * 等审核 worker 判出等级后再生成。
  */
 export function isExposureJudged(exposure: string): boolean {
-  return exposure !== 'UNREVIEWED' && exposure in EXPOSURE_RANK;
+  return exposure === 'REVIEW' || (exposure !== 'UNREVIEWED' && exposure in EXPOSURE_RANK);
 }
 
 /** 某个暴露等级在给定阈值下是否应生成模糊图 */

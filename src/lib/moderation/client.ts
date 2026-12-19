@@ -27,6 +27,7 @@ export interface ModerationResult {
   ok: boolean;
   /** 识别服务未配置时为 true（上层直接跳过，不产生网络请求） */
   skipped?: boolean;
+  retryable?: boolean;
   /** nsfwpy 返回的类别概率（只保留有限数值项） */
   scores: Record<string, number>;
   /** 排障用：图片来源 / 请求地址 */
@@ -100,7 +101,7 @@ export async function moderateImageBase64(base64: string, source?: string): Prom
   try {
     payload = JSON.parse(text);
   } catch {
-    return { ok: false, scores: {}, source, message: `审核服务返回非 JSON（${res.status}）` };
+    return { ok: false, retryable: res.ok || res.status >= 500, scores: {}, source, message: `审核服务返回非 JSON（${res.status}）` };
   }
 
   if (!res.ok) {
@@ -108,13 +109,13 @@ export async function moderateImageBase64(base64: string, source?: string): Prom
       payload && typeof payload === 'object' && 'detail' in payload
         ? String((payload as Record<string, unknown>).detail)
         : text.slice(0, 160);
-    return { ok: false, scores: {}, source, message: `审核服务返回 ${res.status}：${detail}` };
+    return { ok: false, retryable: res.status >= 500 || res.status === 429, scores: {}, source, message: `审核服务返回 ${res.status}：${detail}` };
   }
 
   const scores = normalizeScores(payload);
   const known = NSFWPY_CATEGORIES.some((name) => scores[name] > 0);
   if (Object.keys(scores).length === 0 || !known) {
-    return { ok: false, scores, source, message: '审核服务返回中没有 nsfwpy 类别概率' };
+    return { ok: false, retryable: true, scores, source, message: '审核服务返回中没有 nsfwpy 类别概率' };
   }
 
   return { ok: true, scores, source };

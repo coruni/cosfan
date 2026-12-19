@@ -110,6 +110,17 @@ function main() {
   // 默认系统配置补齐脚本（生产机上手动预填用，只依赖 pg，不依赖 devDependencies）
   // 相对路径保持不变：脚本从自身位置往上找 ../src/lib/config/defaults.json
   mkdirSync(path.join(RELEASE, 'scripts'), { recursive: true });
+  mkdirSync(path.join(RELEASE, 'docs'), { recursive: true });
+  for (const file of [
+    'docker-compose.moderation.yml',
+    'scripts/nsfwpy.Dockerfile',
+    'scripts/nudenet.Dockerfile',
+    'scripts/nudenet-service.py',
+    'scripts/start-moderation.ps1',
+    'docs/moderation.md',
+  ]) {
+    copyFileSync(path.join(ROOT, file), path.join(RELEASE, file));
+  }
   copyFileSync(
     path.join(ROOT, 'scripts', 'ensure-default-config.mjs'),
     path.join(RELEASE, 'scripts', 'ensure-default-config.mjs'),
@@ -180,7 +191,8 @@ function main() {
   console.log('   1. 把整个 release-standalone/ 目录拷到目标机（需 Node >=' + nodeMin + '）');
   console.log(`   2. 运行 ${IS_WIN ? 'install.bat' : 'sh install.sh'} 现场安装依赖（原生模块按本机平台生成）`);
   console.log('   3. cp .env.example .env 并填写 DATABASE_URL 等配置，建表后再启动');
-  console.log(`   4. 运行 ${IS_WIN ? 'start.bat' : 'sh start.sh'}；用 PORT / HOST 环境变量改监听地址`);
+  console.log('   4. 默认双模型审核需先运行 docker compose -f docker-compose.moderation.yml up -d --build --wait，详见 docs/moderation.md');
+  console.log(`   5. 运行 ${IS_WIN ? 'start.bat' : 'sh start.sh'}，用 PORT / HOST 环境变量改监听地址`);
   console.log('\n说明：依赖在目标机现场 npm ci，sharp 等原生模块会按目标平台安装，规避跨平台错配。');
 }
 

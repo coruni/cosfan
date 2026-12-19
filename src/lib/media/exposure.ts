@@ -1,12 +1,11 @@
 /** 图片分级采用固定策略，后台仅保留类别映射与展示方式。 */
-export const POLICY_VERSION = 7;
+export const POLICY_VERSION = 8;
 import type { ModerationViolation } from '../moderation/categories';
 
 export const EXPOSURE_LEVELS = [
   'UNREVIEWED',
   'SAFE',
   'SUGGESTIVE',
-  'REVIEW',
   'PARTIAL',
   'EXPLICIT',
 ] as const;
@@ -17,7 +16,6 @@ export const EXPOSURE_RANK: Record<ExposureLevel, number> = {
   UNREVIEWED: -1,
   SAFE: 0,
   SUGGESTIVE: 1,
-  REVIEW: 2,
   PARTIAL: 2,
   EXPLICIT: 3,
 };
@@ -190,7 +188,7 @@ export function classifyExposure(
   options: Partial<ModerationOptions> = {},
 ): ExposureClassification {
   const result: ExposureClassification = {
-    exposure: 'REVIEW',
+    exposure: 'UNREVIEWED',
     winner: '',
     score: 0,
     matched: [],
@@ -273,7 +271,7 @@ export function decideExposure(
     reason,
     nsfw: isNsfwLevel(exposure) || (!useDetector && promotesWinner(cls, nsfwLabels)),
   });
-  if (!cls.winner) return decision('REVIEW', 'missing');
+  if (!cls.winner) throw new Error('主模型没有返回有效分类');
   if (!detector) return decision(cls.exposure, 'top');
   const sensitive = cls.exposure === 'EXPLICIT' || cls.exposure === 'PARTIAL';
   // 近似标签（胸部无整片遮挡，可能只是内衣）单独出现不判 NSFW：
@@ -288,12 +286,18 @@ export function decideExposure(
     if (sensitive) return decision('SUGGESTIVE', 'coveredTop', true);
     return decision(cls.exposure, 'consistent');
   }
-  if (!sensitive) return decision('REVIEW', 'conflict', true);
+  // 明确的敏感部位证据直接定级，即使主模型认为安全或擦边。
   return decision(detector.exposure, 'sensitiveTop', true);
 }
 
-export function isNsfwLevel(level: ExposureLevel): boolean {
-  return level === 'REVIEW' || level === 'PARTIAL' || level === 'EXPLICIT';
+/** 旧版 REVIEW 与 PARTIAL 同级，读取时保留原有 NSFW 保护。 */
+export function storedExposure(value: unknown): ExposureLevel {
+  if (value === 'REVIEW') return 'PARTIAL';
+  return EXPOSURE_LEVELS.find(level => level === value) ?? 'UNREVIEWED';
+}
+
+export function isNsfwLevel(level: string): boolean {
+  return storedExposure(level) === 'PARTIAL' || level === 'EXPLICIT';
 }
 
 export function hasNsfwCategory(
@@ -323,7 +327,6 @@ export function exposureLabel(level: string, locale: 'zh' | 'en' = 'zh'): string
     UNREVIEWED: '未审',
     SAFE: '安全',
     SUGGESTIVE: '擦边',
-    REVIEW: '待复核',
     PARTIAL: '部分暴露',
     EXPLICIT: '明确裸露',
   };
@@ -331,9 +334,8 @@ export function exposureLabel(level: string, locale: 'zh' | 'en' = 'zh'): string
     UNREVIEWED: 'Unreviewed',
     SAFE: 'Safe',
     SUGGESTIVE: 'Suggestive',
-    REVIEW: 'Needs review',
     PARTIAL: 'Partial',
     EXPLICIT: 'Explicit',
   };
-  return (locale === 'en' ? en : zh)[level] ?? level;
+  return (locale === 'en' ? en : zh)[storedExposure(level)];
 }

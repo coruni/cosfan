@@ -2547,7 +2547,7 @@ export async function adminRequest<T>(
           : typeof data.cover === 'string' ? data.cover.trim() : null;
         const urls = cover ? [...images, cover] : images;
         if (urls.length && await db.mediaAsset.findFirst({
-          where: { url: { in: urls }, exposure: { in: EXPOSURE_LEVELS.filter(isNsfwLevel) } },
+          where: { url: { in: urls }, exposure: { in: [...EXPOSURE_LEVELS.filter(isNsfwLevel), 'REVIEW'] } },
           select: { id: true },
         })) data.isNsfw = true;
       }

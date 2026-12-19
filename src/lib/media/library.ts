@@ -12,8 +12,8 @@ import { getDb } from '../db/client';
 import {
   decideExposure,
   isNsfwLevel,
+  storedExposure,
   violationSnapshot,
-  type ExposureLevel,
   type ModerationOptions,
 } from './exposure';
 import type { ModerationViolation } from '../moderation/client';
@@ -153,7 +153,7 @@ export async function applyModerationToMedia(
     });
     if (updated.count) return { ...decision, manual: false };
     const row = await tx.mediaAsset.findUniqueOrThrow({ where: { url }, select: { exposure: true } });
-    const exposure = row.exposure as ExposureLevel;
+    const exposure = storedExposure(row.exposure);
     return { exposure, score: 0, winner: 'MANUAL', nsfw: isNsfwLevel(exposure), manual: true };
   });
 }
@@ -220,7 +220,7 @@ function toItem(row: Record<string, unknown>): MediaItem {
     articleTitle: article?.title ?? null,
     isBaked: Boolean(row.isBaked),
     bakedFromId: row.bakedFromId != null ? Number(row.bakedFromId) : null,
-    exposure: String(row.exposure ?? 'UNREVIEWED'),
+    exposure: storedExposure(row.exposure),
     exposureScore: row.exposureScore != null ? Number(row.exposureScore) : null,
     moderationStatus: String(row.moderationStatus ?? 'NONE'),
     violations,
@@ -238,7 +238,8 @@ export async function listMedia(
   if (!db) return { data: [], meta: { total: 0, page, limit } };
 
   const where: Record<string, unknown> = {};
-  if (query.exposure) where.exposure = query.exposure;
+  if (query.exposure) where.exposure = storedExposure(query.exposure) === 'PARTIAL'
+    ? { in: ['PARTIAL', 'REVIEW'] } : query.exposure;
   if (query.baked === '1') where.isBaked = true;
   else if (query.baked === '0') where.isBaked = false;
   if (query.role) where.role = query.role;
@@ -300,7 +301,7 @@ export async function updateMedia(
         where: { id: BigInt(id) }, data: patch, select: { url: true },
       });
       // 同一张图可能被多篇文章引用。降级时保留文章标记，避免覆盖人工标记或其他敏感图。
-      if (data.exposure && isNsfwLevel(data.exposure as ExposureLevel)) {
+      if (data.exposure && isNsfwLevel(data.exposure)) {
         await tx.article.updateMany({
           where: { isNsfw: false, OR: [{ cover: url }, { images: { some: { url } } }] },
           data: { isNsfw: true },
@@ -342,7 +343,10 @@ export async function mediaStats(): Promise<{
       db.mediaAsset.groupBy({ by: ['exposure'], _count: { _all: true } }),
     ]);
     const byExposure: Record<string, number> = {};
-    for (const g of grouped) byExposure[g.exposure] = g._count._all;
+    for (const g of grouped) {
+      const level = storedExposure(g.exposure);
+      byExposure[level] = (byExposure[level] ?? 0) + g._count._all;
+    }
     return { total, baked, original: total - baked, byExposure };
   } catch {
     return { total: 0, baked: 0, original: 0, byExposure: {} };

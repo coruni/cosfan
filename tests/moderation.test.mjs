@@ -3,7 +3,7 @@ import { isBakeEligible } from '../src/lib/media/bake.ts';
 import { DEFAULT_CONFIGS } from '../src/lib/config/defaults.ts';
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { classifyExposure, decideExposure, hasNsfwCategory, isNsfwLevel } from '../src/lib/media/exposure.ts';
+import { EXPOSURE_LEVELS, storedExposure, classifyExposure, decideExposure, hasNsfwCategory, isNsfwLevel } from '../src/lib/media/exposure.ts';
 import { validateConfigItem } from '../src/lib/config/validate.ts';
 
 const labels = ['porn', 'hentai'];
@@ -39,6 +39,12 @@ test('reported scores require protection even without the second model', () => {
   assert.equal(isBakeEligible('REVIEW', 'OFF'), false);
 });
 
+test('only four final grades are selectable and old records keep NSFW protection', () => {
+  assert.deepEqual(EXPOSURE_LEVELS.filter(level => level !== 'UNREVIEWED'), ['SAFE', 'SUGGESTIVE', 'PARTIAL', 'EXPLICIT']);
+  assert.equal(storedExposure('REVIEW'), 'PARTIAL');
+  assert.equal(isNsfwLevel('REVIEW'), true);
+});
+
 test('safe and suggestive winners survive weaker signals', () => {
   const scores = { sexy: 0.62, porn: 0.36, neutral: 0.02 };
   assert.equal(decide(scores).exposure, 'SUGGESTIVE');
@@ -63,7 +69,7 @@ test('only rank matters, no accumulation or minimum probability', () => {
     'PARTIAL',
   );
   for (const scores of [{}, { neutral: 0 }, { porn: NaN }, { unknown: 1 }])
-    assert.equal(decide(scores).exposure, 'REVIEW');
+    assert.throws(() => decide(scores), /主模型没有返回有效分类/);
   for (const scores of [
     { porn: 0.5, sexy: 0.5 },
     { sexy: 0.5, porn: 0.5 },
@@ -154,10 +160,12 @@ test('same ordering at different scales and ties produce stable results', () => 
   }
 });
 
-test('conflict requires review and unrelated anatomy does not vote', () => {
+test('sensitive detections decide conflicts directly and unrelated anatomy does not vote', () => {
   for (const scores of [{ neutral: 0.97 }, { sexy: 0.44 }]) {
     const conflict = decide(scores, { FEMALE_GENITALIA_EXPOSED: 0.01 });
-    assert.equal(conflict.exposure, 'REVIEW');
+    assert.equal(conflict.exposure, 'EXPLICIT');
+    assert.equal(decide(scores, { ANUS_EXPOSED: 0.4 }).exposure, 'EXPLICIT');
+    assert.equal(decide(scores, { NIPPLE_EXPOSED: 0.2 }).exposure, 'PARTIAL');
     assert.equal(conflict.nsfw, true);
     assert.equal(
       decide(scores, { BELLY_EXPOSED: 0.99, FACE_FEMALE: 1 }).exposure,

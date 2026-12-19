@@ -233,8 +233,8 @@ const blurMinExposure = (() => {
               </p>
               <p class="text-muted-foreground">
                 {locale === 'zh'
-                  ? '系统综合图片类别和部位检测结果分级。证据不足或冲突时进入待复核，默认模糊。旧图需在媒体管理中重新审核。'
-                  : 'The system checks both classification and detection results. Uncertain images need review and are blurred by default. Recheck older galleries in Media.'}
+                  ? '系统综合图片类别和部位检测结果分级。检出明确敏感部位时直接分级，部分暴露和明确裸露默认模糊。旧图需在媒体管理中重新审核。'
+                  : 'The system checks both classification and detection results. Sensitive detections determine the grade directly. Partial and explicit images are blurred by default. Recheck older galleries in Media.'}
               </p>
               <p class="text-muted-foreground mt-1">
                 {locale === 'zh'
