@@ -1,4 +1,4 @@
-// 本文件由 scripts/gen-icons.mjs 生成，请勿手动修改。
+// Lucide 图标路径。项目补充图标见 icon-extra.ts。
 // 图标来源：Lucide（ISC License）—— 仅提取 SVG 路径，运行时零依赖。
 export const ICON_PATHS = {
   "arrow-left": "<path d=\"m12 19-7-7 7-7\"/><path d=\"M19 12H5\"/>",

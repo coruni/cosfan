@@ -1,5 +1,5 @@
 /**
- * 补充图标：gen-icons.mjs 生成之后新增、但生成器尚未覆盖的图标。
+ * 补充图标：icon-data.ts 未收录的图标。
  * 结构同 icon-data.ts，由 Icon.astro 与本表合并使用。
  * 来源：Lucide（ISC License），仅内联 SVG 路径，无运行时依赖。
  */

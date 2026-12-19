@@ -16,7 +16,7 @@ x-health: &health
   start_period: 30s
 
 services:
-  nsfwpy:
+  mobilenetv2:
     <<: *cpu
     build:
       context: ./scripts

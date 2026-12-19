@@ -300,7 +300,6 @@ cosfan-astro/
 ├── prisma.config.ts              # Prisma 7 配置入口（连接串在此注入）
 ├── scripts/seed.mjs              # 种子数据（幂等 upsert）：角色权限 / 用户 / Coser / 作品 / 文章 / 配置
 ├── scripts/create-super-admin.mjs # 一次性超管引导：读 .env 建超管 + 禁用 seed 默认账户
-├── scripts/gen-icons.mjs         # Lucide 图标路径 → src/components/ui/icon-data.ts
 ├── uploads/                      # 运行期上传目录（YYYY/MM），由 /uploads/[...path] 读取
 ├── public/                       # favicon、fonts/（可变字体）、robots.txt
 └── src/
@@ -573,6 +572,6 @@ GET  /uploads/[...path]         # 读取 uploads/ 下的上传文件（路径穿
 
 - 组件类名、间距、圆角、排版逐字对齐原 shadcn/ui `cva` 输出，仅把 `cn()` 换成同样的 `clsx + tailwind-merge` 组合；
 - Radix Dialog → 原生 `<dialog>` + `showModal()`；Dropdown / Sheet / Tabs / Switch → `data-*` 属性 + 事件委托 / 服务端 `?tab=` 切换；
-- `lucide-react` → 构建期提取的 SVG path 常量（`icon-data.ts` + `icon-extra.ts`），运行时零依赖；
+- Lucide SVG 路径由 `icon-data.ts` 和 `icon-extra.ts` 提供，无额外运行时依赖。
 - `react-avatar-editor` → `scripts/image-crop.ts`（Canvas，支持拖拽、滚轮/双指缩放、90° 旋转、圆形预览/方形导出）；
 - `@marsidev/react-turnstile` → `scripts/turnstile.ts`（单次加载 SDK，服务端二次校验）。

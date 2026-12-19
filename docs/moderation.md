@@ -14,7 +14,7 @@
 
 默认使用 NSFWPY 0.1.6 的 MobileNetV2 和 NudeNet 3.4.2 的 320n。按 3 核 4 GB 同机部署配置，每个容器最多使用 1 核、512 MiB 内存，推理线程为 1。站点用一个审核 worker 逐张串行调用，每批 5 张，余下图片自动续审。两个容器的上限不含站点、数据库和构建过程。
 
-在运行站点的服务器上用 Docker Compose V2 和 BuildKit 构建。首次构建需要联网下载模型和依赖，运行时在本地推理。服务仅绑定宿主机回环地址。
+在运行站点的服务器上用 Docker Compose V2 和 BuildKit 构建。Compose 服务名为 `mobilenetv2` 和 `nudenet`。首次构建需要联网下载模型和依赖，运行时在本地推理。服务仅绑定宿主机回环地址。若旧版 `nsfwpy` 容器仍在运行，先停止它以释放 8000 端口。
 
 ```sh
 docker compose -f docker-compose.moderation.yml up -d --build --wait
