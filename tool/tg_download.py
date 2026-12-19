@@ -15,6 +15,10 @@ Telegram 下载封装 (基于 telethon)
 import os
 import re
 from pathlib import Path
+if __package__:
+    from .archive_volumes import volume_member
+else:
+    from archive_volumes import volume_member
 
 # 默认 session 存放位置(登录态复用)
 DEFAULT_SESSION_DIR = Path(__file__).resolve().parent / "bin" / "telethon"
@@ -114,7 +118,7 @@ def type_allowed(name, type_filter):
     if type_filter is None:
         return True
     ext = Path(name).suffix.lower()
-    return ext in type_filter
+    return ext in type_filter or (type_filter == ARCHIVE_EXTS and volume_member(Path(name).name) is not None)
 
 
 def message_filename(msg):
@@ -294,8 +298,7 @@ class TGClient:
                 # 让 telethon 自己决定扩展名; 类型过滤靠 mime/文件名
                 if type_filter is not None:
                     mime = getattr(getattr(msg, "file", None), "mime_type", "") or ""
-                    ext = Path(fname).suffix.lower() if fname else ""
-                    ok = ext in type_filter or self._mime_allowed(mime, type_filter)
+                    ok = (bool(fname) and type_allowed(fname, type_filter)) or self._mime_allowed(mime, type_filter)
                     if not ok:
                         continue
                 path = self._download_one(msg, folder, fname, make_progress(fname))

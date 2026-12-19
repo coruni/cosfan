@@ -3,7 +3,7 @@
 图包打包小工具
 ==============
 
-输入: 文件夹 / 压缩包(7z,zip,rar,tar...) / 散文件 —— 可多选、可拖进窗口
+输入: 文件夹 / 压缩包及分卷 / 散文件，支持多选和拖放
 每个条目各自独立走完整流程:
   1. 文件夹 -> 直接用; 压缩包 -> 用 7z 解压到临时目录; 散文件 -> 收进临时目录
   2. 对文件做「自然排序」(img2 排在 img10 前)
@@ -32,13 +32,20 @@ from pathlib import Path
 
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
+if __package__:
+    from .archive_volumes import discover_volumes, input_key, volume_member
+else:
+    from archive_volumes import discover_volumes, input_key, volume_member
 
 try:
-    import tg_download as tg
+    if __package__:
+        from . import tg_download as tg
+    else:
+        import tg_download as tg
 except Exception:  # noqa: BLE001
     tg = None
 
-APP_TITLE = "图包打包工具  -  TG下载 / 拖拽 / 解压 / 001重命名 / 去备注 / avif副本 / 双层7z+LZ4"
+APP_TITLE = "图包打包工具"
 
 
 def _fmt_size(n):
@@ -81,7 +88,7 @@ def is_archive(path):
     """按扩展名判断是否为可解压压缩包。"""
     name = path.name.lower()
     # .tar.gz 之类复合后缀: 去掉最后一个后缀后还命中也算
-    if any(name.endswith(ext) for ext in ARCHIVE_EXTS):
+    if volume_member(name) or name.endswith(tuple(ARCHIVE_EXTS)):
         return True
     stem = name
     while "." in stem:
@@ -351,11 +358,27 @@ def strip_image_comments(files, ffmpeg, log):
     return done, failed
 
 
-def web_dir_for(entry):
+def web_dir_for(entry, volumes=None):
     """条目同级的 web 目录: 文件夹用『名字_web』, 文件用『文件名(去扩展名)_web』。"""
     entry = Path(entry)
-    base = entry.name if entry.is_dir() else entry.stem
+    base = volumes.name if volumes else (entry.name if entry.is_dir() else entry.stem)
     return entry.parent / f"{base}_web"
+
+
+def archive_or_folder_entries(files):
+    """Queue archive-only folders by package and image folders as a whole."""
+    by_folder = {}
+    for raw in files:
+        path = Path(raw)
+        by_folder.setdefault(path.parent, []).append(path)
+    entries = []
+    for folder, paths in by_folder.items():
+        archives = [path for path in paths if is_archive(path)]
+        if archives and not iter_image_dirs(folder):
+            entries.extend(str(path) for path in archives)
+        else:
+            entries.append(str(folder))
+    return entries
 
 
 AVIF_SPEED_FAST = 10      # 最快: 画质几乎无损, 体积略大
@@ -497,7 +520,7 @@ def pack_two_layers(folder, password, sevenzip, out_path, log):
     return out_path
 
 
-def prepare_workspace(entry, sevenzip, unzip_pwd, log):
+def prepare_workspace(entry, sevenzip, unzip_pwd, log, volumes=None):
     """
     把一个条目准备好, 返回 (待处理目录, 产物路径, 临时目录对象或None, 条目类型)。
     调用方负责在 finally 里清理临时目录对象。
@@ -509,21 +532,28 @@ def prepare_workspace(entry, sevenzip, unzip_pwd, log):
         return entry, out, None, "dir"
 
     if is_archive(entry):
+        volumes = volumes or discover_volumes(entry)
+        source = volumes.first if volumes else entry
+        base = volumes.name if volumes else entry.stem
         tmp = tempfile.TemporaryDirectory(prefix="packtool_unzip_")
         dest = Path(tmp.name)
-        log(f"[压缩包] {entry.name} -> 解压到临时目录 ...")
-        cmd = [sevenzip, "x", str(entry), "-o" + str(dest), "-y", "-bso0", "-bsp0"]
+        label = f"分卷 · {len(volumes.files)} 卷" if volumes else "压缩包"
+        log(f"[{label}] {source.name} -> 解压到临时目录 ...")
+        cmd = [sevenzip, "x", str(source), "-o" + str(dest), "-y", "-bso0", "-bsp0"]
         if unzip_pwd:
             cmd.append("-p" + unzip_pwd)
-        proc = subprocess.run(cmd, capture_output=True, text=True,
-                              encoding="utf-8", errors="replace")
-        if proc.returncode != 0:
+        try:
+            proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                  encoding="utf-8", errors="replace")
+            if proc.returncode != 0:
+                detail = "\n".join(part for part in (proc.stderr, proc.stdout) if part)
+                raise RuntimeError("解压失败，请检查分卷是否齐全、密码是否正确及文件是否损坏。\n" + detail[-700:])
+        except Exception:
             tmp.cleanup()
-            raise RuntimeError("解压失败(密码错误或文件损坏?): " +
-                               (proc.stdout or proc.stderr or "")[-500:])
+            raise
         # 保持原目录结构: 整个解压目录作为工作区, 递归处理其中每个子目录
         log("解压完成, 保持原目录结构。")
-        out = entry.parent / f"{entry.stem}.7z.lz4"
+        out = entry.parent / f"{base}.7z.lz4"
         return dest, out, tmp, "archive"
 
     if entry.is_file():
@@ -547,8 +577,9 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
     去备注+avif副本); 视频等非图片不重命名、不转码, 原样留在目录里随包一起打包。
     avif 副本按相对目录结构镜像到『名字_web/』下。
     """
-    web_dir = web_dir_for(entry) if do_avif else None
-    work, out, tmp, kind = prepare_workspace(entry, sevenzip, unzip_pwd, log)
+    volumes = discover_volumes(entry)
+    web_dir = web_dir_for(entry, volumes) if do_avif else None
+    work, out, tmp, _ = prepare_workspace(entry, sevenzip, unzip_pwd, log, volumes)
     all_mapping = []
     try:
         dirs = iter_image_dirs(work)
@@ -614,15 +645,15 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
             tmp.cleanup()
 
     if delete_original:
-        target = Path(entry)
-        try:
-            if target.is_dir():
-                shutil.rmtree(target)
-            else:
-                target.unlink()
-            log(f"已删除原件: {target}")
-        except Exception as exc:  # noqa: BLE001
-            log(f"[警告] 原件删除失败: {target} - {exc}")
+        for target in volumes.files if volumes else (Path(entry),):
+            try:
+                if target.is_dir():
+                    shutil.rmtree(target)
+                else:
+                    target.unlink()
+                log(f"已删除原件: {target}")
+            except OSError as exc:
+                log(f"[警告] 原件删除失败: {target} - {exc}")
     return out
 
 
@@ -634,7 +665,7 @@ class App:
     def __init__(self, root):
         self.root = root
         root.title(APP_TITLE)
-        root.geometry("800x620")
+        root.geometry("900x640")
         root.minsize(720, 520)
 
         self.q = queue.Queue()
@@ -656,59 +687,54 @@ class App:
     def _build_ui(self):
         pad = {"padx": 8, "pady": 5}
 
-        # 主区域放进带垂直滚动条的容器: 面板较多, 保证底部内容(日志等)可达
-        canvas = tk.Canvas(self.root, highlightthickness=0, bd=0)
-        vbar = ttk.Scrollbar(self.root, orient="vertical", command=canvas.yview)
-        vbar.pack(side="right", fill="y")
-        canvas.pack(side="left", fill="both", expand=True)
-        canvas.configure(yscrollcommand=vbar.set)
-        main = ttk.Frame(canvas)
-        win_id = canvas.create_window((0, 0), window=main, anchor="nw")
-        main.bind("<Configure>", lambda e: canvas.configure(scrollregion=canvas.bbox("all")))
-        canvas.bind("<Configure>", lambda e: canvas.itemconfig(win_id, width=e.width))
+        footer = ttk.Frame(self.root, padding=(16, 10))
+        footer.pack(side="bottom", fill="x")
+        self.var_status = tk.StringVar(value="就绪")
+        self.var_count = tk.StringVar(value="0 个任务")
+        ttk.Label(footer, textvariable=self.var_count).pack(side="left", padx=(0, 16))
+        ttk.Label(footer, textvariable=self.var_status).pack(side="left")
+        self.btn_run = ttk.Button(footer, text="开始打包", command=self._run, width=14)
+        self.btn_run.pack(side="right", ipady=4)
 
-        def _on_mousewheel(event):
-            # 列表/日志/输入框交给自身处理, 其余区域滚动主界面
-            if event.widget.winfo_class() in (
-                    "Listbox", "Text", "Entry", "TEntry", "TCombobox", "Spinbox", "TSpinbox"):
-                return
-            if getattr(event, "num", None) == 4:
-                canvas.yview_scroll(-1, "units")
-            elif getattr(event, "num", None) == 5:
-                canvas.yview_scroll(1, "units")
-            else:
-                canvas.yview_scroll(-1 if event.delta > 0 else 1, "units")
-        canvas.bind_all("<MouseWheel>", _on_mousewheel)
-        # Linux/X11 的滚轮是 Button-4/5 事件, 没有 MouseWheel
-        canvas.bind_all("<Button-4>", _on_mousewheel)
-        canvas.bind_all("<Button-5>", _on_mousewheel)
+        self.tabs = ttk.Notebook(self.root)
+        self.tabs.pack(fill="both", expand=True, padx=12, pady=(12, 0))
+        self.queue_tab = ttk.Frame(self.tabs, padding=8)
+        settings = ttk.Frame(self.tabs, padding=8)
+        downloads = ttk.Frame(self.tabs, padding=8)
+        self.tabs.add(self.queue_tab, text="处理队列")
+        self.tabs.add(settings, text="打包设置")
+        self.tabs.add(downloads, text="Telegram 下载")
+
+        panes = ttk.Panedwindow(self.queue_tab, orient="vertical")
+        panes.pack(fill="both", expand=True)
 
         # ---- 条目列表 ----
-        f_in = ttk.LabelFrame(main, text="1. 待处理条目 (文件夹 / 压缩包 / 散文件, 可拖进窗口, 可多选)")
-        f_in.pack(fill="both", expand=True, **pad)
-        self.lst = tk.Listbox(f_in, height=6, selectmode="extended",
+        f_in = ttk.LabelFrame(panes, text="待处理条目")
+        panes.add(f_in, weight=2)
+        ttk.Label(f_in, text="可拖入文件或文件夹。同一目录的分卷会合并为一个任务。").pack(
+            anchor="w", padx=8, pady=(4, 0)
+        )
+        list_frame = ttk.Frame(f_in)
+        list_frame.pack(fill="both", expand=True, padx=8, pady=6)
+        self.lst = tk.Listbox(list_frame, height=6, selectmode="extended",
                               activestyle="dotbox")
-        self.lst.pack(side="left", fill="both", expand=True, padx=(8, 4), pady=8)
-        sb = ttk.Scrollbar(f_in, command=self.lst.yview)
-        sb.pack(side="left", fill="y", pady=8)
-        self.lst.configure(yscrollcommand=sb.set)
+        sb = ttk.Scrollbar(list_frame, command=self.lst.yview)
+        sb.pack(side="right", fill="y")
+        horizontal = ttk.Scrollbar(list_frame, orient="horizontal", command=self.lst.xview)
+        horizontal.pack(side="bottom", fill="x")
+        self.lst.pack(fill="both", expand=True)
+        self.lst.configure(yscrollcommand=sb.set, xscrollcommand=horizontal.set)
 
         btns = ttk.Frame(f_in)
-        btns.pack(side="right", fill="y", padx=(4, 8), pady=8)
-        ttk.Button(btns, text="添加文件", command=self._add_files, width=12).pack(pady=2)
-        ttk.Button(btns, text="添加文件夹", command=self._add_folder, width=12).pack(pady=2)
-        ttk.Button(btns, text="移除选中", command=self._remove_selected, width=12).pack(pady=2)
-        ttk.Button(btns, text="清空", command=self._clear_entries, width=12).pack(pady=2)
-        # 主处理按钮放在首屏(列表右侧), 避免窗口内容多时被挤到可视区外
-        self.btn_run = ttk.Button(btns, text="开始打包", command=self._run, width=12)
-        self.btn_run.pack(pady=(10, 2), ipady=4)
-        self.var_status = tk.StringVar(value="就绪")
-        ttk.Label(btns, textvariable=self.var_status, foreground="#666",
-                  wraplength=90, justify="center").pack(pady=2)
+        btns.pack(fill="x", padx=8, pady=(0, 6))
+        ttk.Button(btns, text="添加文件", command=self._add_files).pack(side="left", padx=(0, 6))
+        ttk.Button(btns, text="添加文件夹", command=self._add_folder).pack(side="left")
+        ttk.Button(btns, text="清空", command=self._clear_entries).pack(side="right")
+        ttk.Button(btns, text="移除选中", command=self._remove_selected).pack(side="right", padx=6)
 
         # ---- Telegram 下载 ----
-        f_tg = ttk.LabelFrame(main, text="Telegram 下载 (可选, 下载后自动加入上方列表)")
-        f_tg.pack(fill="x", **pad)
+        f_tg = ttk.LabelFrame(downloads, text="下载来源")
+        f_tg.pack(fill="both", expand=True, **pad)
         tg_row1 = ttk.Frame(f_tg)
         tg_row1.pack(fill="x", padx=8, pady=(6, 2))
         ttk.Label(tg_row1, text="api_id:").pack(side="left")
@@ -717,27 +743,31 @@ class App:
         ttk.Label(tg_row1, text="api_hash:").pack(side="left")
         self.var_tg_hash = tk.StringVar()
         ttk.Entry(tg_row1, textvariable=self.var_tg_hash, width=26, show="*").pack(side="left", padx=2)
-        ttk.Label(tg_row1, text="手机号:").pack(side="left", padx=(8, 2))
+        login_row = ttk.Frame(f_tg)
+        login_row.pack(fill="x", padx=8, pady=2)
+        ttk.Label(login_row, text="手机号:").pack(side="left")
         self.var_tg_phone = tk.StringVar()
-        ttk.Entry(tg_row1, textvariable=self.var_tg_phone, width=16).pack(side="left", padx=2)
-        self.btn_tg_login = ttk.Button(tg_row1, text="登录", command=self._tg_login, width=7)
+        ttk.Entry(login_row, textvariable=self.var_tg_phone, width=22).pack(side="left", padx=2)
+        self.btn_tg_login = ttk.Button(login_row, text="登录", command=self._tg_login, width=7)
         self.btn_tg_login.pack(side="left", padx=(8, 2))
         self.var_tg_login = tk.StringVar(value="未登录")
-        self.lbl_tg_login = ttk.Label(tg_row1, textvariable=self.var_tg_login, foreground="#666")
+        self.lbl_tg_login = ttk.Label(login_row, textvariable=self.var_tg_login, foreground="#666")
         self.lbl_tg_login.pack(side="left", padx=4)
 
         tg_row2 = ttk.Frame(f_tg)
         tg_row2.pack(fill="x", padx=8, pady=2)
-        ttk.Label(tg_row2, text="链接(每行一个, 频道或单条消息):").pack(side="left")
-        self.txt_tg_links = tk.Text(tg_row2, height=3, wrap="word")
-        self.txt_tg_links.pack(side="left", fill="x", expand=True, padx=(4, 4), pady=2)
+        ttk.Label(tg_row2, text="频道或消息链接，每行一个").pack(anchor="w")
+        self.txt_tg_links = tk.Text(tg_row2, height=5, wrap="word")
+        self.txt_tg_links.pack(fill="x", pady=2)
 
         tg_row3 = ttk.Frame(f_tg)
         tg_row3.pack(fill="x", padx=8, pady=(2, 6))
         ttk.Label(tg_row3, text="保存到:").pack(side="left")
         self.var_tg_save = tk.StringVar(value=str(Path.home() / "Downloads" / "TG下载"))
-        ttk.Entry(tg_row3, textvariable=self.var_tg_save, width=40).pack(side="left", padx=(2, 4))
+        ttk.Entry(tg_row3, textvariable=self.var_tg_save).pack(side="left", fill="x", expand=True, padx=(2, 4))
         ttk.Button(tg_row3, text="浏览...", command=self._pick_tg_save, width=8).pack(side="left", padx=2)
+        tg_row3 = ttk.Frame(f_tg)
+        tg_row3.pack(fill="x", padx=8, pady=4)
         ttk.Label(tg_row3, text="类型:").pack(side="left", padx=(10, 2))
         self.var_tg_type = tk.StringVar(value="全部")
         ttk.Combobox(tg_row3, textvariable=self.var_tg_type, width=8,
@@ -770,7 +800,7 @@ class App:
             self.var_tg_login.set("telethon 未安装")
 
         # ---- 密码 ----
-        f_pwd = ttk.LabelFrame(main, text="2. 内层 7z 密码 (留空则不加密)")
+        f_pwd = ttk.LabelFrame(settings, text="内层 7z 密码（留空则不加密）")
         f_pwd.pack(fill="x", **pad)
         self.var_pwd = tk.StringVar()
         self.entry_pwd = ttk.Entry(f_pwd, textvariable=self.var_pwd, show="*")
@@ -783,12 +813,12 @@ class App:
         ttk.Entry(f_pwd, textvariable=self.var_unzip_pwd, show="*", width=14).pack(side="left")
 
         # ---- 选项 ----
-        f_opt = ttk.LabelFrame(main, text="3. 选项")
+        f_opt = ttk.LabelFrame(settings, text="图片和文件处理")
         f_opt.pack(fill="x", **pad)
         self.var_strip = tk.BooleanVar(value=True)
         ttk.Checkbutton(f_opt, text="去除图片备注/注释 (保留其它 exif)",
                         variable=self.var_strip).pack(anchor="w", padx=8, pady=3)
-        self.var_delete = tk.BooleanVar(value=True)
+        self.var_delete = tk.BooleanVar(value=False)
         ttk.Checkbutton(f_opt, text="打包成功后删除原件 (文件夹 / 压缩包 / 散文件)",
                         variable=self.var_delete).pack(anchor="w", padx=8, pady=3)
 
@@ -833,7 +863,7 @@ class App:
         ttk.Button(row, text="浏览...", command=self._pick_ffmpeg).pack(side="right")
 
         # ---- 状态 ----
-        f_7z = ttk.Frame(main)
+        f_7z = ttk.Frame(settings)
         f_7z.pack(fill="x", **pad)
         if not self.sevenzip:
             lbl_7z_text = "7z: 未找到! 请安装 7-Zip-Zstandard (Linux 随包在 tool/bin/7z/linux/7zz)"
@@ -845,19 +875,16 @@ class App:
         else:
             lbl_7z_text = "7z: " + self.sevenzip
             lbl_7z_color = "green"
-        self.lbl_7z = ttk.Label(f_7z, text=lbl_7z_text, foreground=lbl_7z_color)
+        self.lbl_7z = ttk.Label(f_7z, text=lbl_7z_text, foreground=lbl_7z_color, wraplength=640)
         self.lbl_7z.pack(anchor="w")
         # ---- 日志 ----
-        f_log = ttk.LabelFrame(main, text="日志")
-        f_log.pack(fill="both", expand=True, **pad)
+        f_log = ttk.LabelFrame(panes, text="处理日志")
+        panes.add(f_log, weight=1)
         self.txt = tk.Text(f_log, height=10, wrap="word", state="disabled")
         self.txt.pack(side="left", fill="both", expand=True, padx=(6, 0), pady=6)
         scroll = ttk.Scrollbar(f_log, command=self.txt.yview)
         scroll.pack(side="right", fill="y", pady=6)
         self.txt.configure(yscrollcommand=scroll.set)
-
-        ttk.Label(main, text="说明: 每个条目各出一个 .7z.lz4, 放在该条目同级目录; 失败不删原件。",
-                  foreground="#666").pack(anchor="w", padx=8)
 
         if not self.ffmpeg:
             self._log("[提示] 未找到 ffmpeg, 去备注步骤会跳过。需要时请手动指定 ffmpeg.exe。")
@@ -866,20 +893,35 @@ class App:
     def _sync_list(self):
         self.lst.delete(0, "end")
         for e in self.entries:
-            self.lst.insert("end", e)
+            path = Path(e)
+            if not path.exists():
+                self.lst.insert("end", f"[已移除] {e}")
+                continue
+            try:
+                volumes = discover_volumes(path)
+                label = f"[{len(volumes.files)} 卷] {volumes.first}" if volumes else e
+            except (OSError, ValueError) as exc:
+                label = f"[分卷不完整] {e} · {exc}"
+            self.lst.insert("end", label)
+        self.var_count.set(f"{len(self.entries)} 个任务")
 
     def _add_paths(self, paths):
         added = 0
+        groups = {input_key(e) for e in self.entries}
         for raw in paths:
             p = str(raw).strip().strip('"')
             if not p:
                 continue
-            p = os.path.normpath(p)
-            if p not in self.entries and os.path.exists(p):
+            p = os.path.abspath(p)
+            if not os.path.exists(p):
+                continue
+            key = input_key(p)
+            if key not in groups:
                 self.entries.append(p)
+                groups.add(key)
                 added += 1
+        self._sync_list()
         if added:
-            self._sync_list()
             self._log(f"已添加 {added} 个条目。")
 
     def _on_drop(self, paths):
@@ -894,7 +936,7 @@ class App:
     def _add_folder(self):
         d = filedialog.askdirectory(title="选择文件夹")
         if d:
-            self._add_paths([d])
+            self._add_paths(archive_or_folder_entries(list_target_files(Path(d))) or [d])
 
     def _remove_selected(self):
         for i in reversed(self.lst.curselection()):
@@ -1105,13 +1147,13 @@ class App:
                     self.tg_prog["value"] = 100
                     self.var_tg_prog_text.set(f"下载完成 · 共 {len(payload or [])} 个文件")
                     files = payload or []
-                    dirs = sorted({str(Path(f).parent) for f in files})
-                    self._add_paths(dirs)
+                    entries = archive_or_folder_entries(files)
+                    self._add_paths(entries)
                     self._refresh_tg_dl_btn()
-                    self._log(f"[TG] 下载完成: {len(files)} 个文件, 已加入 {len(dirs)} 个目录到列表。")
-                    if self.var_tg_auto_pack.get() and dirs and not self.running:
-                        self._log("[TG] 自动接入文件处理: 打包本次下载的目录 ...")
-                        self._start_pack(list(dirs), source="TG下载")
+                    self._log(f"[TG] 下载完成，共 {len(files)} 个文件。")
+                    if self.var_tg_auto_pack.get() and entries and not self.running:
+                        self._log("[TG] 自动打包本次下载内容 ...")
+                        self._start_pack(entries, source="TG下载")
                 elif kind == "tg_dl_fail":
                     self.tg_busy = False
                     self.btn_tg_dl.configure(state="normal")
@@ -1136,6 +1178,10 @@ class App:
             if source != "手动":
                 self._log(f"[{source}] 当前有任务处理中, 本次未启动。")
             return
+        grouped = {}
+        for entry in entries:
+            grouped.setdefault(input_key(entry), entry)
+        entries = list(grouped.values())
         if not entries:
             if source == "手动":
                 messagebox.showerror("错误", "请先添加要处理的条目(可拖拽进来)。")
@@ -1171,13 +1217,13 @@ class App:
         edge_label = self.var_avif_edge.get()
         prefix = f"[{source}] " if source != "手动" else ""
         msg = (f"{prefix}共 {len(entries)} 个条目, 每个各出一个 .7z.lz4。\n"
-               "文件夹内文件会被原地重命名为 001/002/... (打包后该文件夹被删除)。\n")
+               "文件夹内图片会按目录原地重命名为 001、002 等。\n")
         if do_avif:
             msg += (f"同时生成 web 用 avif 副本到『名字_web/』"
                     f"(质量 {avif_q}, 速度 {self.var_avif_speed.get()}, {edge_label}), "
                     f"不进包、不会被删。\n")
         if delete:
-            msg += "成功后删除全部原件(文件夹/压缩包/散文件); 失败则保留。\n"
+            msg += "成功后删除原件，包括同组自动发现的所有分卷。失败时保留原件。\n"
         else:
             msg += "原件保留。\n"
         if do_strip and not ffmpeg:
@@ -1189,6 +1235,7 @@ class App:
         password = self.var_pwd.get()
         unzip_pwd = self.var_unzip_pwd.get()
         self.running = True
+        self.tabs.select(self.queue_tab)
         self.btn_run.configure(state="disabled", text="处理中...")
         self.var_status.set(f"处理中 ({source})...")
         if clear_log:
