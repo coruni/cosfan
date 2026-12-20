@@ -1,128 +1,159 @@
-/**
- * 图集交互：缩略图网格 + Viewer.js 全屏查看器。
- *
- * 为什么用 Viewer.js：原生 <dialog> 手写的灯箱没有缩放锚点、双指手势、
- * 旋转翻转和焦点陷阱，长图/竖图在大屏上体验很差。Viewer.js 自带
- * 手势、滚轮缩放、键盘、工具栏与无障碍处理，这里只负责「首屏 12 张 +
- * 加载更多」以及把它挂到网格上。
- */
 import Viewer from 'viewerjs';
 
-/** 每次「加载更多」追加的数量 */
 const BATCH = 12;
-
-/** Viewer 浮层 z-index：要盖住 Dialog(1500) / Sheet(1500)，但低于 Toast(1700) */
+const VIEWER_CLASS = 'cosfan-gallery-viewer';
+// Above drawers and dialogs (1500), below toasts (1700).
 const VIEWER_Z_INDEX = 1600;
-
-const FIGURE_CLASS =
-  'bg-muted group relative aspect-3/4 cursor-zoom-in overflow-hidden rounded-lg';
-
-function createFigure(src: string, alt: string): HTMLElement {
-  const figure = document.createElement('figure');
-  figure.className = FIGURE_CLASS;
-  figure.dataset.galleryFigure = '';
-
-  const img = document.createElement('img');
-  img.src = src;
-  img.alt = alt;
-  img.loading = 'lazy';
-  img.decoding = 'async';
-  img.className = 'h-full w-full object-cover';
-  img.sizes = '(max-width: 640px) 33vw, (max-width: 1024px) 25vw, 16vw';
-
-  figure.appendChild(img);
-  return figure;
-}
 
 function setupGallery(root: HTMLElement): void {
   if (root.dataset.ready === 'true') return;
 
   const grid = root.querySelector<HTMLElement>('[data-gallery-grid]');
   if (!grid) return;
+
+  const images = JSON.parse(root.dataset.images ?? '[]') as string[];
+  if (!images.length) return;
   root.dataset.ready = 'true';
 
-  let images: string[] = [];
-  try {
-    images = JSON.parse(root.dataset.images ?? '[]') as string[];
-  } catch {
-    images = [];
+  const blurred = new Set<string>(JSON.parse(root.dataset.blurred ?? '[]'));
+  const imageAlt = (index: number) => (root.dataset.imageAlt ?? '').replace('{index}', String(index + 1));
+  const openLabel = (index: number) => (root.dataset.openImage ?? '').replace('{index}', String(index + 1));
+
+  let viewer: Viewer | undefined;
+  let trigger: HTMLButtonElement | undefined;
+  let count: HTMLElement | undefined;
+  let currentIndex = 0;
+
+  function tapViewerControl(event: TouchEvent): void {
+    if (event.touches.length || !(event.target instanceof HTMLElement)) return;
+    const control = event.target.closest<HTMLElement>('.viewer-button, .viewer-prev, .viewer-next');
+    const touch = event.changedTouches[0];
+    if (!control || !touch) return;
+    const endTarget = document.elementFromPoint(touch.clientX, touch.clientY);
+    if (!control.contains(endTarget)) return;
+
+    // A swipe can suppress the browser's next synthetic click.
+    event.preventDefault();
+    control.click();
   }
-  if (!images.length) return;
 
-  const altOf = (index: number) =>
-    root.querySelector<HTMLImageElement>('[data-gallery-grid] img')?.alt ??
-    `image ${index + 1}`;
+  function createViewer(): Viewer {
+    // Include the entire album without requesting any new images until the viewer opens.
+    const source = document.createElement('div');
+    source.hidden = true;
+    for (const [index, url] of images.entries()) {
+      const image = document.createElement('img');
+      image.dataset.src = url;
+      image.alt = imageAlt(index);
+      source.appendChild(image);
+    }
+    root.appendChild(source);
 
-  const viewer = new Viewer(grid, {
-    // 非 inline：全屏浮层，随视口自适应
-    inline: false,
-    button: true,
-    navbar: false,
-    title: (image: HTMLImageElement) => {
-      const w = image.naturalWidth;
-      const h = image.naturalHeight;
-      return w && h ? `${w} × ${h}` : '';
-    },
-    toolbar: {
-      zoomIn: 1,
-      zoomOut: 1,
-      oneToOne: 1,
-      reset: 1,
-      prev: 1,
-      play: 0,
-      next: 1,
-      rotateLeft: 1,
-      rotateRight: 1,
-      flipHorizontal: 0,
-      flipVertical: 0,
-    },
-    zoomRatio: 0.2,
-    minZoomRatio: 0.15,
-    maxZoomRatio: 6,
-    movable: true,
-    keyboard: true,
-    transition: true,
-    loading: true,
-    backdrop: true,
-    loop: true,
-    zIndex: VIEWER_Z_INDEX,
-    zIndexInline: VIEWER_Z_INDEX,
+    return new Viewer(source, {
+      url: 'data-src',
+      className: VIEWER_CLASS,
+      backdrop: 'static',
+      button: true,
+      title: false,
+      toolbar: false,
+      navbar: false,
+      tooltip: false,
+      magnifier: false,
+      navigation: images.length > 1,
+      slideOnTouch: true,
+      zoomOnTouch: true,
+      rotateOnTouch: false,
+      rotatable: false,
+      scalable: false,
+      zoomRatio: 0.2,
+      minZoomRatio: 0.15,
+      maxZoomRatio: 6,
+      transition: window.matchMedia('(prefers-reduced-motion: reduce)').matches
+        ? false
+        : { show: true, hide: false, view: false, zoom: true },
+      zIndex: VIEWER_Z_INDEX,
+      show() {
+        document.documentElement.dataset.scrollLocked = 'true';
+      },
+      shown() {
+        const dialog = document.querySelector<HTMLElement>(`.${VIEWER_CLASS}[aria-modal="true"]`);
+        if (!dialog) return;
+        dialog.removeAttribute('aria-labelledby');
+        dialog.setAttribute('aria-label', root.dataset.preview ?? '');
+        dialog.querySelector('.viewer-button')?.setAttribute('aria-label', root.dataset.close ?? '');
+        dialog.querySelector('.viewer-prev')?.setAttribute('aria-label', root.dataset.previous ?? '');
+        dialog.querySelector('.viewer-next')?.setAttribute('aria-label', root.dataset.next ?? '');
+        dialog.addEventListener('touchend', tapViewerControl, { passive: false });
+
+        if (images.length > 1 && !count) {
+          count = document.createElement('span');
+          count.className = 'gallery-viewer-count';
+          count.setAttribute('role', 'status');
+          dialog.appendChild(count);
+        }
+        if (count) count.textContent = `${currentIndex + 1} / ${images.length}`;
+      },
+      view(event) {
+        currentIndex = event.detail.index;
+        if (count) count.textContent = `${currentIndex + 1} / ${images.length}`;
+      },
+      hidden() {
+        const stillBusy = document.querySelector(
+          `[data-sheet][data-open="true"], dialog[data-dialog][open], .${VIEWER_CLASS}[aria-modal="true"]`,
+        );
+        if (!stillBusy) {
+          delete document.documentElement.dataset.scrollLocked;
+          trigger?.focus({ preventScroll: true });
+        }
+        trigger = undefined;
+      },
+    });
+  }
+
+  grid.addEventListener('click', (event) => {
+    if (!(event.target instanceof Element)) return;
+    const button = event.target.closest<HTMLButtonElement>('[data-gallery-index]');
+    if (!button) return;
+    trigger = button;
+    currentIndex = Number(button.dataset.galleryIndex);
+    viewer ??= createViewer();
+    viewer.view(currentIndex);
   });
 
   const moreButton = root.querySelector<HTMLElement>('[data-gallery-more]');
-
-  // Viewer 自带浮层但不锁滚动，这里复用全局的 html[data-scroll-locked] 规则
-  // Viewer 自带浮层但不锁滚动；锁定时同时把 scrollbar-gutter 收掉（globals.css 里定义），
-  // 否则右侧会空出一条滚动条槽位的白边。
-  const lockScroll = (locked: boolean) => {
-    const root = document.documentElement;
-    if (locked) {
-      root.dataset.scrollLocked = 'true';
-      return;
-    }
-    // 还有抽屉 / 弹窗开着时不要解锁
-    const stillBusy =
-      document.querySelector('[data-sheet][data-open="true"]') !== null ||
-      document.querySelector('dialog[data-dialog][open]') !== null;
-    if (!stillBusy) delete root.dataset.scrollLocked;
-  };
-  grid.addEventListener('show', () => lockScroll(true));
-  grid.addEventListener('hidden', () => lockScroll(false));
-
   moreButton?.addEventListener('click', () => {
-    const shown = grid.querySelectorAll('img').length;
+    const shown = grid.querySelectorAll('[data-gallery-figure]').length;
     const next = images.slice(shown, shown + BATCH);
 
-    for (let i = 0; i < next.length; i += 1) {
-      grid.appendChild(createFigure(next[i], altOf(shown + i)));
+    for (const [offset, src] of next.entries()) {
+      const index = shown + offset;
+      const figure = document.createElement('figure');
+      figure.dataset.galleryFigure = '';
+
+      const button = document.createElement('button');
+      button.type = 'button';
+      button.dataset.galleryIndex = String(index);
+      button.setAttribute('aria-label', openLabel(index));
+
+      const image = document.createElement('img');
+      image.src = src;
+      image.alt = imageAlt(index);
+      image.loading = 'lazy';
+      image.decoding = 'async';
+      button.appendChild(image);
+      figure.appendChild(button);
+
+      if (blurred.has(src)) {
+        const badge = document.createElement('span');
+        badge.dataset.galleryBlurred = '';
+        badge.textContent = root.dataset.blurredLabel ?? '';
+        figure.appendChild(badge);
+      }
+
+      grid.appendChild(figure);
     }
 
-    // 通知 Viewer 重新扫描图片列表
-    viewer.update();
-
-    if (grid.querySelectorAll('img').length >= images.length) {
-      moreButton.remove();
-    }
+    if (shown + next.length >= images.length) moreButton.remove();
   });
 }
 

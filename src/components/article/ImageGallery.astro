@@ -16,35 +16,49 @@ interface Props {
 const { images, t, priority = false, blurred = [] } = Astro.props;
 const blurredSet = new Set(blurred);
 
-/** 首屏渲染数量，其余由 Viewer 的「加载更多」补齐 */
+/** 首屏渲染数量，其余由「加载更多」补齐 */
 const INITIAL_VISIBLE = 12;
 const valid = images.filter((src) => typeof src === 'string' && src.trim() !== '');
 const initial = valid.slice(0, INITIAL_VISIBLE);
 const hasMore = valid.length > INITIAL_VISIBLE;
 ---
 
-<div data-gallery data-images={JSON.stringify(valid)} class="space-y-4">
+<div
+  data-gallery
+  data-images={JSON.stringify(valid)}
+  data-blurred={JSON.stringify(blurred)}
+  data-blurred-label={t('component.imageGallery.blurred')}
+  data-image-alt={t('component.imageGallery.imageAlt')}
+  data-open-image={t('component.imageGallery.openImage')}
+  data-preview={t('component.imageGallery.preview')}
+  data-close={t('common.close')}
+  data-previous={t('component.imageGallery.previousImage')}
+  data-next={t('component.imageGallery.nextImage')}
+  class="space-y-4"
+>
   <div
     data-gallery-grid
     class="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6"
   >
     {
       initial.map((src, index) => (
-        <figure
-          class="bg-muted group relative aspect-3/4 cursor-zoom-in overflow-hidden rounded-lg"
-          data-gallery-figure
-        >
-          <img
-            src={src}
-            alt={t('component.imageGallery.imageAlt', { index: index + 1 })}
-            class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
-            loading={priority && index < 6 ? 'eager' : 'lazy'}
-            fetchpriority={priority && index < 6 ? 'high' : 'auto'}
-            decoding="async"
-            sizes="(max-width: 640px) 33vw, (max-width: 1024px) 25vw, 16vw"
-          />
+        <figure data-gallery-figure>
+          <button
+            type="button"
+            data-gallery-index={index}
+            aria-label={t('component.imageGallery.openImage', { index: index + 1 })}
+          >
+            <img
+              src={src}
+              alt={t('component.imageGallery.imageAlt', { index: index + 1 })}
+              loading={priority && index < 6 ? 'eager' : 'lazy'}
+              fetchpriority={priority && index < 6 ? 'high' : 'auto'}
+              decoding="async"
+              sizes="(max-width: 640px) 33vw, (max-width: 1024px) 25vw, 16vw"
+            />
+          </button>
           {blurredSet.has(src) && (
-            <span class="pointer-events-none absolute left-1.5 top-1.5 inline-flex items-center gap-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white">
+            <span data-gallery-blurred>
               <Icon name="eye-off" size={11} />
               {t('component.imageGallery.blurred')}
             </span>
@@ -64,6 +78,83 @@ const hasMore = valid.length > INITIAL_VISIBLE;
     )
   }
 </div>
+
+<style is:global>
+  @reference "../../styles/globals.css";
+
+  [data-gallery-figure] {
+    @apply bg-muted relative aspect-3/4 overflow-hidden rounded-lg;
+  }
+
+  [data-gallery-index] {
+    @apply block h-full w-full cursor-zoom-in focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-white;
+  }
+
+  [data-gallery-index] img {
+    @apply h-full w-full object-cover motion-safe:transition-transform motion-safe:duration-300;
+  }
+
+  @media (hover: hover) and (prefers-reduced-motion: no-preference) {
+    [data-gallery-index]:hover img {
+      transform: scale(1.05);
+    }
+  }
+
+  [data-gallery-blurred] {
+    @apply pointer-events-none absolute top-1.5 left-1.5 inline-flex items-center gap-1 rounded bg-black/55 px-1.5 py-0.5 text-[10px] font-medium text-white;
+  }
+
+  .cosfan-gallery-viewer.viewer-backdrop {
+    background-color: rgb(0 0 0 / 94%);
+  }
+
+  .cosfan-gallery-viewer .viewer-button {
+    display: grid;
+    place-items: center;
+    top: max(12px, env(safe-area-inset-top));
+    right: max(12px, env(safe-area-inset-right));
+    width: 44px;
+    height: 44px;
+  }
+
+  .cosfan-gallery-viewer .viewer-button::before {
+    position: static;
+  }
+
+  .cosfan-gallery-viewer .viewer-prev,
+  .cosfan-gallery-viewer .viewer-next {
+    width: 44px;
+    height: 44px;
+    margin-top: -22px;
+  }
+
+  .cosfan-gallery-viewer .viewer-prev::before,
+  .cosfan-gallery-viewer .viewer-next::before {
+    margin: 12px;
+  }
+
+  .cosfan-gallery-viewer .viewer-prev {
+    left: max(8px, env(safe-area-inset-left));
+  }
+
+  .cosfan-gallery-viewer .viewer-next {
+    right: max(8px, env(safe-area-inset-right));
+  }
+
+  .cosfan-gallery-viewer .gallery-viewer-count {
+    position: absolute;
+    bottom: max(12px, env(safe-area-inset-bottom));
+    left: 50%;
+    transform: translateX(-50%);
+    border-radius: 9999px;
+    background-color: rgb(0 0 0 / 65%);
+    padding: 4px 10px;
+    color: white;
+    font-size: 12px;
+    line-height: 1.4;
+    pointer-events: none;
+  }
+</style>
 
 <script>
   import '@/scripts/gallery';

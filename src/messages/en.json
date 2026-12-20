@@ -928,6 +928,8 @@
       "requireMembership": "Member Only",
       "loadMore": "Load More",
       "openImage": "Open image {index}",
+      "previousImage": "Previous image",
+      "nextImage": "Next image",
       "zoomIn": "Zoom in",
       "zoomOut": "Zoom out",
       "imageAlt": "Gallery image {index}",
