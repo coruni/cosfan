@@ -180,15 +180,20 @@ const STATUS_OPTIONS = [
               {locale === 'zh' ? '图集图片' : 'Gallery images'} (<span data-images-count>0</span>)
             </CardTitle>
           </CardHeader>
-          <CardContent class="space-y-3">
+          <CardContent class="space-y-3" data-gallery-drop>
+            <p class="border-muted-foreground/30 text-muted-foreground rounded-lg border border-dashed px-4 py-6 text-center text-sm [[data-dragging]_&]:border-primary [[data-dragging]_&]:bg-primary/5">
+              {locale === 'zh'
+                ? '拖入图片或文件夹，子文件夹按顺序整组导入。'
+                : 'Drop images or folders. Nested folders are imported in order as groups.'}
+            </p>
             <p
               data-images-empty
               hidden={Boolean(article?.images?.length)}
-              class="border-muted-foreground/30 text-muted-foreground rounded-lg border border-dashed px-4 py-8 text-center text-sm"
+              class="text-muted-foreground text-center text-xs"
             >
               {locale === 'zh'
-                ? '还没有图片，在「添加资源」面板中粘贴链接或上传图片。'
-                : 'No images yet. Paste links or upload files in the Add resources panel.'}
+                ? '还没有图集图片。'
+                : 'No gallery images yet.'}
             </p>
             <div
               data-images
@@ -231,21 +236,25 @@ const STATUS_OPTIONS = [
               <Label for="image-url">{locale === 'zh' ? '图片链接' : 'Image URL'}</Label>
               <Input id="image-url" data-image-url placeholder="https://" />
             </div>
-            <div class="grid grid-cols-2 gap-2">
+            <div class="grid grid-cols-3 gap-2">
               <Button type="button" variant="outline" size="sm" data-add-image-url class="w-full">
                 <Icon name="plus" size={14} />
                 URL
               </Button>
-              <label class="bg-secondary hover:bg-secondary/70 inline-flex h-8 cursor-pointer items-center justify-center rounded-md px-3 text-xs font-medium">
+              <label class="bg-secondary hover:bg-secondary/70 focus-within:ring-ring inline-flex h-8 cursor-pointer items-center justify-center rounded-md px-2 text-xs font-medium focus-within:ring-2">
                 <Icon name="upload" size={14} class="mr-1" />
                 {t('common.upload')}
-                <input data-image-file type="file" accept="image/*" multiple class="hidden" />
+                <input data-image-file type="file" accept="image/*" multiple class="sr-only" />
+              </label>
+              <label class="bg-secondary hover:bg-secondary/70 focus-within:ring-ring inline-flex h-8 cursor-pointer items-center justify-center rounded-md px-2 text-xs font-medium focus-within:ring-2">
+                {locale === 'zh' ? '选文件夹' : 'Folder'}
+                <input data-image-folder type="file" multiple class="sr-only" />
               </label>
             </div>
             <p class="text-muted-foreground text-xs">
               {locale === 'zh'
-                ? '粘贴图片链接或上传本地图片，自动加入图集。'
-                : 'Paste image links or upload files to add them to the gallery.'}
+                ? '图片会加入图集末尾。'
+                : 'Images are added at the end of the gallery.'}
             </p>
           </CardContent>
         </Card>

@@ -32,6 +32,8 @@ export type UploadProgressHandler = (
 ) => void;
 
 export interface UploadOptions {
+  /** 由调用方提供排序时，上传及返回结果按当前文件顺序。 */
+  preserveOrder?: boolean;
   /** 每个文件进入新阶段 / 上传百分比变化时回调 */
   onProgress?: UploadProgressHandler;
 }
@@ -138,14 +140,15 @@ export function sortFilesByName<T extends File>(files: T[]): T[] {
  * 原图直接上传，不做浏览器端预压缩；压缩 / 转 AVIF 全部由后端处理。
  * 所有文件装进同一个请求一次性上传（见 postFiles）；XHR 只能给出整体字节
  * 进度，因此把同一个百分比广播给每张占位卡，它们同步推进。
- * 成功的 URL 按文件名自然排序后的原顺序返回。
+ * 成功的 URL 与提交顺序一致，默认按文件名自然排序。
  */
 export async function uploadFiles(
   files: FileList | File[],
   onError?: (message: string) => void,
   options: UploadOptions = {},
 ): Promise<UploadResult> {
-  const list = sortFilesByName(Array.from(files));
+  const input = Array.from(files);
+  const list = options.preserveOrder ? input : sortFilesByName(input);
   if (list.length === 0) return { ok: false, urls: [] };
 
   // 一次性上传：整体进度同步喂给每一张卡的回调

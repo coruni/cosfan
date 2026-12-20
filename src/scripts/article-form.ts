@@ -13,7 +13,8 @@ import {
   setValue,
   upsertOption,
 } from './select';
-import { pickFiles, sortFilesByName, uploadFiles } from './upload';
+import { pickFiles, uploadFiles } from './upload';
+import { captureGalleryDrop, galleryUploadBatches, orderGalleryFiles, type GalleryFile } from './gallery-files';
 import { createCardPlaceholder, progressLabel, type CardPlaceholder } from './upload-progress';
 
 interface ArticleImageState {
@@ -205,16 +206,12 @@ function initArticleForm(): void {
     renderImages();
   });
 
-  form.querySelector<HTMLInputElement>('[data-image-file]')?.addEventListener('change', async (event) => {
-    const input = event.target as HTMLInputElement;
-    // 按文件名自然排序后再建占位卡，和最终图集顺序保持一致
-    const files = sortFilesByName(Array.from(input.files ?? []));
-    if (files.length === 0) return;
+  let galleryImport = Promise.resolve();
+  let galleryImportsPending = 0;
+  const dropZone = form.querySelector<HTMLElement>('[data-gallery-drop]');
+  const zh = form.dataset.locale === 'zh';
 
-    // 原生的 value 先清掉，否则同一批文件再次选择不会触发 change
-    input.value = '';
-
-    // 每个文件先在网格里占一张同尺寸的卡，进度直接画在卡上（不弹浮层）
+  async function uploadGalleryBatch(files: File[]): Promise<void> {
     const placeholders = new Map<File, CardPlaceholder>();
     if (imagesHost) {
       for (const file of files) {
@@ -226,32 +223,77 @@ function initArticleForm(): void {
       syncImageSummary();
     }
 
-    const label = input.closest('label');
-    input.disabled = true;
-    label?.classList.add('pointer-events-none', 'opacity-60');
-
     try {
       const result = await uploadFiles(
         files,
-        (message) => window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
+        message => window.toast?.(message || form?.dataset.msgUpload || '', 'error'),
         {
+          preserveOrder: true,
           onProgress: (file, _index, _total, state) => placeholders.get(file)?.update(state),
         },
       );
-
       state.images.push(...result.urls);
-      // 增量追加：保留已解码的旧图卡，只渲染本次新上传的图，避免整页重排卡顿
       appendImages(result.urls);
     } finally {
-      // 失败 / 中断时 renderImages 未必执行，这里兜底清掉残留占位卡
       for (const placeholder of placeholders.values()) {
         pendingCards.delete(placeholder.el);
         placeholder.el.remove();
       }
-      input.disabled = false;
-      label?.classList.remove('pointer-events-none', 'opacity-60');
       syncImageSummary();
     }
+  }
+
+  function queueGalleryImport(readFiles: () => Promise<GalleryFile[]>): void {
+    galleryImportsPending++;
+    dropZone?.setAttribute('aria-busy', 'true');
+    galleryImport = galleryImport.then(async () => {
+      let files: File[];
+      try {
+        files = orderGalleryFiles(await readFiles());
+      } catch {
+        window.toast?.(zh ? '无法读取文件夹，请重新选择。' : 'Could not read the folder. Select it again.', 'error');
+        return;
+      }
+      if (files.length === 0) {
+        window.toast?.(zh ? '没有找到可上传的图片。' : 'No images to upload were found.', 'error');
+        return;
+      }
+      for (const batch of galleryUploadBatches(files)) await uploadGalleryBatch(batch);
+    }).catch(() => {
+      window.toast?.(form?.dataset.msgUpload || '', 'error');
+    }).finally(() => {
+      galleryImportsPending--;
+      if (!galleryImportsPending) dropZone?.removeAttribute('aria-busy');
+    });
+  }
+
+  form.querySelectorAll<HTMLInputElement>('[data-image-file], [data-image-folder]').forEach(input => {
+    if (input.hasAttribute('data-image-folder')) input.setAttribute('webkitdirectory', '');
+    input.addEventListener('change', () => {
+      const files = Array.from(input.files ?? []);
+      input.value = '';
+      if (files.length) {
+        queueGalleryImport(async () => files.map(file => ({ file, path: file.webkitRelativePath || file.name })));
+      }
+    });
+  });
+
+  form.addEventListener('dragover', event => {
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    event.dataTransfer.dropEffect = 'copy';
+    dropZone?.setAttribute('data-dragging', '');
+  });
+  form.addEventListener('dragleave', event => {
+    if (!(event.relatedTarget instanceof Node) || !form.contains(event.relatedTarget)) {
+      dropZone?.removeAttribute('data-dragging');
+    }
+  });
+  form.addEventListener('drop', event => {
+    dropZone?.removeAttribute('data-dragging');
+    if (!event.dataTransfer?.types.includes('Files')) return;
+    event.preventDefault();
+    queueGalleryImport(captureGalleryDrop(event.dataTransfer));
   });
 
   // 单图字段（封面等）：[data-upload-for] → 对应的输入框 + 预览
@@ -662,7 +704,7 @@ function initArticleForm(): void {
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
 
-    if (pendingCards.size || form.querySelector('[data-upload-for="cover"][aria-busy="true"]')) {
+    if (galleryImportsPending || form.querySelector('[data-upload-for="cover"][aria-busy="true"]')) {
       window.toast?.(form.dataset.locale === 'en' ? 'Wait for images to finish uploading.' : '请等待图片上传完成', 'error');
       return;
     }
