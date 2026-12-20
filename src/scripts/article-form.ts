@@ -340,18 +340,18 @@ function initArticleForm(): void {
   // ---------------------------------------------------------------- 下载资源
   function downloadRow(row: DownloadRow, index: number): HTMLElement {
     const wrapper = document.createElement('div');
-    wrapper.className = 'grid grid-cols-1 gap-2 rounded-lg border p-3 sm:grid-cols-12';
+    wrapper.className = 'grid min-w-0 grid-cols-2 gap-2 rounded-lg border p-3';
 
     wrapper.innerHTML = `
-      <input data-f="url" value="${row.url ?? ''}" placeholder="https://" class="bg-muted h-9 rounded-md px-2 text-sm sm:col-span-5" />
-      <input data-f="password" value="${row.password ?? ''}" placeholder="password" class="bg-muted h-9 rounded-md px-2 text-sm sm:col-span-2" />
-      <input data-f="extractionCode" value="${row.extractionCode ?? ''}" placeholder="code" class="bg-muted h-9 rounded-md px-2 text-sm sm:col-span-2" />
-      <button type="button" data-remove class="text-destructive text-sm hover:underline sm:col-span-1">✕</button>
+      <input data-f="url" value="${row.url ?? ''}" placeholder="https://" class="bg-muted col-span-2 h-9 min-w-0 rounded-md px-2 text-sm" />
+      <input data-f="password" value="${row.password ?? ''}" placeholder="${zh ? '密码' : 'Password'}" class="bg-muted h-9 min-w-0 rounded-md px-2 text-sm" />
+      <input data-f="extractionCode" value="${row.extractionCode ?? ''}" placeholder="${zh ? '提取码' : 'Code'}" class="bg-muted h-9 min-w-0 rounded-md px-2 text-sm" />
+      <button type="button" data-remove class="text-destructive col-span-2 justify-self-end px-2 text-sm hover:underline">${zh ? '移除' : 'Remove'}</button>
     `;
 
     // 类型下拉：与 Select.astro 同构，用 createSelect 构造后插到首位
     const typeSelect = createSelect({
-      class: 'sm:col-span-2',
+      class: 'col-span-2 min-w-0',
       value: row.type,
       options: DOWNLOAD_TYPES.map((type) => ({ value: type, label: type })),
       inputAttrs: { 'data-f': 'type' },
