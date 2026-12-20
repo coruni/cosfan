@@ -10,9 +10,8 @@ import { invalidateStorageConfig } from '@/lib/storage/config';
 
 export const prerender = false;
 
-/** 需要转成数字的表单字段（其余保持字符串，避免误伤 phone / orderNo 等） */
+/** 需要预先转成数字的表单字段，排序值由数据层验证。 */
 const NUMERIC_FIELDS = new Set([
-  'sort',
   'wallet',
   'viewPrice',
   'points',

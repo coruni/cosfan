@@ -709,6 +709,7 @@ export async function getWorkDetail(id: string | number): Promise<WorkDetail | n
       characters: work.characters.map((item) => ({
         id: Number(item.id),
         name: item.name,
+        avatar: item.avatar,
         articleCount: Number(item._count.articles),
       })),
       cosers: [...coserMap.values()].sort((a, b) => b.articleCount - a.articleCount),
@@ -2115,6 +2116,8 @@ export async function adminList<T>(
 
   const where = adminWhere(pathName, query);
   const skip = (page - 1) * limit;
+  const manualOrder = [{ sort: 'asc' as const }, { id: 'desc' as const }];
+  const recentOrder = [{ createdAt: 'desc' as const }, { id: 'desc' as const }];
 
   let rows: unknown[] = [];
   let total = 0;
@@ -2125,7 +2128,7 @@ export async function adminList<T>(
         db.user.findMany({
           where,
           include: { roles: { include: { role: true } } },
-          orderBy: { createdAt: 'desc' },
+          orderBy: recentOrder,
           skip,
           take: limit,
         }),
@@ -2142,7 +2145,7 @@ export async function adminList<T>(
         db.category.findMany({
           where,
           include: { _count: { select: { articles: true } } },
-          orderBy: { sort: 'asc' },
+          orderBy: manualOrder,
           skip,
           take: limit,
         }),
@@ -2159,7 +2162,7 @@ export async function adminList<T>(
         db.article.findMany({
           where,
           include: { author: true, coser: true, work: true },
-          orderBy: { createdAt: 'desc' },
+          orderBy: recentOrder,
           skip,
           take: limit,
         }),
@@ -2176,7 +2179,7 @@ export async function adminList<T>(
             characters: { select: { id: true, name: true } },
             _count: { select: { articles: true } },
           },
-          orderBy: { sort: 'asc' },
+          orderBy: manualOrder,
           skip,
           take: limit,
         }),
@@ -2194,7 +2197,7 @@ export async function adminList<T>(
         db.character.findMany({
           where,
           include: { work: true, _count: { select: { articles: true } } },
-          orderBy: { sort: 'asc' },
+          orderBy: manualOrder,
           skip,
           take: limit,
         }),
@@ -2211,7 +2214,7 @@ export async function adminList<T>(
         db.order.findMany({
           where,
           include: { user: true },
-          orderBy: { createdAt: 'desc' },
+          orderBy: recentOrder,
           skip,
           take: limit,
         }),
@@ -2225,7 +2228,7 @@ export async function adminList<T>(
         db.payment.findMany({
           where,
           include: { order: { include: { user: true } } },
-          orderBy: { createdAt: 'desc' },
+          orderBy: recentOrder,
           skip,
           take: limit,
         }),
@@ -2244,7 +2247,7 @@ export async function adminList<T>(
         db.comment.findMany({
           where,
           include: { user: true, article: true, _count: { select: { replies: true } } },
-          orderBy: { createdAt: 'desc' },
+          orderBy: recentOrder,
           skip,
           take: limit,
         }),
@@ -2298,6 +2301,15 @@ export async function adminRequest<T>(
   const method = (options.method ?? 'POST').toUpperCase();
   const body = (options.body ?? {}) as Record<string, unknown>;
   if (!db) return null;
+
+  const hasManualOrder =
+    pathName === '/category' || pathName === '/parody' || pathName === '/character';
+  const sort = hasManualOrder && method !== 'DELETE' && body.sort !== undefined
+    ? Number(body.sort)
+    : undefined;
+  if (sort !== undefined && (!Number.isInteger(sort) || sort < -2147483648 || sort > 2147483647)) {
+    return null;
+  }
 
   const id = intOf(body.id);
 
@@ -2377,7 +2389,7 @@ export async function adminRequest<T>(
       const data = await localizeProfileImages(
         pick(['name', 'description', 'avatar', 'cover', 'background', 'slug', 'status']),
       );
-      if (body.sort !== undefined) data.sort = intOf(body.sort);
+      if (sort !== undefined) data.sort = sort;
       if (method === 'PATCH') {
         const row = await db.category.update({ where: { id: BigInt(id) }, data });
         return toJson(row);
@@ -2391,7 +2403,7 @@ export async function adminRequest<T>(
       const data = await localizeProfileImages(
         pick(['name', 'description', 'cover', 'avatar', 'background', 'status']),
       );
-      if (body.sort !== undefined) data.sort = intOf(body.sort);
+      if (sort !== undefined) data.sort = sort;
       if (method === 'PATCH') {
         const row = await db.work.update({ where: { id: BigInt(id) }, data });
         return toJson(row);
@@ -2403,7 +2415,7 @@ export async function adminRequest<T>(
     case '/character': {
       if (method === 'DELETE') return del('character');
       const data = await localizeProfileImages(pick(['name', 'description', 'avatar', 'background']));
-      if (body.sort !== undefined) data.sort = intOf(body.sort);
+      if (sort !== undefined) data.sort = sort;
       if (body.workId !== undefined)
         data.workId = intOf(body.workId) ? BigInt(intOf(body.workId)) : null;
       if (method === 'PATCH') {

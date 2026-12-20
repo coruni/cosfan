@@ -5,12 +5,12 @@
 import MainLayout from '@/layouts/MainLayout.astro';
 import Breadcrumbs from '@/components/common/Breadcrumbs.astro';
 import ArticleGrid from '@/components/article/ArticleGrid.astro';
+import Avatar from '@/components/ui/Avatar.astro';
 import Pagination from '@/components/ui/Pagination.astro';
 import Icon from '@/components/ui/Icon.astro';
 import { getArticles } from '@/lib/api/endpoints';
 import { pageContext, intParam } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
-import { cn } from '@/lib/utils';
 import { pageContainer } from '@/lib/layout';
 import type { WorkDetail } from '@/lib/validation/models';
 import { PAGE_SIZE } from '@/lib/constants';
@@ -66,6 +66,9 @@ const buildUrl = (target: number, character?: number | null) =>
     page: target > 1 ? target : undefined,
   });
 
+const characterTagClass =
+  'border-border bg-card text-foreground hover:border-primary/50 hover:text-primary focus-visible:outline-primary aria-[current=page]:border-primary/50 aria-[current=page]:bg-primary/10 aria-[current=page]:text-primary inline-flex min-h-11 max-w-full items-center gap-2 rounded-full border py-1.5 pr-3 pl-1.5 text-sm font-medium leading-snug transition-colors focus-visible:outline-2 focus-visible:outline-offset-2';
+
 const crumbs = [
   { name: t('nav.home'), href: localizePath('/', locale) },
   { name: t('parodyPage.title') },
@@ -116,31 +119,35 @@ const crumbs = [
 
     {
       characters.length > 0 && (
-        <section class="space-y-3">
-          <h2 class="text-base font-semibold">{t('parodyPage.charactersTitle')}</h2>
-          <div class="grid grid-cols-2 gap-x-5 gap-y-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+        <nav aria-labelledby="parody-characters" class="space-y-3">
+          <h2 id="parody-characters" class="text-base font-semibold">
+            {t('parodyPage.charactersTitle')}
+          </h2>
+          <div class="flex flex-wrap items-center gap-2">
             <a
               href={buildUrl(1, null)}
-              class={cn(
-                'hover:text-primary text-left text-sm transition-colors',
-                !characterId && 'text-primary font-semibold',
-              )}
+              aria-current={!characterId ? 'page' : undefined}
+              class={characterTagClass}
             >
-              {t('parodyPage.allCharacters')}
+              <span class="bg-muted flex size-7 shrink-0 items-center justify-center rounded-full">
+                <Icon name="users" size={15} />
+              </span>
+              <span class="min-w-0 wrap-anywhere">{t('parodyPage.allCharacters')}</span>
             </a>
             {characters.map((character) => (
               <a
                 href={buildUrl(1, character.id)}
-                class={cn(
-                  'hover:text-primary text-left text-sm transition-colors',
-                  characterId === character.id && 'text-primary font-semibold',
-                )}
+                aria-current={characterId === character.id ? 'page' : undefined}
+                class={characterTagClass}
               >
-                {character.name}
+                <span aria-hidden="true" class="shrink-0">
+                  <Avatar src={character.avatar?.trim()} fallback={character.name} size="sm" class="size-7" />
+                </span>
+                <span class="min-w-0 wrap-anywhere">{character.name}</span>
               </a>
             ))}
           </div>
-        </section>
+        </nav>
       )
     }
 
