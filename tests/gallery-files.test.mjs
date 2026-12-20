@@ -27,8 +27,8 @@ test('dropped directory is read to the end of every entry page', async () => {
 });
 
 test('upload batches maintain the supplied order', () => {
-  const files = Array.from({ length: 25 }, (_, i) => image(`${i}.png`));
+  const files = Array.from({ length: 73 }, (_, i) => image(`${i}.png`));
   const batches = [...galleryUploadBatches(files)];
-  assert.deepEqual(batches.map(batch => batch.length), [12, 12, 1]);
+  assert.deepEqual(batches.map(batch => batch.length), [36, 36, 1]);
   assert.deepEqual(batches.flat(), files);
 });

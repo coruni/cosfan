@@ -1,0 +1,89 @@
+---
+import Card from '@/components/ui/Card.astro';
+import CardHeader from '@/components/ui/CardHeader.astro';
+import CardTitle from '@/components/ui/CardTitle.astro';
+import CardContent from '@/components/ui/CardContent.astro';
+import Button from '@/components/ui/Button.astro';
+import Input from '@/components/ui/Input.astro';
+import Label from '@/components/ui/Label.astro';
+import { getWeiboSessionStatus } from '@/lib/enrich/weibo-session';
+
+const zh = Astro.props.locale !== 'en';
+const status = await getWeiboSessionStatus();
+---
+<Card>
+  <CardHeader>
+    <CardTitle>{zh ? '微博连接' : 'Weibo connection'}</CardTitle>
+  </CardHeader>
+  <CardContent>
+    <form data-weibo-session class="space-y-4">
+      <p class="text-muted-foreground text-sm">
+        {zh
+          ? '在微博登录后，复制对应域名的 Cookie 请求头。桌面端用于读取资料，移动端也用于按名字搜索。'
+          : 'Sign in to Weibo and copy the Cookie header for each domain. Mobile credentials also support name searches.'}
+      </p>
+      <p data-weibo-state class="text-muted-foreground text-sm">
+        {status.unreadable
+          ? (zh ? '无法读取已保存的凭据，请检查服务器密钥。' : 'Stored credentials could not be read. Check the server key.')
+          : `weibo.com ${status.desktop ? (zh ? '已配置' : 'configured') : (zh ? '未配置' : 'not configured')} · m.weibo.cn ${status.mobile ? (zh ? '已配置' : 'configured') : (zh ? '未配置' : 'not configured')}`}
+      </p>
+      {!status.ready && <p class="text-muted-foreground text-sm">
+        {zh ? '设置服务器的 WEIBO_SESSION_KEY 后，可在此加密保存 Cookie。' : 'Set WEIBO_SESSION_KEY on the server to store cookies here.'}
+      </p>}
+      <div class="grid gap-3 md:grid-cols-2">
+        <div class="min-w-0 space-y-2">
+          <Label for="weibo-desktop">weibo.com Cookie</Label>
+          <Input id="weibo-desktop" name="desktop" type="password" autocomplete="off" spellcheck="false" />
+        </div>
+        <div class="min-w-0 space-y-2">
+          <Label for="weibo-mobile">m.weibo.cn Cookie</Label>
+          <Input id="weibo-mobile" name="mobile" type="password" autocomplete="off" spellcheck="false" />
+        </div>
+      </div>
+      <div class="flex flex-wrap items-end gap-2">
+        <div class="min-w-48 flex-1 space-y-2">
+          <Label for="weibo-test-profile">{zh ? '测试用 UID 或主页链接' : 'Test UID or profile URL'}</Label>
+          <Input id="weibo-test-profile" name="profile" />
+        </div>
+        <select class="bg-background h-9 rounded-md border px-2 text-sm" name="channel" aria-label={zh ? '测试域名' : 'Test domain'}>
+          <option value="desktop">weibo.com</option>
+          <option value="mobile">m.weibo.cn</option>
+        </select>
+        <Button type="submit" name="action" value="test" variant="outline">{zh ? '测试连接' : 'Test connection'}</Button>
+      </div>
+      <div class="flex flex-wrap gap-2">
+        <Button type="submit" name="action" value="save" disabled={!status.ready}>{zh ? '保存 Cookie' : 'Save cookies'}</Button>
+        <Button type="submit" name="action" value="clear" variant="ghost" disabled={!status.ready}>{zh ? '清除已保存凭据' : 'Clear stored credentials'}</Button>
+      </div>
+      <p data-weibo-result role="status" class="text-sm"></p>
+    </form>
+  </CardContent>
+</Card>
+
+<script>
+  document.querySelector<HTMLFormElement>('[data-weibo-session]')?.addEventListener('submit', async event => {
+    event.preventDefault();
+    const form = event.currentTarget as HTMLFormElement;
+    if (form.getAttribute('aria-busy') === 'true') return;
+    const submitter = event.submitter as HTMLButtonElement | null;
+    const action = submitter?.value || 'test';
+    const output = form.querySelector<HTMLElement>('[data-weibo-result]');
+    const payload = action === 'clear' ? { action } : { ...Object.fromEntries(new FormData(form)), action };
+    form.setAttribute('aria-busy', 'true');
+    try {
+      const response = await fetch('/api/admin/weibo-session', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(payload),
+      });
+      const result = await response.json();
+      if (output) output.textContent = result.message;
+      if (response.ok && action !== 'test') {
+        form.reset();
+        form.querySelector<HTMLElement>('[data-weibo-state]')?.setAttribute('hidden', '');
+      }
+    } catch {
+      if (output) output.textContent = '无法连接站点，请稍后重试。';
+    } finally {
+      form.removeAttribute('aria-busy');
+    }
+  });
+</script>

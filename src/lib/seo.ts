@@ -13,6 +13,7 @@ export interface SeoInput {
   publishedTime?: string;
   authors?: string[];
   noIndex?: boolean;
+  adult?: boolean;
 }
 
 export interface SeoResult {
@@ -27,6 +28,7 @@ export interface SeoResult {
   publishedTime?: string;
   authors?: string[];
   noIndex: boolean;
+  adult?: boolean;
 }
 
 export function absoluteUrl(path: string, baseUrl = SITE_URL): string {
@@ -48,7 +50,10 @@ export function buildSeo(input: SeoInput, config: SiteConfig | null): SeoResult 
   const fallbackDescription = config?.site_description ?? '';
   const title = input.title || siteName;
   const description = truncateDescription(input.description || fallbackDescription);
-  const image = input.image || config?.site_logo || absoluteUrl('/og-image.png');
+  const imagePath = input.image || config?.site_logo || '/og-image.png';
+  const resolvedImage = URL.canParse(imagePath, SITE_URL) ? new URL(imagePath, SITE_URL) : null;
+  const image = resolvedImage && ['http:', 'https:'].includes(resolvedImage.protocol)
+    ? resolvedImage.href : absoluteUrl('/og-image.png');
   const canonical = input.canonical ? absoluteUrl(input.canonical) : SITE_URL;
   const keywords = (input.keywords ?? [])
     .flatMap((k) => k.split(','))
@@ -70,7 +75,8 @@ export function buildSeo(input: SeoInput, config: SiteConfig | null): SeoResult 
     siteName,
     publishedTime: input.publishedTime,
     authors: input.authors,
-    noIndex: input.noIndex ?? false,
+    noIndex: Boolean(input.noIndex || input.adult),
+    adult: input.adult,
   };
 }
 

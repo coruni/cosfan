@@ -5,6 +5,7 @@ import Sonner from '@/components/ui/Sonner.astro';
 import type { SeoResult, JsonLd as JsonLdData } from '@/lib/seo';
 import { absoluteUrl } from '@/lib/seo';
 import type { Locale } from '@/lib/i18n';
+import { stripLocale } from '@/lib/i18n';
 
 interface Props {
   seo: SeoResult;
@@ -20,8 +21,11 @@ interface Props {
 
 const { seo, locale, path = '/', jsonLd, bodyClass = '', extraHead } = Astro.props;
 
-const zhHref = absoluteUrl(path);
-const enHref = absoluteUrl(path === '/' ? '/en' : `/en${path}`);
+const canonical = URL.canParse(seo.canonical) ? new URL(seo.canonical) : null;
+const alternatePath = canonical ? stripLocale(canonical.pathname) : path;
+const query = canonical?.search ?? '';
+const zhHref = absoluteUrl(alternatePath) + query;
+const enHref = absoluteUrl(alternatePath === '/' ? '/en' : `/en${alternatePath}`) + query;
 ---
 
 <!doctype html>
@@ -80,12 +84,7 @@ const enHref = absoluteUrl(path === '/' ? '/en' : `/en${path}`);
       )
     }
 
-    {/* 站点整体按 general 标注：避免整站被搜索引擎判定为成人站点。
-     * 真正的成人内容页（NSFW 专区、isNsfw 文章）一律 noindex，不上索引自然不会被标记。 */}
-    <meta name="rating" content="general" />
-    <meta name="rating-icon" content="safe" />
-    <meta name="SafeSearch" content="safe" />
-    <meta name="adult-content" content="no" />
+    {seo.adult && <meta name="rating" content="adult" />}
 
     {/* 站点图标：由 npm run gen:favicon 从 public/logo.png 生成 */}
     <link rel="icon" href="/favicon.ico" sizes="any" />

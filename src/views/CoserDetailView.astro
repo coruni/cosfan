@@ -27,14 +27,11 @@ const { locale, t, session, config, pathname } = ctx;
 const url = Astro.url;
 const page = intParam(url, 'page', 1);
 
-// 该 Coser 的全部作品（最多 100 条，用于聚合标签）
-// 传 session.auth：登录用户才能拿到被审核标记为 NSFW 的条目，
-// 否则 Coser 页会「看起来少了几套」，与列表页数量对不上。
-const articles = await getArticles({
-  coserId: Number(id),
-  page: 1,
-  limit: 100,
-}, session.auth);
+// 近期图集用于聚合标签，列表按实际总量分页。
+const [articles, galleryPage] = await Promise.all([
+  getArticles({ coserId: Number(id), page: 1, limit: 100 }, session.auth),
+  getArticles({ coserId: Number(id), page, limit: PAGE_SIZE }, session.auth),
+]);
 const allArticles = articles.data;
 
 // 作品聚合
@@ -73,10 +70,9 @@ const otherCosers =
     ? (await getCosers({ page: 1, limit: 12, sortBy: 'articleCount', sortOrder: 'DESC' })).data
     : [];
 
-const sortedArticles = [...allArticles].sort((a, b) => b.id - a.id);
-const total = sortedArticles.length;
+const total = galleryPage.meta.total;
 const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
-const pageArticles = sortedArticles.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE);
+const pageArticles = galleryPage.data;
 
 const bannerImage = coser.background || coser.cover || '';
 
@@ -96,7 +92,8 @@ const seo = ctx.seo({
   title: coser.name || 'Coser',
   description,
   keywords: [...(config?.site_keywords ?? '').split(','), coser.name, 'coser'].filter(Boolean),
-  canonical: localizePath(coserPath, locale),
+  canonical: withQuery(localizePath(coserPath, locale), { page: page > 1 ? page : undefined }),
+  noIndex: page > totalPages,
   image: bannerImage || coser.avatar || undefined,
   type: 'profile',
 });

@@ -35,7 +35,8 @@ const seo = ctx.seo({
   title: t('cosersPage.title'),
   description: t('cosersPage.description'),
   keywords: t('cosersPage.keywords').split(','),
-  canonical: basePath,
+  canonical: withQuery(basePath, { q: keyword || undefined, page: page > 1 ? page : undefined }),
+  noIndex: Boolean(keyword) || page > totalPages,
 });
 ---
 

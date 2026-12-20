@@ -126,6 +126,8 @@ export const env = {
     xBearerToken: read('X_BEARER_TOKEN') ?? '',
     /** 微博 Cookie（浏览器登录后复制）；用于微博用户资料与按名字搜索微博账号 */
     weiboCookie: read('WEIBO_COOKIE') ?? '',
+    weiboMobileCookie: read('WEIBO_MOBILE_COOKIE') ?? '',
+    weiboSessionKey: read('WEIBO_SESSION_KEY') ?? '',
     /** 微博开放平台 access_token（可选；配置后优先走官方 users/show 接口） */
     weiboToken: read('WEIBO_ACCESS_TOKEN') ?? '',
     /** 单个外部请求超时（毫秒） */

@@ -17,6 +17,7 @@ import Switch from '@/components/ui/Switch.astro';
 import Label from '@/components/ui/Label.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Dialog from '@/components/ui/Dialog.astro';
+import WeiboConnection from '@/components/admin/WeiboConnection.astro';
 import { getConfigGroup, type ConfigItem } from '@/lib/api/endpoints';
 import { pageContext } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
@@ -213,6 +214,8 @@ const blurMinExposure = (() => {
         ))
       }
     </div>
+
+    {activeGroup === 'security' && <WeiboConnection {locale} />}
 
     <Card>
       <CardHeader>

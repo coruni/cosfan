@@ -1,4 +1,5 @@
 import { env } from '../env';
+import { getWeiboSessions, normalizeWeiboCookie, type WeiboChannel, type WeiboSessions } from './weibo-session';
 import { EnrichError, fetchJson, normalizeName } from './http';
 
 export interface EnrichedCoser {
@@ -86,11 +87,7 @@ interface WeiboUser {
   cover_image?: string;
 }
 
-function weiboCookie(): string {
-  return env.enrich.weiboCookie.replace(/[\r\n]+/g, ' ').trim();
-}
-
-function weiboHeaders(mobile = false): Record<string, string> {
+function weiboHeaders(mobile: boolean, cookie: string): Record<string, string> {
   const headers: Record<string, string> = {
     'User-Agent': mobile
       ? 'Mozilla/5.0 (iPhone; CPU iPhone OS 16_6 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/16.6 Mobile/15E148 Safari/604.1'
@@ -102,8 +99,7 @@ function weiboHeaders(mobile = false): Record<string, string> {
     headers['MWeibo-Pwa'] = '1';
     headers['X-Requested-With'] = 'XMLHttpRequest';
   }
-  const cookie = weiboCookie();
-  if (cookie) headers.Cookie = cookie;
+  headers.Cookie = normalizeWeiboCookie(cookie);
   return headers;
 }
 
@@ -144,48 +140,47 @@ async function fetchWeiboByToken(uid: string): Promise<EnrichedCoser> {
   return mapWeiboUser(payload, uid);
 }
 
-/** 带 Cookie 的网页接口：优先 PC ajax，失败再试移动端 getIndex */
-async function fetchWeiboByCookie(uid: string): Promise<EnrichedCoser> {
-  try {
-    const payload = await fetchJson<{ ok?: number; data?: { user?: WeiboUser } }>(
-      `https://weibo.com/ajax/profile/info?uid=${encodeURIComponent(uid)}`,
-      { headers: weiboHeaders(false) },
-      { source: 'weibo' },
-    );
-    const user = payload.data?.user;
-    if (user && user.screen_name) return mapWeiboUser(user, uid);
-  } catch {
-    /* 换移动端接口再试一次 */
+export async function readWeiboProfile(uid: string, channel: WeiboChannel, cookie: string): Promise<EnrichedCoser> {
+  if (!/^\d{1,20}$/.test(uid)) throw new EnrichError('请输入微博 UID 或带 UID 的主页链接', 'weibo');
+  const mobile = channel === 'mobile';
+  const url = new URL(mobile ? 'https://m.weibo.cn/api/container/getIndex' : 'https://weibo.com/ajax/profile/info');
+  if (mobile) {
+    url.searchParams.set('type', 'uid');
+    url.searchParams.set('value', uid);
+  } else {
+    url.searchParams.set('uid', uid);
   }
-
-  const url = new URL('https://m.weibo.cn/api/container/getIndex');
-  url.searchParams.set('type', 'uid');
-  url.searchParams.set('value', uid);
-  const payload = await fetchJson<{ ok?: number; data?: { userInfo?: WeiboUser } }>(
+  const payload = await fetchJson<{ data?: { user?: WeiboUser; userInfo?: WeiboUser } }>(
     url.toString(),
-    { headers: weiboHeaders(true) },
+    { headers: weiboHeaders(mobile, cookie), redirect: 'error' },
     { source: 'weibo' },
   );
-  const user = payload.data?.userInfo;
-  if (!user || !user.screen_name) {
-    throw new EnrichError('微博未返回用户资料（Cookie 可能已失效）', 'weibo');
+  const user = mobile ? payload.data?.userInfo : payload.data?.user;
+  if (!user?.screen_name) {
+    throw new EnrichError('微博未返回资料，请检查该域名的 Cookie 和 UID。', 'weibo');
   }
   return mapWeiboUser(user, uid);
 }
 
-async function fetchWeiboProfile(uid: string): Promise<EnrichedCoser> {
+async function fetchWeiboProfile(uid: string, sessions: WeiboSessions): Promise<EnrichedCoser> {
   if (env.enrich.weiboToken) {
     try {
       return await fetchWeiboByToken(uid);
     } catch (error) {
-      if (!env.enrich.weiboCookie) throw error;
+      if (!sessions.desktop && !sessions.mobile) throw error;
     }
   }
-  if (env.enrich.weiboCookie) return fetchWeiboByCookie(uid);
-  throw new EnrichError(
-    '未配置微博凭据：请设置 WEIBO_COOKIE（或 WEIBO_ACCESS_TOKEN）后再获取微博资料',
-    'weibo',
-  );
+  let desktopError: unknown;
+  if (sessions.desktop) {
+    try {
+      return await readWeiboProfile(uid, 'desktop', sessions.desktop);
+    } catch (error) {
+      desktopError = error;
+    }
+  }
+  if (sessions.mobile) return readWeiboProfile(uid, 'mobile', sessions.mobile);
+  if (desktopError) throw desktopError;
+  throw new EnrichError('请在后台系统设置的「微博连接」中配置 Cookie，或设置 WEIBO_ACCESS_TOKEN。', 'weibo');
 }
 
 interface WeiboCandidate {
@@ -213,15 +208,16 @@ function collectWeiboUsers(node: unknown, out: Map<string, WeiboCandidate>, dept
 /** 按名字搜微博用户（需要 WEIBO_COOKIE；未配置返回空结果，接口不可用/失败标记 unavailable） */
 async function searchWeiboUsers(
   name: string,
+  cookie?: string,
 ): Promise<{ candidates: WeiboCandidate[]; unavailable: boolean }> {
-  if (!weiboCookie()) return { candidates: [], unavailable: false };
+  if (!cookie) return { candidates: [], unavailable: false };
   try {
     const url = new URL('https://m.weibo.cn/api/container/getIndex');
     url.searchParams.set('containerid', `100103type=3&q=${name}`);
     url.searchParams.set('page_type', 'searchall');
     const payload = await fetchJson<{ ok?: number; data?: unknown }>(
       url.toString(),
-      { headers: weiboHeaders(true) },
+      { headers: weiboHeaders(true, cookie), redirect: 'error' },
       { source: 'weibo' },
     );
     if (payload.ok !== 1 || !payload.data) return { candidates: [], unavailable: true };
@@ -357,7 +353,7 @@ export async function enrichCoser(input: string): Promise<EnrichedCoser> {
   if (!raw) throw new EnrichError('Coser 名称为空', 'x');
 
   const weiboUid = extractWeiboUid(raw);
-  if (weiboUid) return fetchWeiboProfile(weiboUid);
+  if (weiboUid) return fetchWeiboProfile(weiboUid, await getWeiboSessions());
 
   const direct = extractHandle(raw);
   if (direct) return fetchProfile(direct);
@@ -374,11 +370,12 @@ export async function enrichCoser(input: string): Promise<EnrichedCoser> {
     }
   }
 
-  const search = await searchWeiboUsers(name);
+  const sessions = await getWeiboSessions();
+  const search = await searchWeiboUsers(name, sessions.mobile);
   let lastError: EnrichError | null = null;
   for (const candidate of search.candidates) {
     try {
-      const profile = await fetchWeiboProfile(candidate.uid);
+      const profile = await fetchWeiboProfile(candidate.uid, sessions);
       if (relatedTo(profile, name)) return profile;
     } catch (error) {
       // 配置问题 / Cookie 失效要冒泡出来，别吞成「没找到」
@@ -387,15 +384,15 @@ export async function enrichCoser(input: string): Promise<EnrichedCoser> {
   }
 
   if (lastError) throw lastError;
-  if (!weiboCookie()) {
+  if (!sessions.mobile) {
     throw new EnrichError(
-      '没有找到匹配的 X 账号；按名字搜索微博需要配置 WEIBO_COOKIE，也可以直接粘贴 X / 微博主页链接',
+      '没有找到匹配的 X 账号；按名字搜索微博需要移动端 Cookie，也可以直接粘贴 X / 微博主页链接',
       'coser',
     );
   }
   if (search.unavailable) {
     throw new EnrichError(
-      '微博用户搜索不可用，请检查 WEIBO_COOKIE 是否有效，或直接粘贴主页链接',
+      '微博用户搜索不可用，请在后台测试移动端 Cookie，或直接粘贴主页链接',
       'coser',
     );
   }

@@ -26,6 +26,7 @@ import { storeImage } from '../storage';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
 import { retiredConfidenceKeys } from '../config/retired';
+import { WEIBO_SESSION_CONFIG } from '../enrich/weibo-session';
 import { ensureDefaultConfigsOnce } from '../config/bootstrap';
 import { clean, ensureCategory, ensureCharacter } from '../db/entities';
 import { localizeProfileImages } from '../storage/remote';
@@ -1164,6 +1165,7 @@ const NUM_CONFIG_KEYS = new Set([
  * 进入页面上下文。这里按前缀/键名剔除，其余公开键保持原行为。
  */
 function isSensitiveConfigKey(key: string): boolean {
+  if (key === WEIBO_SESSION_CONFIG) return true;
   if (key.startsWith('user_config:')) return true;
   if (key === 'ingest_token' || key === 'open_api_token' || key === 'turnstile_secret_key') return true;
   if (key.startsWith('storage_')) return true;
@@ -1250,7 +1252,7 @@ export async function getConfigGroup(group: string, auth?: AuthContext): Promise
   const legacyAudit =
     group === 'audit' ? await db.config.findUnique({ where: { key: 'content_comment_audit' } }) : null;
   return rows
-    .filter((row) => row.key !== 'content_comment_audit' && !retiredConfidenceKeys.has(row.key))
+    .filter((row) => row.key !== WEIBO_SESSION_CONFIG && row.key !== 'content_comment_audit' && !retiredConfidenceKeys.has(row.key))
     .map((row) => ({
       id: Number(row.id),
       key: row.key,
@@ -1269,7 +1271,7 @@ export async function saveConfigGroup(
   items: Array<{ id?: number; key: string; value?: string; description?: string }>,
 ): Promise<boolean> {
   const db = getDb();
-  if (!db || items.length === 0) return false;
+  if (!db || items.length === 0 || items.some(item => item.key === WEIBO_SESSION_CONFIG)) return false;
   const audit =
     items.find((i) => i.key === 'audit_comment_enabled') ??
     items.find((i) => i.key === 'content_comment_audit');
@@ -2088,6 +2090,7 @@ function adminWhere(pathName: string, query: Record<string, unknown>) {
       if (keyword) where.name = { contains: keyword, mode: 'insensitive' };
       break;
     case '/config':
+      where.NOT = { key: WEIBO_SESSION_CONFIG };
       if (keyword) where.key = { contains: keyword, mode: 'insensitive' };
       break;
     default:
@@ -2625,12 +2628,14 @@ export async function adminRequest<T>(
 
     case '/config': {
       if (method === 'DELETE') {
+        const target = await db.config.findUnique({ where: { id: BigInt(id) }, select: { key: true } });
+        if (!target || target.key === WEIBO_SESSION_CONFIG) return null;
         const row = await db.config.delete({ where: { id: BigInt(id) } });
         await cacheDel(cacheKey.siteConfig());
         return toJson(row);
       }
       const key = String(body.key ?? '');
-      if (retiredConfidenceKeys.has(key)) return null;
+      if (key === WEIBO_SESSION_CONFIG || retiredConfidenceKeys.has(key)) return null;
       const value = body.value === undefined ? '' : String(body.value);
       const row = await db.config.upsert({
         where: { key },

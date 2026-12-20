@@ -272,7 +272,9 @@ npm warn install-scripts   prisma@7.10.1 (preinstall)
 | `REDIS_PREFIX` | ⬜ | `cosfan:` | 键前缀 |
 | `CACHE_TTL` | ⬜ | `60` | 默认缓存秒数 |
 | `X_BEARER_TOKEN` | ⬜ | 空 | X 官方 API v2；留空回退 fxtwitter 公共镜像 |
-| `WEIBO_COOKIE` | ⬜ | 空 | 微博 Cookie（浏览器登录后复制）；用于微博资料与按名字搜索微博用户 |
+| `WEIBO_COOKIE` | ⬜ | 空 | 从浏览器复制 `weibo.com` 的 Cookie 请求头 |
+| `WEIBO_MOBILE_COOKIE` | ⬜ | 空 | 从浏览器复制 `m.weibo.cn` 的 Cookie，用于移动端资料和按昵称搜索 |
+| `WEIBO_SESSION_KEY` | ⬜ | 空 | 32 字节随机密钥的 Base64URL 编码，启用后台「系统设置 → 安全设置 → 微博连接」的加密保存 |
 | `WEIBO_ACCESS_TOKEN` | ⬜ | 空 | 微博开放平台 access_token；配置后优先走官方 `users/show` 接口 |
 | `BANGUMI_USER_AGENT` | ⬜ | `cosfan/0.1 (<site>)` | Bangumi v0 API 要求的可识别 UA |
 | `ENRICH_TIMEOUT_MS` | ⬜ | `8000` | 单个外部补全请求超时 |
@@ -284,7 +286,7 @@ npm warn install-scripts   prisma@7.10.1 (preinstall)
 
 > 角色 / Coser 的外部资料补全是**可选增强**：未配置任何密钥也能工作（Bangumi 百科 + AniList 兜底 + fxtwitter）；
 > 作品与角色以 Bangumi 百科为第一数据源，覆盖动画 / 游戏 / 书籍 / 三次元（同名条目按完整度与「游戏 > 动画 > 书籍 > 三次元」优先级选取），AniList 只作动画兜底；
-> Coser 只从 X 与微博获取（不使用搜索引擎）：支持粘贴 X / 微博主页链接、`@handle` 或名字；按名字搜索微博需要 `WEIBO_COOKIE`，未配置时仅能查询有凭据/链接的账号；
+> Coser 资料从 X 与微博获取，支持主页链接、`@handle` 或名字。按昵称搜索微博依赖移动端会话。后台可用 UID 测试指定域名的 Cookie，并单独保存。保存的值优先读取，表单不会回显 Cookie。
 > 外部服务在部分网络下可能超时，失败会回退或返回明确错误，不影响文章正常发布。
 
 > **不再有上游依赖**：原 NestJS 后端已完全移除，页面、接口、后台 CRUD 一律直连本地 PostgreSQL。
@@ -540,10 +542,10 @@ GET  /uploads/[...path]         # 读取 uploads/ 下的上传文件（路径穿
 | :-- | :-- |
 | `isNsfw` 文章 `noindex, nofollow, noarchive, noimageindex` | `ArticleView` 的 `ctx.seo({ noIndex: Boolean(article.isNsfw) })` |
 | NSFW 专区 / 下载页 / 后台 / 账号页响应头 `X-Robots-Tag` | `middleware.ts` 的 `NO_INDEX_PREFIXES`（重定向响应同样生效） |
-| 站点级 `rating: general`、`SafeSearch: safe`、`adult-content: no` | `BaseLayout` |
+| 显式内容使用 `rating: adult`，公开普通页面沿用常规索引策略 | `BaseLayout` |
 | 抓取规则（含 Googlebot-Image / Baiduspider） | `public/robots.txt` |
 
-注意：**不要**给 NSFW 页设置 `rating: adult`——那才会让整站被标记；正确做法是让页面本身不进入索引。
+NSFW 页面排除出 Sitemap，页面带 `noindex`。正式站点使用 Bing Webmaster Tools 的 URL 检查核对索引状态和实际响应。
 
 ## 后台：文章内联创建关联数据
 

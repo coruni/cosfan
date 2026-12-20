@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 
 // 在动态导入前设置环境变量（env.ts 在模块加载时读取并冻结配置）
 process.env.WEIBO_COOKIE = 'SUB=test_cookie';
+process.env.WEIBO_MOBILE_COOKIE = '';
+process.env.WEIBO_SESSION_KEY = '';
 process.env.X_BEARER_TOKEN = '';
 process.env.ENRICH_TIMEOUT_MS = '2000';
 
-const { enrichCoser, extractHandle, extractWeiboUid, extractWeiboName } = await import(
+const { enrichCoser, extractHandle, extractWeiboUid, extractWeiboName, readWeiboProfile } = await import(
   '../src/lib/enrich/coser.ts'
 );
 
@@ -41,6 +43,19 @@ test('parses weibo and X profile inputs', () => {
   assert.equal(extractHandle('@demo_coser'), 'demo_coser');
   assert.equal(extractHandle('https://x.com/home'), '');
   assert.equal(extractHandle('伊织萌'), '');
+});
+
+test('Weibo probe scopes cookies to the selected host and does not follow redirects', async () => {
+  await withFetch(async (url, init) => {
+    assert.equal(new URL(url).hostname, 'm.weibo.cn');
+    assert.equal(init.headers.Cookie, 'SUB=mobile_session; SUBP=example');
+    assert.equal(init.redirect, 'error');
+    return json({ data: { userInfo: { idstr: '123456', screen_name: 'Fixture' } } });
+  }, async () => {
+    const profile = await readWeiboProfile('123456', 'mobile', 'Cookie: SUB=mobile_session; SUBP=example');
+    assert.equal(profile.name, 'Fixture');
+  });
+  await assert.rejects(() => readWeiboProfile('123456', 'desktop', 'SUB=a\nX-Test:b'), /单行 Cookie/);
 });
 
 test('fetches weibo profile by uid with cookie', async () => {

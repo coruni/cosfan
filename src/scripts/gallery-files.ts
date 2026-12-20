@@ -78,7 +78,7 @@ export function* galleryUploadBatches(files: File[]): Generator<File[]> {
   let batch: File[] = [];
   let bytes = 0;
   for (const file of files) {
-    if (batch.length && (batch.length >= 12 || bytes + file.size > byteLimit)) {
+    if (batch.length && (batch.length >= 36 || bytes + file.size > byteLimit)) {
       yield batch;
       batch = [];
       bytes = 0;

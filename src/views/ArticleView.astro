@@ -67,12 +67,16 @@ const noIndex = Boolean(
   article.isNsfw || article.listRequireLogin || article.requireLogin || article.requireFollow
   || article.requirePayment || article.requireMembership,
 );
+const galleryContext = [
+  article.coser?.name && `Coser ${article.coser.name}`,
+  article.work?.name && `${locale === 'zh' ? '作品' : 'Work'} ${article.work.name}`,
+  article.character?.name && `${locale === 'zh' ? '角色' : 'Character'} ${article.character.name}`,
+].filter(Boolean).join(' · ');
+const overview = article.summary?.trim() || galleryContext;
 
 const seo = ctx.seo({
   title: article.title,
-  description:
-    article.summary ||
-    `${article.title} - ${locale === 'zh' ? '高清图集' : 'HD Gallery'}`,
+  description: overview || `${article.title} - ${locale === 'zh' ? '高清图集' : 'HD Gallery'}`,
   keywords: [
     ...new Set(
       mergeKeywords(
@@ -90,12 +94,13 @@ const seo = ctx.seo({
   publishedTime: article.createdAt ?? undefined,
   authors: article.author?.nickname ? [article.author.nickname] : undefined,
   noIndex,
+  adult: Boolean(article.isNsfw),
 });
 
 const jsonLd = noIndex ? undefined : [
   articleJsonLd({
     title: article.title,
-    description: article.summary || `${article.title}`,
+    description: seo.description,
     url: articleUrl,
     language: locale === 'zh' ? 'zh-CN' : 'en',
     work: article.work?.name ? {
@@ -152,21 +157,19 @@ const jsonLd = noIndex ? undefined : [
       <article class="min-w-0 flex-1 space-y-6">
         <header class="space-y-4">
           <div class="flex flex-wrap items-start justify-between gap-4">
-            <div class="flex flex-wrap items-center gap-2">
-              <h1 class="text-2xl font-bold md:text-3xl">{article.title}</h1>
+            <div class="flex min-w-0 flex-wrap items-center gap-2">
+              <h1 class="text-2xl font-bold [overflow-wrap:anywhere] md:text-3xl">{article.title}</h1>
               {article.isNsfw && <Badge variant="destructive" class="text-xs">NSFW</Badge>}
             </div>
-            <a
+            <Button
               href={localizePath(`/download/cosplay/${article.id}`, locale)}
               target="_blank"
               rel="noopener noreferrer"
               class="shrink-0"
             >
-              <Button>
-                <Icon name="download" size={16} />
-                {t('article.download')}
-              </Button>
-            </a>
+              <Icon name="download" size={16} />
+              {t('article.download')}
+            </Button>
           </div>
 
           <div class="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -261,8 +264,8 @@ const jsonLd = noIndex ? undefined : [
           </div>
 
           {
-            article.content && (
-              <p class="text-muted-foreground">{article.content}</p>
+            (article.content || overview) && (
+              <p class="text-muted-foreground [overflow-wrap:anywhere]">{article.content || overview}</p>
             )
           }
         </header>

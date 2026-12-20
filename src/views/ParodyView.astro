@@ -52,7 +52,11 @@ const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 const seo = ctx.seo({
   title: `${work?.name ?? `#${id}`} Cosplay`,
   description: work?.description ?? t('parodyPage.articlesCount', { count: total }),
-  canonical: basePath,
+  canonical: withQuery(basePath, {
+    character: Number.isFinite(characterId) ? characterId : undefined,
+    page: page > 1 ? page : undefined,
+  }),
+  noIndex: page > totalPages || Boolean(characterParam && !characters.some(item => item.id === characterId)),
   image: work?.cover ?? undefined,
 });
 
