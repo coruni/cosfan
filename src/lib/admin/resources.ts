@@ -148,6 +148,16 @@ function statusOptions(t: Translator) {
 /** 构建全部资源定义（依赖 t，因此按语言动态生成） */
 export function createResources(t: Translator): Record<string, AdminResource> {
   const map = statusMap(t);
+  const coserNsfwField: AdminField = {
+    name: 'nsfwAllArticles',
+    label: t('categories.articleNsfw'),
+    type: 'select',
+    options: [
+      { value: 'false', label: t('categories.followArticle') },
+      { value: 'true', label: t('categories.allArticlesNsfw') },
+    ],
+    placeholder: t('categories.followArticle'),
+  };
 
   return {
     users: {
@@ -222,6 +232,15 @@ export function createResources(t: Translator): Record<string, AdminResource> {
         { key: 'description', label: t('categories.table.description'), type: 'muted', maxLength: 40 },
         { key: 'avatar', label: t('categories.table.avatar'), type: 'image' },
         { key: 'articleCount', label: t('categories.table.articleCount'), type: 'text' },
+        {
+          key: 'nsfwAllArticles',
+          label: coserNsfwField.label,
+          type: 'badge',
+          map: {
+            true: { label: 'NSFW', variant: 'destructive' },
+            false: { label: t('categories.followArticle'), variant: 'outline' },
+          },
+        },
         { key: 'sort', label: t('categories.table.sort'), type: 'text' },
       ],
       createFields: [
@@ -231,6 +250,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
         { name: 'background', label: t('categories.form.backgroundUrl'), type: 'image' },
         { name: 'cover', label: t('categories.form.coverUrl'), type: 'image' },
         { name: 'sort', label: t('categories.table.sort'), type: 'number' },
+        coserNsfwField,
       ],
       editFields: [
         { name: 'name', label: t('categories.form.name'), type: 'text', required: true },
@@ -239,6 +259,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
         { name: 'background', label: t('categories.form.backgroundUrl'), type: 'image' },
         { name: 'cover', label: t('categories.form.coverUrl'), type: 'image' },
         { name: 'sort', label: t('categories.table.sort'), type: 'number' },
+        coserNsfwField,
       ],
     },
 

@@ -1,4 +1,5 @@
 import type { Prisma } from '@/generated/prisma/client';
+import { SFW_ARTICLE } from './article-visibility';
 import { getPublicConfig } from './api/endpoints';
 import { getDb } from './db/client';
 import { localizePath } from './i18n';
@@ -8,7 +9,7 @@ const pageSize = 5_000;
 const namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';
 const publicArticle: Prisma.ArticleWhereInput = {
   status: 'PUBLISHED',
-  isNsfw: false,
+  ...SFW_ARTICLE,
   listRequireLogin: false,
   requireLogin: false,
   requireFollow: false,

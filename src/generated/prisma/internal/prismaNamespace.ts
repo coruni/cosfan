@@ -2947,6 +2947,7 @@ export const CategoryScalarFieldEnum = {
   cover: 'cover',
   background: 'background',
   sort: 'sort',
+  nsfwAllArticles: 'nsfwAllArticles',
   status: 'status',
   createdAt: 'createdAt',
   updatedAt: 'updatedAt'

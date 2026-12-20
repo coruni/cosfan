@@ -45,6 +45,7 @@ export type CategoryMinAggregateOutputType = {
   cover: string | null
   background: string | null
   sort: number | null
+  nsfwAllArticles: boolean | null
   status: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -59,6 +60,7 @@ export type CategoryMaxAggregateOutputType = {
   cover: string | null
   background: string | null
   sort: number | null
+  nsfwAllArticles: boolean | null
   status: string | null
   createdAt: Date | null
   updatedAt: Date | null
@@ -73,6 +75,7 @@ export type CategoryCountAggregateOutputType = {
   cover: number
   background: number
   sort: number
+  nsfwAllArticles: number
   status: number
   createdAt: number
   updatedAt: number
@@ -99,6 +102,7 @@ export type CategoryMinAggregateInputType = {
   cover?: true
   background?: true
   sort?: true
+  nsfwAllArticles?: true
   status?: true
   createdAt?: true
   updatedAt?: true
@@ -113,6 +117,7 @@ export type CategoryMaxAggregateInputType = {
   cover?: true
   background?: true
   sort?: true
+  nsfwAllArticles?: true
   status?: true
   createdAt?: true
   updatedAt?: true
@@ -127,6 +132,7 @@ export type CategoryCountAggregateInputType = {
   cover?: true
   background?: true
   sort?: true
+  nsfwAllArticles?: true
   status?: true
   createdAt?: true
   updatedAt?: true
@@ -228,6 +234,7 @@ export type CategoryGroupByOutputType = {
   cover: string | null
   background: string | null
   sort: number
+  nsfwAllArticles: boolean
   status: string
   createdAt: Date
   updatedAt: Date
@@ -265,6 +272,7 @@ export type CategoryWhereInput = {
   cover?: Prisma.StringNullableFilter<"Category"> | string | null
   background?: Prisma.StringNullableFilter<"Category"> | string | null
   sort?: Prisma.IntFilter<"Category"> | number
+  nsfwAllArticles?: Prisma.BoolFilter<"Category"> | boolean
   status?: Prisma.StringFilter<"Category"> | string
   createdAt?: Prisma.DateTimeFilter<"Category"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Category"> | Date | string
@@ -280,6 +288,7 @@ export type CategoryOrderByWithRelationInput = {
   cover?: Prisma.SortOrderInput | Prisma.SortOrder
   background?: Prisma.SortOrderInput | Prisma.SortOrder
   sort?: Prisma.SortOrder
+  nsfwAllArticles?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -298,6 +307,7 @@ export type CategoryWhereUniqueInput = Prisma.AtLeast<{
   cover?: Prisma.StringNullableFilter<"Category"> | string | null
   background?: Prisma.StringNullableFilter<"Category"> | string | null
   sort?: Prisma.IntFilter<"Category"> | number
+  nsfwAllArticles?: Prisma.BoolFilter<"Category"> | boolean
   status?: Prisma.StringFilter<"Category"> | string
   createdAt?: Prisma.DateTimeFilter<"Category"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Category"> | Date | string
@@ -313,6 +323,7 @@ export type CategoryOrderByWithAggregationInput = {
   cover?: Prisma.SortOrderInput | Prisma.SortOrder
   background?: Prisma.SortOrderInput | Prisma.SortOrder
   sort?: Prisma.SortOrder
+  nsfwAllArticles?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -335,6 +346,7 @@ export type CategoryScalarWhereWithAggregatesInput = {
   cover?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
   background?: Prisma.StringNullableWithAggregatesFilter<"Category"> | string | null
   sort?: Prisma.IntWithAggregatesFilter<"Category"> | number
+  nsfwAllArticles?: Prisma.BoolWithAggregatesFilter<"Category"> | boolean
   status?: Prisma.StringWithAggregatesFilter<"Category"> | string
   createdAt?: Prisma.DateTimeWithAggregatesFilter<"Category"> | Date | string
   updatedAt?: Prisma.DateTimeWithAggregatesFilter<"Category"> | Date | string
@@ -349,6 +361,7 @@ export type CategoryCreateInput = {
   cover?: string | null
   background?: string | null
   sort?: number
+  nsfwAllArticles?: boolean
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -364,6 +377,7 @@ export type CategoryUncheckedCreateInput = {
   cover?: string | null
   background?: string | null
   sort?: number
+  nsfwAllArticles?: boolean
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -379,6 +393,7 @@ export type CategoryUpdateInput = {
   cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
+  nsfwAllArticles?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -394,6 +409,7 @@ export type CategoryUncheckedUpdateInput = {
   cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
+  nsfwAllArticles?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -409,6 +425,7 @@ export type CategoryCreateManyInput = {
   cover?: string | null
   background?: string | null
   sort?: number
+  nsfwAllArticles?: boolean
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -423,6 +440,7 @@ export type CategoryUpdateManyMutationInput = {
   cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
+  nsfwAllArticles?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -437,6 +455,7 @@ export type CategoryUncheckedUpdateManyInput = {
   cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
+  nsfwAllArticles?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -451,6 +470,7 @@ export type CategoryCountOrderByAggregateInput = {
   cover?: Prisma.SortOrder
   background?: Prisma.SortOrder
   sort?: Prisma.SortOrder
+  nsfwAllArticles?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -470,6 +490,7 @@ export type CategoryMaxOrderByAggregateInput = {
   cover?: Prisma.SortOrder
   background?: Prisma.SortOrder
   sort?: Prisma.SortOrder
+  nsfwAllArticles?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -484,6 +505,7 @@ export type CategoryMinOrderByAggregateInput = {
   cover?: Prisma.SortOrder
   background?: Prisma.SortOrder
   sort?: Prisma.SortOrder
+  nsfwAllArticles?: Prisma.SortOrder
   status?: Prisma.SortOrder
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
@@ -524,6 +546,7 @@ export type CategoryCreateWithoutArticlesInput = {
   cover?: string | null
   background?: string | null
   sort?: number
+  nsfwAllArticles?: boolean
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -538,6 +561,7 @@ export type CategoryUncheckedCreateWithoutArticlesInput = {
   cover?: string | null
   background?: string | null
   sort?: number
+  nsfwAllArticles?: boolean
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
@@ -568,6 +592,7 @@ export type CategoryUpdateWithoutArticlesInput = {
   cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
+  nsfwAllArticles?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -582,6 +607,7 @@ export type CategoryUncheckedUpdateWithoutArticlesInput = {
   cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
   sort?: Prisma.IntFieldUpdateOperationsInput | number
+  nsfwAllArticles?: Prisma.BoolFieldUpdateOperationsInput | boolean
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
@@ -627,6 +653,7 @@ export type CategorySelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   cover?: boolean
   background?: boolean
   sort?: boolean
+  nsfwAllArticles?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -643,6 +670,7 @@ export type CategorySelectCreateManyAndReturn<ExtArgs extends runtime.Types.Exte
   cover?: boolean
   background?: boolean
   sort?: boolean
+  nsfwAllArticles?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -657,6 +685,7 @@ export type CategorySelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Exte
   cover?: boolean
   background?: boolean
   sort?: boolean
+  nsfwAllArticles?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
@@ -671,12 +700,13 @@ export type CategorySelectScalar = {
   cover?: boolean
   background?: boolean
   sort?: boolean
+  nsfwAllArticles?: boolean
   status?: boolean
   createdAt?: boolean
   updatedAt?: boolean
 }
 
-export type CategoryOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "slug" | "description" | "avatar" | "cover" | "background" | "sort" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["category"]>
+export type CategoryOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "slug" | "description" | "avatar" | "cover" | "background" | "sort" | "nsfwAllArticles" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["category"]>
 export type CategoryInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   articles?: boolean | Prisma.Category$articlesArgs<ExtArgs>
   _count?: boolean | Prisma.CategoryCountOutputTypeDefaultArgs<ExtArgs>
@@ -698,6 +728,7 @@ export type $CategoryPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
     cover: string | null
     background: string | null
     sort: number
+    nsfwAllArticles: boolean
     status: string
     createdAt: Date
     updatedAt: Date
@@ -1133,6 +1164,7 @@ export interface CategoryFieldRefs {
   readonly cover: Prisma.FieldRef<"Category", 'String'>
   readonly background: Prisma.FieldRef<"Category", 'String'>
   readonly sort: Prisma.FieldRef<"Category", 'Int'>
+  readonly nsfwAllArticles: Prisma.FieldRef<"Category", 'Boolean'>
   readonly status: Prisma.FieldRef<"Category", 'String'>
   readonly createdAt: Prisma.FieldRef<"Category", 'DateTime'>
   readonly updatedAt: Prisma.FieldRef<"Category", 'DateTime'>

@@ -1,3 +1,5 @@
+import { isArticleNsfw } from '../article-visibility';
+
 /**
  * 数据库行 → 领域模型（zod 声明形状）的映射。
  * 统一处理 BigInt / Decimal / Date 等 Prisma 类型，避免视图层再关心类型差异。
@@ -48,6 +50,7 @@ function coserRef(row: Row | null | undefined) {
     description: row.description ?? null,
     articleCount: toNum(row._count?.articles ?? row.articleCount),
     followCount: toNum(row.followCount),
+    nsfwAllArticles: Boolean(row.nsfwAllArticles),
   };
 }
 
@@ -91,7 +94,7 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
     downloadCount: Array.isArray(row.downloads) ? row.downloads.length : 0,
     status: row.status ?? null,
     type: row.type ?? null,
-    isNsfw: Boolean(row.isNsfw),
+    isNsfw: isArticleNsfw(row),
     requireLogin: Boolean(row.requireLogin),
     requireFollow: Boolean(row.requireFollow),
     requirePayment: Boolean(row.requirePayment),

@@ -131,6 +131,7 @@ model Category {
   cover       String?
   background  String?
   sort        Int      @default(0)
+  nsfwAllArticles Boolean @default(false) @map("nsfw_all_articles")
   status      String   @default("ENABLED") @db.VarChar(20)
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")

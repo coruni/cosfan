@@ -78,6 +78,14 @@ export async function POST(context: APIContext): Promise<Response> {
   }
 
   if(key==='articles' && action==='create') payload.authorId=session.user?.id;
+  if (key === 'categories' && action !== 'delete') {
+    const policy = payload.nsfwAllArticles;
+    if (policy === '' || policy === undefined) delete payload.nsfwAllArticles;
+    else if (policy === 'true' || policy === 'false') payload.nsfwAllArticles = policy === 'true';
+    else if (typeof policy !== 'boolean') {
+      return json({ ok: false, message: t('admin.operationFailed') }, 422);
+    }
+  }
   const method = action === 'delete' ? 'DELETE' : action === 'update' ? 'PATCH' : 'POST';
 
   const result = await adminRequest<unknown>(base, {
@@ -91,7 +99,13 @@ export async function POST(context: APIContext): Promise<Response> {
 
   // 数据变更后清掉相关缓存，避免前台看到旧列表
   const prefixes = new Set<string>();
-  if (key === 'categories') prefixes.add('coser');
+  if (key === 'categories') {
+    prefixes.add('coser');
+    if (payload.nsfwAllArticles !== undefined || action === 'delete') {
+      prefixes.add('article:');
+      prefixes.add('character:list');
+    }
+  }
   if (key === 'characters') prefixes.add('character');
   if (key === 'parodies') prefixes.add('work');
   if (key === 'articles') {

@@ -49,6 +49,7 @@ export const categorySchema = z
     description: z.string().nullish(),
     articleCount: z.coerce.number().nullish(),
     followCount: z.coerce.number().nullish(),
+    nsfwAllArticles: z.boolean().optional(),
   })
   .loose();
 

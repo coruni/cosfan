@@ -8,6 +8,7 @@
  * - 计数类字段（articleCount）一律只统计已发布文章。
  */
 import { getDb, type Db } from '../db/client';
+import { isArticleNsfw, NSFW_ARTICLE, SFW_ARTICLE } from '../article-visibility';
 import { pageMeta, type PageMeta } from './http';
 
 type Row = Record<string, any>;
@@ -155,7 +156,7 @@ function mapArticle(row: Row) {
     sort: num(row.sort),
     status: row.status ?? null,
     type: row.type ?? null,
-    isNsfw: Boolean(row.isNsfw),
+    isNsfw: isArticleNsfw(row),
     requireLogin: Boolean(row.requireLogin),
     requireFollow: Boolean(row.requireFollow),
     requirePayment: Boolean(row.requirePayment),
@@ -486,8 +487,8 @@ function articleWhere(params: ArticleListParams): Record<string, unknown> {
   if (params.workId) where.workId = BigInt(params.workId);
   if (params.characterId) where.characterId = BigInt(params.characterId);
   if (params.type) where.type = params.type;
-  if (params.nsfw === '0') where.isNsfw = false;
-  else if (params.nsfw === '1') where.isNsfw = true;
+  if (params.nsfw === '0') where.AND = [SFW_ARTICLE];
+  else if (params.nsfw === '1') where.AND = [NSFW_ARTICLE];
   if (params.tag) {
     where.tags = { some: { tag: { name: { equals: params.tag, mode: 'insensitive' } } } };
   }

@@ -278,6 +278,9 @@ const STATUS_OPTIONS = [
               <Label>{locale === 'zh' ? '发布到 NSFW' : 'Publish as NSFW'}</Label>
               <Switch name="isNsfw" checked={article?.isNsfw ?? (config?.content_default_nsfw === true)} />
             </div>
+            {article?.coser?.nsfwAllArticles && (
+              <p class="text-muted-foreground text-xs">{t('categories.articleNsfwInherited')}</p>
+            )}
 
             <div class="space-y-2">
               <Label for="cover">{locale === 'zh' ? '封面' : 'Cover'}</Label>

@@ -7,6 +7,7 @@
  * - 匿名读走缓存，登录态与写操作直连数据库。
  */
 import { consumeCode } from '../auth/email';
+import { isArticleNsfw, NSFW_ARTICLE, SFW_ARTICLE } from '../article-visibility';
 import { notify, notifyComment, inviteCutoff } from '../community';
 import type { z } from 'zod';
 import path from 'node:path';
@@ -142,9 +143,8 @@ function articleWhere(query: ArticleQuery, publicOnly: boolean, allowNsfw = fals
   else if (query.status) where.status = query.status;
 
   if (query.nsfw === '1' && !allowNsfw) where.id = { in: [] };
-  else if (query.nsfw === '1') where.isNsfw = true;
-  else if (query.nsfw === '0') where.isNsfw = false;
-  else if (!allowNsfw) where.isNsfw = false;
+  else if (query.nsfw === '1') where.AND = [NSFW_ARTICLE];
+  else if (query.nsfw === '0' || !allowNsfw) where.AND = [SFW_ARTICLE];
 
   const coserId = intOf(query.coserId);
   const workId = intOf(query.workId);
@@ -298,9 +298,10 @@ export async function getArticle(
     if (row.status !== 'PUBLISHED' && !adminPreview) return null;
     // NSFW 内容仅登录用户可见：匿名点进来直接 404，
     // 与列表页（匿名不展示 NSFW）口径一致，不靠前端模糊兜底。
-    if (row.isNsfw && !auth?.token) return null;
+    if (isArticleNsfw(row) && !auth?.token) return null;
     const flags = await personalFlags(auth, [row.id]);
     const article = M.mapArticle(row, flags.get(articleId)) as Article;
+    if (adminPreview) article.isNsfw = row.isNsfw;
     // 按用户「显示敏感内容」偏好决定详情页原图 / 烘焙模糊图
     await applyNsfwMedia([article], auth);
     return article;
@@ -326,18 +327,12 @@ export async function getArticleDownloads(
   if (!db || !articleId) return [];
 
   const rows = await db.download.findMany({
-    where: { articleId: BigInt(articleId) },
+    where: {
+      articleId: BigInt(articleId),
+      ...(auth?.token ? {} : { article: { status: 'PUBLISHED', ...SFW_ARTICLE } }),
+    },
     orderBy: { id: 'asc' },
   });
-
-  // 未发布内容同样只对登录用户（后台预览）开放
-  if (rows.length > 0 && !auth?.token) {
-    const article = await db.article.findUnique({
-      where: { id: BigInt(articleId) },
-      select: { status: true },
-    });
-    if (!article || article.status !== 'PUBLISHED') return [];
-  }
 
   return rows.map((row) => ({
     id: Number(row.id),
@@ -369,7 +364,7 @@ export async function getArticleRecommendations(
     const rows = await db.article.findMany({
       where: {
         status: 'PUBLISHED',
-        ...(allowNsfw ? {} : { isNsfw: false }),
+        ...(allowNsfw ? {} : { AND: [SFW_ARTICLE] }),
         id: { not: BigInt(articleId) },
         OR: [
           source.coserId ? { coserId: source.coserId } : undefined,
@@ -402,7 +397,7 @@ export async function getArticleRelated(
   if (!db || !articleId) return { sameCharacter: [], sameWork: [] };
 
   const allowNsfw = Boolean(auth?.token);
-  const visibility = allowNsfw ? {} : { isNsfw: false };
+  const visibility = allowNsfw ? {} : SFW_ARTICLE;
 
   const source = await db.article.findUnique({
     where: { id: BigInt(articleId) },
@@ -546,7 +541,7 @@ export async function getHomeFeed(auth?: AuthContext): Promise<HomeFeed> {
   const allowOriginal = await allowsOriginalNsfwImages(auth);
   const audience = allowNsfw ? (allowOriginal ? 'original' : 'protected') : 'anonymous';
   return cached(`article:home-feed:${audience}`, 60, async () => {
-    const where = allowNsfw ? { status: 'PUBLISHED' } : { status: 'PUBLISHED', isNsfw: false };
+    const where = { status: 'PUBLISHED', ...(allowNsfw ? {} : SFW_ARTICLE) };
 
     const [hotRows, latestRows, coserRows, workRows, articleCount, sums, coserCount, workCount] =
       await Promise.all([
@@ -793,7 +788,7 @@ export async function getCharacters(
       include: {
         work: { select: { id: true, name: true } },
         _count: {
-          select: { articles: { where: { status: 'PUBLISHED', isNsfw: false } } },
+          select: { articles: { where: { status: 'PUBLISHED', ...SFW_ARTICLE } } },
         },
       },
       orderBy: { sort: 'asc' },
@@ -2390,6 +2385,7 @@ export async function adminRequest<T>(
         pick(['name', 'description', 'avatar', 'cover', 'background', 'slug', 'status']),
       );
       if (sort !== undefined) data.sort = sort;
+      if (typeof body.nsfwAllArticles === 'boolean') data.nsfwAllArticles = body.nsfwAllArticles;
       if (method === 'PATCH') {
         const row = await db.category.update({ where: { id: BigInt(id) }, data });
         return toJson(row);

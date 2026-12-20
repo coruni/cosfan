@@ -688,6 +688,10 @@
     "uploadBackground": "上传背景图",
     "uploadCover": "上传封面图",
     "empty": "暂无 Coser 数据",
+    "articleNsfw": "文章 NSFW 规则",
+    "followArticle": "按文章标记",
+    "allArticlesNsfw": "所有文章均为 NSFW",
+    "articleNsfwInherited": "该 Coser 的所有文章均按 NSFW 处理。这里设置的是文章自身的标记。",
     "table": {
       "name": "Coser 名称",
       "description": "描述",

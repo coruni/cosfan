@@ -688,6 +688,10 @@
     "uploadBackground": "Upload Background",
     "uploadCover": "Upload Cover",
     "empty": "No Coser data",
+    "articleNsfw": "Article NSFW policy",
+    "followArticle": "Use individual article settings",
+    "allArticlesNsfw": "Mark all articles as NSFW",
+    "articleNsfwInherited": "All articles by this Coser are treated as NSFW. This switch sets the individual article flag.",
     "table": {
       "name": "Name",
       "description": "Description",

@@ -1,5 +1,6 @@
 BEGIN;
 ALTER TABLE articles ADD COLUMN IF NOT EXISTS nsfw_manual boolean NOT NULL DEFAULT false;
+ALTER TABLE categories ADD COLUMN IF NOT EXISTS nsfw_all_articles boolean NOT NULL DEFAULT false;
 CREATE TABLE IF NOT EXISTS site_visit_daily (
   day date NOT NULL,
   visitor varchar(64) NOT NULL,
