@@ -51,7 +51,7 @@ async function readEntry(entry: FileSystemEntry, parent: string, output: Gallery
 }
 
 /** Capture drag data during drop, keeping the actual directory reads in the upload queue. */
-export function captureGalleryDrop(transfer: DataTransfer): () => Promise<GalleryFile[]> {
+export function captureGalleryDrop(transfer: DataTransfer) {
   const items = Array.from(transfer.items)
     .filter(item => item.kind === 'file')
     .map(item => {
@@ -59,17 +59,27 @@ export function captureGalleryDrop(transfer: DataTransfer): () => Promise<Galler
       return { entry, file: entry ? null : item.getAsFile() };
     });
   const fallback = Array.from(transfer.files);
-  return async () => {
+  const folderNames = new Set(items.flatMap(({ entry }) => entry?.isDirectory ? [entry.name] : []));
+  for (const file of fallback) {
+    const separator = file.webkitRelativePath?.indexOf('/') ?? -1;
+    if (separator > 0) folderNames.add(file.webkitRelativePath.slice(0, separator));
+  }
+  const [folderName = ''] = folderNames;
+  const folderTitle = folderNames.size === 1 ? folderName.trim().replace(/_web$/i, '').trimEnd() : '';
+
+  async function readFiles(): Promise<GalleryFile[]> {
     if (!items.some(({ entry, file }) => entry || file)) {
       return fallback.map(file => ({ file, path: file.webkitRelativePath || file.name }));
     }
     const files: GalleryFile[] = [];
     for (const { entry, file } of items) {
       if (entry) await readEntry(entry, '', files);
-      else if (file) files.push({ file, path: file.name });
+      else if (file) files.push({ file, path: file.webkitRelativePath || file.name });
     }
     return files;
-  };
+  }
+
+  return { folderTitle, readFiles };
 }
 
 /** Keep folder uploads bounded while retaining their original processing order. */

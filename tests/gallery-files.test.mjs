@@ -14,16 +14,25 @@ test('gallery order keeps nested directory groups together', () => {
   assert.deepEqual(orderGalleryFiles(items), [6, 4, 2, 5, 3, 1, 0].map(index => items[index].file));
 });
 
-test('dropped directory is read to the end of every entry page', async () => {
+test('dropped directory suggests its root title and reads every entry page', async () => {
   const entry = name => ({ name, isFile: true, file: callback => callback(image(name)) });
   const directory = (name, pages) => ({
     name, isDirectory: true, createReader: () => ({ readEntries: callback => callback(pages.shift() ?? []) }),
   });
-  const root = directory('Root', [[directory('Nested', [[entry('10.png')], [entry('2.png')]])], [entry('5.png')]]);
-  const read = captureGalleryDrop({ items: [{ kind: 'file', webkitGetAsEntry: () => root }], files: [] });
-  const files = await read();
-  assert.deepEqual(files.map(({ path }) => path), ['Root/Nested/10.png', 'Root/Nested/2.png', 'Root/5.png']);
+  const root = directory('Root_web', [[directory('Nested', [[entry('10.png')], [entry('2.png')]])], [entry('5.png')]]);
+  const { folderTitle, readFiles } = captureGalleryDrop({ items: [{ kind: 'file', webkitGetAsEntry: () => root }], files: [] });
+  assert.equal(folderTitle, 'Root');
+  const files = await readFiles();
+  assert.deepEqual(files.map(({ path }) => path), ['Root_web/Nested/10.png', 'Root_web/Nested/2.png', 'Root_web/5.png']);
   assert.deepEqual(orderGalleryFiles(files).map(file => file.name), ['5.png', '2.png', '10.png']);
+});
+
+test('folder title requires a single root and removes only the trailing web suffix', () => {
+  const relativeImage = (path) => Object.defineProperty(image('1.png'), 'webkitRelativePath', { value: path });
+  const folder = relativeImage('My_web_Set_WEB/Nested/1.png');
+  assert.equal(captureGalleryDrop({ items: [], files: [folder] }).folderTitle, 'My_web_Set');
+  assert.equal(captureGalleryDrop({ items: [], files: [folder, relativeImage('Other/1.png')] }).folderTitle, '');
+  assert.equal(captureGalleryDrop({ items: [], files: [image('My Set_web.png')] }).folderTitle, '');
 });
 
 test('upload batches maintain the supplied order', () => {

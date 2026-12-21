@@ -209,6 +209,7 @@ function initArticleForm(): void {
   let galleryImport = Promise.resolve();
   let galleryImportsPending = 0;
   const dropZone = form.querySelector<HTMLElement>('[data-gallery-drop]');
+  const titleInput = form.querySelector<HTMLInputElement>('input[name="title"]');
   const zh = form.dataset.locale === 'zh';
 
   async function uploadGalleryBatch(files: File[]): Promise<void> {
@@ -293,7 +294,9 @@ function initArticleForm(): void {
     dropZone?.removeAttribute('data-dragging');
     if (!event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
-    queueGalleryImport(captureGalleryDrop(event.dataTransfer));
+    const { folderTitle, readFiles } = captureGalleryDrop(event.dataTransfer);
+    if (folderTitle && titleInput && !titleInput.value.trim()) titleInput.value = folderTitle;
+    queueGalleryImport(readFiles);
   });
 
   // 单图字段（封面等）：[data-upload-for] → 对应的输入框 + 预览
