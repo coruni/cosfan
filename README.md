@@ -547,6 +547,12 @@ GET  /uploads/[...path]         # 读取 uploads/ 下的上传文件（路径穿
 
 NSFW 页面排除出 Sitemap，页面带 `noindex`。正式站点使用 Bing Webmaster Tools 的 URL 检查核对索引状态和实际响应。
 
+### IndexNow
+
+将 `PUBLIC_SITE_URL` 设为公开站点地址。在后台「系统设置 → SEO 设置」填写 IndexNow 验证密钥并开启提交。可用 `node -p "require('node:crypto').randomUUID()"` 生成密钥。保存后，站点会在根路径 `/<密钥>.txt` 自动提供 UTF-8 验证文件。
+
+后台或采集工具发布、更新公开图集，以及已公开图集下架或删除后，站点会向 IndexNow 提交该图集的中文和英文详情页 URL。新建的草稿、待审和受限图集不提交。提交失败会写入服务端日志，发布和编辑仍然生效。启用后的提交从后续图集变更开始。
+
 ## 后台：文章内联创建关联数据
 
 发布文章时不必先跳到 Coser / 作品 / 角色管理页：

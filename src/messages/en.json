@@ -203,6 +203,7 @@
     "works": "Works"
   },
   "home": {
+    "announcement": "Site announcement",
     "latestArticles": "Latest Galleries",
     "totalArticles": "Total {total} galleries",
     "empty": "No content",
@@ -901,6 +902,7 @@
     "loadMore": "Load More",
     "publishedAt": "Published",
     "downloadPageTitle": "Download",
+    "downloadNotice": "Download information",
     "downloadVerifyRequired": "Please complete the human verification to get download links.",
     "downloadVerifyNotConfigured": "Human verification is not configured; download links are unavailable. Please contact the site admin.",
     "downloadVerifyCheckbox": "Verify you are human",
@@ -1206,6 +1208,13 @@
       "title": "Settings",
       "description": "Manage site configuration",
       "add": "Add config",
+      "downloadPageContent": "Download page content",
+      "pageContentPlaceholder": "Enter multiline plain text or leave blank to hide",
+      "indexNow": {
+        "enabled": "Enable IndexNow",
+        "key": "IndexNow verification key",
+        "hint": "Before enabling IndexNow, set PUBLIC_SITE_URL to the public site address. The key must be 8 to 128 letters, digits, or hyphens."
+      },
       "table": {
         "key": "Key",
         "value": "Value",

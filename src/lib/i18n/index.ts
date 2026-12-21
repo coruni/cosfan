@@ -1,5 +1,5 @@
-import zh from '../../messages/zh.json';
-import en from '../../messages/en.json';
+import zh from '../../messages/zh.json' with { type: 'json' };
+import en from '../../messages/en.json' with { type: 'json' };
 import { DEFAULT_LOCALE, LOCALES, type Locale } from '../constants';
 
 type Messages = Record<string, unknown>;

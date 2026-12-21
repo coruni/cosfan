@@ -13,6 +13,7 @@ import AdSlot from '@/components/common/AdSlot.astro';
 import SectionHeader from '@/components/common/SectionHeader.astro';
 import CoserCard from '@/components/common/CoserCard.astro';
 import EmptyState from '@/components/common/EmptyState.astro';
+import PageNotice from '@/components/common/PageNotice.astro';
 import Avatar from '@/components/ui/Avatar.astro';
 import Button from '@/components/ui/Button.astro';
 import Icon from '@/components/ui/Icon.astro';
@@ -71,6 +72,12 @@ const jsonLd = [
 >
   <div class={pageContainer('default', 'space-y-8')}>
     <h1 class="sr-only">{config?.site_name}</h1>
+
+    <PageNotice
+      title={t('home.announcement')}
+      content={config?.site_home_announcement}
+      icon="megaphone"
+    />
 
     <AdSlot type="homepage" {config} />
 

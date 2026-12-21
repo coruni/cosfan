@@ -12,6 +12,7 @@
  * 纯函数、不依赖数据库，方便单测。
  */
 import { retiredConfidenceKeys } from './retired';
+import { isIndexNowKey } from '../indexnow';
 import { MAPPABLE_LEVELS, normalizeLabel, parseLabelRules } from '../media/exposure';
 import { BLUR_THRESHOLD_VALUES } from '../media/bake';
 import {
@@ -51,6 +52,12 @@ export function validateConfigItem(key: string, rawValue: string): string | null
       return !value || (/^https?:\/\//i.test(value) && URL.canParse(value))
         ? null
         : '请填写有效的 HTTP 或 HTTPS 地址';
+    case 'seo_indexnow_enabled':
+      return ['true', 'false', '0', '1'].includes(value) ? null : '请选择是否启用 IndexNow';
+    case 'seo_indexnow_key':
+      return !value.trim() || isIndexNowKey(value.trim())
+        ? null
+        : 'IndexNow 密钥须为 8 到 128 个英文字母、数字或连字符';
 
     case 'content_nsfw_blur_min_exposure': {
       const v = value.trim().toUpperCase();
@@ -150,6 +157,11 @@ export function validateConfigItems(
   for (const item of items) {
     const error = validateConfigItem(item.key, item.value ?? '');
     if (error) return { key: item.key, message: error };
+  }
+  const indexNowEnabled = items.find(item => item.key === 'seo_indexnow_enabled')?.value;
+  const indexNowKey = items.find(item => item.key === 'seo_indexnow_key');
+  if (['true', '1'].includes(indexNowEnabled ?? '') && indexNowKey && !indexNowKey.value?.trim()) {
+    return { key: indexNowKey.key, message: '请填写 IndexNow 验证密钥' };
   }
   return null;
 }

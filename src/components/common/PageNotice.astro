@@ -1,0 +1,25 @@
+---
+import Icon from '@/components/ui/Icon.astro';
+import type { IconName } from '@/components/ui/icon-data';
+
+interface Props {
+  title: string;
+  content?: string | null;
+  icon: IconName;
+}
+
+const { title, content, icon } = Astro.props;
+const text = content?.trim();
+---
+
+{
+  text && (
+    <section class="border-border bg-card flex items-start gap-3 rounded-lg border px-4 py-3">
+      <Icon name={icon} size={16} class="text-primary mt-0.5 shrink-0" />
+      <div class="min-w-0 space-y-1 text-sm">
+        <h2 class="font-semibold">{title}</h2>
+        <p class="text-muted-foreground wrap-anywhere whitespace-pre-wrap">{text}</p>
+      </div>
+    </section>
+  )
+}

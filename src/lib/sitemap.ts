@@ -1,5 +1,4 @@
-import type { Prisma } from '@/generated/prisma/client';
-import { SFW_ARTICLE } from './article-visibility';
+import { PUBLIC_ARTICLE } from './article-visibility';
 import { getPublicConfig } from './api/endpoints';
 import { getDb } from './db/client';
 import { localizePath } from './i18n';
@@ -7,16 +6,7 @@ import { absoluteUrl } from './seo';
 
 const pageSize = 5_000;
 const namespace = 'http://www.sitemaps.org/schemas/sitemap/0.9';
-const publicArticle: Prisma.ArticleWhereInput = {
-  status: 'PUBLISHED',
-  ...SFW_ARTICLE,
-  listRequireLogin: false,
-  requireLogin: false,
-  requireFollow: false,
-  requirePayment: false,
-  requireMembership: false,
-};
-const publicListing = { status: 'ENABLED', articles: { some: publicArticle } };
+const publicListing = { status: 'ENABLED', articles: { some: PUBLIC_ARTICLE } };
 
 export async function publicDirectoryPages() {
   const config = await getPublicConfig();
@@ -34,7 +24,7 @@ export async function sitemapSections(): Promise<string[]> {
   if (!db) return ['pages'];
   const directory = await publicDirectoryPages();
   const [articles, cosers, works] = await Promise.all([
-    db.article.count({ where: publicArticle }),
+    db.article.count({ where: PUBLIC_ARTICLE }),
     directory.length ? db.category.count({ where: publicListing }) : 0,
     directory.length ? db.work.count({ where: publicListing }) : 0,
   ]);
@@ -65,7 +55,7 @@ export async function sitemapPaths(section: string): Promise<string[] | null> {
 
   const options = { skip, take: pageSize, orderBy: { id: 'asc' as const }, select: { id: true } };
   if (kind === 'articles') {
-    const rows = await db.article.findMany({ ...options, where: publicArticle });
+    const rows = await db.article.findMany({ ...options, where: PUBLIC_ARTICLE });
     return rows.length ? rows.map(row => `/article/${row.id}`) : null;
   }
   if (!(await publicDirectoryPages()).length) return null;

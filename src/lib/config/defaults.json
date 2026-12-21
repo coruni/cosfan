@@ -42,6 +42,18 @@
     "remark": "ICP 备案号"
   },
   {
+    "key": "site_home_announcement",
+    "value": "",
+    "group": "site",
+    "remark": "首页公告"
+  },
+  {
+    "key": "site_download_page_content",
+    "value": "",
+    "group": "site",
+    "remark": "下载页内容"
+  },
+  {
     "key": "user_registration_enabled",
     "value": "true",
     "group": "user",
@@ -316,6 +328,18 @@
     "value": "原神 coser 图集,蔚蓝档案 cosplay,星穹铁道 写真",
     "group": "seo",
     "remark": "长尾关键词"
+  },
+  {
+    "key": "seo_indexnow_enabled",
+    "value": "false",
+    "group": "seo",
+    "remark": "启用 IndexNow"
+  },
+  {
+    "key": "seo_indexnow_key",
+    "value": "",
+    "group": "seo",
+    "remark": "IndexNow 验证密钥"
   },
   {
     "key": "ad_homepage_content",

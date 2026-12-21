@@ -1,8 +1,10 @@
 import { getPublicConfig } from '../api/endpoints';
+import { articleIndexabilitySelect, isPublicArticle } from '../article-visibility';
 import { cacheDel, cacheInvalidate, cacheKey } from '../cache';
 import { getDb } from '../db/client';
 import { clean, ensureCategory, ensureCharacter, ensureWork, type Db } from '../db/entities';
 import { enqueueArticleModeration } from '../moderation';
+import { submitIndexNowArticle } from '../indexnow';
 
 /**
  * 采集工具入库。
@@ -193,6 +195,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
       ...(coserId ? { coserId } : {}),
     },
     orderBy: { id: 'desc' },
+    include: { coser: articleIndexabilitySelect.coser },
   });
 
   const relImages = images.map((url, index) => ({ url, sort: index }));
@@ -205,10 +208,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
 
   const tagIds = await ensureTags(db, Array.isArray(input.tags) ? input.tags : []);
 
-  let articleId: bigint;
-  let created: boolean;
-  // 实际生效的状态：更新已发布文章时不会被降到草稿
-  let finalStatus = status;
+  let saved;
 
   if (existing) {
     // 更新时的三条「不让旧数据覆盖新数据」规则：
@@ -219,8 +219,9 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     const keepImages = relImages.length > 0;
     const keepDownloads = relDownloads.length > 0;
     const keepTags = tagIds.length > 0;
-    const row = await db.article.update({
+    saved = await db.article.update({
       where: { id: existing.id },
+      include: { coser: articleIndexabilitySelect.coser },
       data: {
         ...data,
         status: mergedStatus,
@@ -231,11 +232,9 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
         ...(keepTags ? { tags: { deleteMany: {}, create: tagIds.map((tagId) => ({ tagId })) } } : {}),
       },
     });
-    articleId = row.id;
-    created = false;
-    finalStatus = mergedStatus;
   } else {
-    const row = await db.article.create({
+    saved = await db.article.create({
+      include: { coser: articleIndexabilitySelect.coser },
       data: {
         ...data,
         images: { create: relImages },
@@ -243,22 +242,23 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
         tags: { create: tagIds.map((tagId) => ({ tagId })) },
       },
     });
-    articleId = row.id;
-    created = true;
   }
 
   // 发布后才入审核队列；入队本身失败不影响发布
-  await cacheDel(cacheKey.article(Number(articleId)));
+  await cacheDel(cacheKey.article(Number(saved.id)));
   await cacheInvalidate('article:');
-  if (finalStatus === 'PUBLISHED') {
-    void enqueueArticleModeration(Number(articleId)).catch(() => {});
+  if (saved.status === 'PUBLISHED') {
+    void enqueueArticleModeration(Number(saved.id)).catch(() => {});
+  }
+  if (cfg.seo_indexnow_enabled && (isPublicArticle(existing) || isPublicArticle(saved))) {
+    void submitIndexNowArticle(saved.id);
   }
 
   return {
     ok: true,
-    id: Number(articleId),
-    url: `/article/${articleId}`,
-    created,
+    id: Number(saved.id),
+    url: `/article/${saved.id}`,
+    created: !existing,
     entities,
   };
 }

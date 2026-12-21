@@ -59,6 +59,15 @@ const seo = ctx.seo({
 
 type Control = 'switch' | 'image' | 'textarea' | 'secret' | 'text' | 'select' | 's3' | 'number';
 
+const pageContentLabels = new Map([
+  ['site_home_announcement', t('home.announcement')],
+  ['site_download_page_content', t('admin.settings.downloadPageContent')],
+]);
+const indexNowLabels = new Map([
+  ['seo_indexnow_enabled', t('admin.settings.indexNow.enabled')],
+  ['seo_indexnow_key', t('admin.settings.indexNow.key')],
+]);
+
 /**
  * 字段类型判定（顺序有意义）：
  * 1. 值是 true/false → 开关。必须放在最前：密钥类字段也常是空字符串，
@@ -90,6 +99,10 @@ function controlOf(item: ConfigItem): Control {
 
   // 数值型参数（模糊强度等）用数字输入框，避免手填出错
   if (NUMERIC_CONFIG_KEYS.has(item.key)) return 'number';
+
+  if (pageContentLabels.has(item.key)) return 'textarea';
+  if (item.key === 'seo_indexnow_enabled') return 'switch';
+  if (item.key === 'seo_indexnow_key') return 'secret';
 
   const value = item.value.toLowerCase();
   if (value === 'true' || value === 'false') return 'switch';
@@ -225,6 +238,9 @@ const blurMinExposure = (() => {
         </CardDescription>
       </CardHeader>
       <CardContent>
+        {activeGroup === 'seo' && (
+          <p class="text-muted-foreground mb-5 text-sm">{t('admin.settings.indexNow.hint')}</p>
+        )}
         {
           activeGroup === 'content' && (
             <div
@@ -268,7 +284,7 @@ const blurMinExposure = (() => {
                   <div class="space-y-2" data-config-row data-key={item.key}>
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <Label for={`cfg-${item.key}`}>
-                        {item.description || item.key}
+                        {pageContentLabels.get(item.key) || indexNowLabels.get(item.key) || item.description || item.key}
                         <code class="bg-muted break-all rounded px-1 py-0.5 font-mono text-[11px] font-normal">
                           {item.key}
                         </code>
@@ -421,7 +437,7 @@ const blurMinExposure = (() => {
                       <Select
                         id={`cfg-${item.key}`}
                         data-config-value={item.key}
-                        value={item.value === 'true' ? 'true' : 'false'}
+                        value={['true', '1'].includes(item.value.toLowerCase()) ? 'true' : 'false'}
                         options={[
                           { value: 'true', label: t('common.on') },
                           { value: 'false', label: t('common.off') },
@@ -440,6 +456,7 @@ const blurMinExposure = (() => {
                         id={`cfg-${item.key}`}
                         data-config-value={item.key}
                         rows={3}
+                        placeholder={pageContentLabels.has(item.key) ? t('admin.settings.pageContentPlaceholder') : undefined}
                       >{item.value}</Textarea>
                     ) : controlOf(item) === 'select' ? (
                       <Select

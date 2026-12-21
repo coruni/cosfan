@@ -7,7 +7,7 @@
  * - 匿名读走缓存，登录态与写操作直连数据库。
  */
 import { consumeCode } from '../auth/email';
-import { isArticleNsfw, NSFW_ARTICLE, SFW_ARTICLE } from '../article-visibility';
+import { articleIndexabilitySelect, isArticleNsfw, isPublicArticle, NSFW_ARTICLE, SFW_ARTICLE } from '../article-visibility';
 import { notify, notifyComment, inviteCutoff } from '../community';
 import type { z } from 'zod';
 import path from 'node:path';
@@ -32,6 +32,7 @@ import { ensureDefaultConfigsOnce } from '../config/bootstrap';
 import { clean, ensureCategory, ensureCharacter } from '../db/entities';
 import { localizeProfileImages } from '../storage/remote';
 import { verifyTurnstileToken } from '../turnstile';
+import { submitIndexNowArticle } from '../indexnow';
 import * as M from '../db/mappers';
 import type { AuthContext } from './auth-context';
 import { hashPassword, verifyPassword } from '../auth/password';
@@ -1125,6 +1126,7 @@ export async function verifyTurnstile(token: string, remoteIp?: string): Promise
 // ---------------------------------------------------------------- 站点配置
 
 const BOOL_CONFIG_KEYS = new Set([
+  'seo_indexnow_enabled',
   'content_list_require_login',
   'system_maintenance',
   'content_default_nsfw',
@@ -1162,6 +1164,7 @@ const NUM_CONFIG_KEYS = new Set([
  */
 function isSensitiveConfigKey(key: string): boolean {
   if (key === WEIBO_SESSION_CONFIG) return true;
+  if (key === 'seo_indexnow_key') return true;
   if (key.startsWith('user_config:')) return true;
   if (key === 'ingest_token' || key === 'open_api_token' || key === 'turnstile_secret_key') return true;
   if (key.startsWith('storage_')) return true;
@@ -2423,7 +2426,15 @@ export async function adminRequest<T>(
     }
 
     case '/article': {
-      if (method === 'DELETE') return del('article');
+      if (method === 'DELETE') {
+        const row = await db.article.delete({
+          where: { id: BigInt(id) },
+          include: { coser: articleIndexabilitySelect.coser },
+        });
+        await cacheInvalidate('article:');
+        if (isPublicArticle(row)) void submitIndexNowArticle(row.id);
+        return { id } as T;
+      }
 
       const images = Array.isArray(body.images)
         ? body.images.map((url) => typeof url === 'string' ? url.trim() : '').filter(Boolean)
@@ -2496,17 +2507,18 @@ export async function adminRequest<T>(
       if (method !== 'PATCH' && body.authorId) data.authorId = BigInt(String(body.authorId));
       if (method !== 'PATCH' && data.isNsfw === undefined)
         data.isNsfw = settings.content_default_nsfw === true;
-      if (settings.audit_article_enabled && data.status === 'PUBLISHED') {
-        const current =
-          method === 'PATCH'
-            ? await db.article.findUnique({ where: { id: BigInt(id) }, select: { status: true } })
-            : null;
+      const requiresAudit = settings.audit_article_enabled && data.status === 'PUBLISHED';
+      const current = method === 'PATCH' && (requiresAudit || settings.seo_indexnow_enabled)
+        ? await db.article.findUnique({ where: { id: BigInt(id) }, select: articleIndexabilitySelect })
+        : null;
+      if (requiresAudit) {
         if (current?.status !== 'PENDING') data.status = 'PENDING';
       }
 
       if (method === 'PATCH') {
         const row = await db.article.update({
           where: { id: BigInt(id) },
+          include: { coser: articleIndexabilitySelect.coser },
           data: {
             ...data,
             images: { deleteMany: {}, create: images.map((url, index) => ({ url, sort: index })) },
@@ -2529,10 +2541,14 @@ export async function adminRequest<T>(
         if (row.status === 'PUBLISHED' || row.status === 'PENDING') {
           await enqueueArticleModeration(id);
         }
+        if (settings.seo_indexnow_enabled && (isPublicArticle(current) || isPublicArticle(row))) {
+          void submitIndexNowArticle(row.id);
+        }
         return toJson(row);
       }
 
       const row = await db.article.create({
+        include: { coser: articleIndexabilitySelect.coser },
         data: {
           ...(data as object),
           title: String(body.title ?? ''),
@@ -2554,6 +2570,7 @@ export async function adminRequest<T>(
       if (row.status === 'PUBLISHED' || row.status === 'PENDING') {
         await enqueueArticleModeration(Number(row.id));
       }
+      if (settings.seo_indexnow_enabled && isPublicArticle(row)) void submitIndexNowArticle(row.id);
       return toJson(row);
     }
 

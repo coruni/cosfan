@@ -203,6 +203,7 @@
     "works": "作品"
   },
   "home": {
+    "announcement": "首页公告",
     "latestArticles": "最新图集",
     "totalArticles": "共 {total} 套图集",
     "empty": "暂无内容",
@@ -901,6 +902,7 @@
     "loadMore": "加载更多",
     "publishedAt": "发布于",
     "downloadPageTitle": "下载",
+    "downloadNotice": "下载说明",
     "downloadVerifyRequired": "请完成人机验证以获取下载链接。",
     "downloadVerifyNotConfigured": "人机验证未配置，暂时无法获取下载链接，请联系站点管理员",
     "downloadVerifyCheckbox": "请验证您是真人",
@@ -1206,6 +1208,13 @@
       "title": "系统设置",
       "description": "管理站点配置项",
       "add": "新增配置",
+      "downloadPageContent": "下载页内容",
+      "pageContentPlaceholder": "输入多行纯文本，留空则隐藏",
+      "indexNow": {
+        "enabled": "启用 IndexNow",
+        "key": "IndexNow 验证密钥",
+        "hint": "启用 IndexNow 前，请确认 PUBLIC_SITE_URL 使用站点的公开地址。密钥支持 8 到 128 个英文字母、数字或连字符。"
+      },
       "table": {
         "key": "配置键",
         "value": "配置值",

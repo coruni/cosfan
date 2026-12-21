@@ -18,6 +18,8 @@ import { POLICY_VERSION, storedExposure } from '../media/exposure';
 import { createHash } from 'node:crypto';
 import { getDb } from '../db/client';
 import { env } from '../env';
+import { articleIndexabilitySelect, isPublicArticle } from '../article-visibility';
+import { submitIndexNowArticle } from '../indexnow';
 import {
   detectAnatomy,
   isModerationConfigured,
@@ -167,13 +169,14 @@ async function finishJob(
   const db = getDb();
   if (!db) return;
 
-  await db.$transaction(async (tx) => {
+  const visibilityChanged = await db.$transaction(async (tx) => {
     // 与文章编辑及人工标记串行，使用提交时的图片集合与锁定状态。
     await tx.$queryRaw`SELECT id FROM articles WHERE id = ${articleId} FOR UPDATE`;
     const article = await tx.article.findUniqueOrThrow({
       where: { id: articleId },
       select: {
-        cover: true, isNsfw: true, nsfwManual: true, updatedAt: true,
+        ...articleIndexabilitySelect,
+        cover: true, nsfwManual: true, updatedAt: true,
         images: { select: { url: true }, orderBy: [{ sort: 'asc' }, { id: 'asc' }] },
       },
     });
@@ -216,7 +219,8 @@ async function finishJob(
     }
     const mark = nsfw && !article.isNsfw;
     const clear = Boolean(autoMarkedAt && safe && expectedUrls.length > 0);
-    if (complete && !article.nsfwManual && (!prior || prior.id < jobId) && (mark || clear)) {
+    const updateNsfw = complete && !article.nsfwManual && (!prior || prior.id < jobId) && (mark || clear);
+    if (updateNsfw) {
       const updated = await tx.article.update({
         where: { id: articleId },
         data: { isNsfw: mark },
@@ -237,8 +241,10 @@ async function finishJob(
         finishedAt: now,
       },
     });
+    return updateNsfw && (isPublicArticle(article) !== isPublicArticle({ ...article, isNsfw: mark }));
   });
   await cacheInvalidate('article:');
+  if (visibilityChanged) void submitIndexNowArticle(articleId);
 }
 
 /** 处理单个任务的一批（超过每批上限时把任务放回队列继续下一批） */
