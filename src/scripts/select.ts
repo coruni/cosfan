@@ -159,7 +159,7 @@ function filterPanel(el: HTMLElement, query: string): number {
   optionNodes(panel).forEach((node) => {
     const text = (node.dataset.text ?? node.textContent ?? '').toLowerCase();
     const hit = !needle || text.includes(needle);
-    node.dataset.hidden = hit ? 'false' : 'true';
+    if (node.dataset.hidden !== String(!hit)) node.dataset.hidden = String(!hit);
     if (hit) matched += 1;
   });
 
@@ -250,6 +250,7 @@ export function setOptions(
 
   if (placeholder !== undefined) el.dataset.placeholder = placeholder;
 
+  remoteSearches.get(el)?.invalidate();
   panel.replaceChildren(...options.map(makeOptionNode), makeEmptyNode());
   activeNodes.delete(panel);
   hydrateIds(el);
@@ -264,6 +265,7 @@ export function setOptions(
 
 /** 追加 / 更新一个选项并（默认）选中它 */
 export function upsertOption(el: HTMLElement, option: SelectOption, select = true): void {
+  remoteSearches.get(el)?.invalidate();
   const { panel } = parts(el);
   if (!panel) return;
 
@@ -437,7 +439,9 @@ function close(el: HTMLElement, focusTrigger = false, commitCustom = false): voi
   resetPanel(panel);
 
   // 收起时恢复「标签」显示，并清掉检索留下的隐藏态
-  filterPanel(el, '');
+  const remote = remoteSearches.get(el);
+  if (remote) remote.reset();
+  else filterPanel(el, '');
   if (trigger) {
     trigger.value = el.dataset.label ?? '';
     trigger.placeholder = el.dataset.placeholder ?? '';
@@ -481,6 +485,7 @@ function open(el: HTMLElement, keepQuery = false): void {
   setActive(el, trigger.value.trim() || !searchable ? 0 : Math.max(0, selected));
 
   positionPanel(trigger, panel, { align: 'start', matchWidth: true });
+  if (!keepQuery && el.dataset.loadOnOpen === 'true') remoteSearches.get(el)?.search();
 }
 
 function pick(el: HTMLElement, value: string): void {
@@ -490,96 +495,168 @@ function pick(el: HTMLElement, value: string): void {
 
 /* ------------------------------------------------------------------ 远程检索 */
 
-/**
- * 输入时向后端查询选项（Coser / 角色等可能上千条，不能一次全塞进 DOM）。
- * 响应约定：`{ ok: true, data: [{ id, name, workName? }] }`。
- *
- * 结果只替换选项，不改变已提交的值：当前选中项不在结果里时会补回，
- * 避免用户边查边丢选择。
- */
-function bindRemote(el: HTMLElement, trigger: HTMLInputElement): void {
-  let timer: number | null = null;
-  let controller: AbortController | null = null;
-  let composing = false;
+interface RemoteSearch {
+  search: () => void;
+  reset: () => void;
+  invalidate: () => void;
+  retry: () => boolean;
+}
 
-  const run = async (query: string): Promise<void> => {
-    const raw = el.dataset.remote ?? '';
-    if (!raw || !query.trim()) return;
+const remoteSearches = new WeakMap<HTMLElement, RemoteSearch>();
 
-    let url: URL;
-    try {
-      url = new URL(raw, window.location.origin);
-    } catch {
-      return;
+function bindRemote(el: HTMLElement, trigger: HTMLInputElement, panel: HTMLElement): void {
+  const zh = document.documentElement.lang.startsWith('zh');
+  const caret = parts(el).caret;
+  const cache = new Map<string, { expires: number; options: SelectOption[] }>();
+  const status = document.createElement('div');
+  status.className = SELECT_EMPTY_CLASS;
+  status.setAttribute('role', 'status');
+  status.setAttribute('aria-live', 'polite');
+  let original: HTMLElement[] | undefined;
+  let timer: number | undefined;
+  let request: AbortController | undefined;
+
+  function cancel(): void {
+    window.clearTimeout(timer);
+    request?.abort();
+    request = undefined;
+    trigger.removeAttribute('aria-busy');
+    if (caret) delete caret.dataset.loading;
+    status.remove();
+  }
+
+  function reset(): void {
+    cancel();
+    if (original) {
+      panel.replaceChildren(...original);
+      original = undefined;
+      activeNodes.delete(panel);
+      const value = getValue(el);
+      const selected = optionNodes(panel).find(node => node.dataset.value === value);
+      if (value && !selected && el.dataset.label) {
+        const option = makeOptionNode({ value, label: el.dataset.label });
+        option.id = `select-result-${++uid}`;
+        panel.prepend(option);
+      }
+      for (const node of optionNodes(panel)) {
+        node.setAttribute('aria-selected', String(node.dataset.value === value));
+      }
     }
-    url.searchParams.set(el.dataset.remoteParam || 'q', query);
+    filterPanel(el, '');
+  }
 
-    controller?.abort();
-    controller = new AbortController();
+  function message(text: string): void {
+    const empty = parts(el).empty;
+    if (empty) empty.hidden = true;
+    status.textContent = text;
+    panel.appendChild(status);
+    positionPanel(trigger, panel);
+  }
 
+  function display(options: SelectOption[], query: string): void {
+    cancel();
+    if (!original) {
+      const active = activeNodes.get(panel);
+      if (active) active.dataset.active = 'false';
+      original = Array.from(panel.children) as HTMLElement[];
+    }
+    const current = getValue(el);
+    const nodes = options.map(option => {
+      const node = makeOptionNode(option);
+      node.setAttribute('aria-selected', String(option.value === current));
+      return node;
+    });
+    panel.replaceChildren(...nodes, makeEmptyNode());
+    activeNodes.delete(panel);
+    hydrateIds(el);
+    ensureEmpty(el);
+    filterPanel(el, query);
+    const selected = query ? -1 : options.findIndex(option => option.value === current);
+    setActive(el, Math.max(0, selected));
+    positionPanel(trigger, panel);
+  }
+
+  async function run(url: URL, query: string): Promise<void> {
+    const controller = new AbortController();
+    request = controller;
+    const timeout = window.setTimeout(() => controller.abort(), 8000);
     try {
       const response = await fetch(url, {
         credentials: 'same-origin',
         headers: { Accept: 'application/json' },
         signal: controller.signal,
       });
-      const payload = (await response.json().catch(() => null)) as
-        | {
-            ok?: boolean;
-            data?: Array<{ id?: number | string | null; name?: string; workName?: string | null }>;
-          }
-        | null;
-      if (!payload?.ok || !Array.isArray(payload.data)) return;
+      if (!response.ok) throw new Error('Search failed');
+      const payload = await response.json();
+      if (request !== controller) return;
+      if (!payload?.ok || !Array.isArray(payload.data)) throw new Error('Invalid response');
 
-      const options = payload.data
-        .filter((item) => item?.id !== undefined && item?.id !== null)
-        .map((item) => ({
-          value: String(item.id),
-          label: item.workName
-            ? `${item.name ?? ''} · ${item.workName}`
-            : String(item.name ?? ''),
-        }));
-
-      const currentValue = getValue(el);
-      const currentLabel = el.dataset.label ?? '';
-      if (currentValue && !options.some((option) => option.value === currentValue)) {
-        options.unshift({ value: currentValue, label: currentLabel || currentValue });
+      const options: SelectOption[] = [];
+      for (const item of payload.data) {
+        if (item?.id == null || !item.name) continue;
+        const label = item.workName && !url.searchParams.has('workId')
+          ? `${item.name} · ${item.workName}`
+          : item.name;
+        options.push({ value: String(item.id), label });
       }
-
-      // 请求期间用户可能继续输入，以最新文本为准
-      const typed = trigger.value;
-      const wasOpen = el.dataset.open === 'true';
-      setOptions(el, options, currentValue, el.dataset.placeholder ?? '');
-      if (wasOpen) {
-        trigger.value = typed;
-        filterPanel(el, typed);
-        setActive(el, 0);
+      if (!query) options.unshift({ value: '', label: '-' });
+      if (cache.size >= 20) {
+        const oldest = cache.keys().next().value;
+        if (oldest) cache.delete(oldest);
       }
+      cache.set(url.href, { expires: Date.now() + 30000, options });
+      display(options, query);
     } catch {
-      // 取消 / 网络失败：保留现有选项即可
+      if (request !== controller) return;
+      cancel();
+      message(zh ? '查询失败，点击或按回车重试' : 'Search failed. Tap or press Enter to retry.');
+    } finally {
+      window.clearTimeout(timeout);
     }
-  };
+  }
 
-  const schedule = (query: string): void => {
-    if (timer !== null) window.clearTimeout(timer);
-    timer = null;
-    if (!query.trim()) return;
-    timer = window.setTimeout(() => {
-      timer = null;
-      void run(query);
-    }, 250);
-  };
+  function search(): void {
+    const query = trigger.value.trim();
+    if (query) cancel();
+    else reset();
+    if (!query && el.dataset.loadOnOpen !== 'true') {
+      setActive(el, 0);
+      positionPanel(trigger, panel);
+      return;
+    }
+    const url = new URL(el.dataset.remote!, window.location.origin);
+    if (query) url.searchParams.set(el.dataset.remoteParam || 'q', query);
+    const hit = cache.get(url.href);
+    if (hit && hit.expires > Date.now()) {
+      display(hit.options, query);
+      return;
+    }
 
-  trigger.addEventListener('compositionstart', () => {
-    composing = true;
+    filterPanel(el, query);
+    setActive(el, 0);
+    trigger.setAttribute('aria-busy', 'true');
+    if (caret) caret.dataset.loading = 'true';
+    message(zh ? '搜索中…' : 'Searching…');
+    timer = window.setTimeout(() => void run(url, query), query ? 120 : 0);
+  }
+
+  trigger.addEventListener('compositionstart', cancel);
+  status.addEventListener('mousedown', event => event.preventDefault());
+  status.addEventListener('click', () => {
+    if (!trigger.hasAttribute('aria-busy')) search();
   });
-  trigger.addEventListener('compositionend', () => {
-    composing = false;
-    schedule(trigger.value);
-  });
-  trigger.addEventListener('input', () => {
-    if (composing || el.dataset.searchable === 'false') return;
-    schedule(trigger.value);
+  remoteSearches.set(el, {
+    search,
+    reset,
+    retry() {
+      if (!status.isConnected || trigger.hasAttribute('aria-busy')) return false;
+      search();
+      return true;
+    },
+    invalidate() {
+      reset();
+      cache.clear();
+    },
   });
 }
 
@@ -620,21 +697,19 @@ export function initSelect(el: HTMLElement): void {
   trigger.addEventListener('compositionstart', () => {
     composing = true;
   });
+  function onInput(): void {
+    if (!trigger || trigger.disabled || composing || el.dataset.searchable === 'false') return;
+    if (el.dataset.open !== 'true') open(el, true);
+    const remote = remoteSearches.get(el);
+    if (remote) return remote.search();
+    filterPanel(el, trigger.value);
+    setActive(el, 0);
+  }
   trigger.addEventListener('compositionend', () => {
     composing = false;
-    if (el.dataset.searchable === 'false') return;
-    filterPanel(el, trigger.value);
-    setActive(el, 0);
+    onInput();
   });
-
-  // 输入即过滤；未展开时先展开（保留已输入的内容）
-  trigger.addEventListener('input', () => {
-    if (trigger.disabled) return;
-    if (el.dataset.open !== 'true') open(el, true);
-    if (el.dataset.searchable === 'false' || composing) return;
-    filterPanel(el, trigger.value);
-    setActive(el, 0);
-  });
+  trigger.addEventListener('input', onInput);
 
   trigger.addEventListener('keydown', (event) => {
     // 中文输入法拼写中（拼音未上屏）时，Enter / Esc 属于输入法操作，不要抢
@@ -663,6 +738,8 @@ export function initSelect(el: HTMLElement): void {
           open(el);
           return;
         }
+        if (remoteSearches.get(el)?.retry()) return;
+        if (!options.length && trigger.hasAttribute('aria-busy')) return;
         const node = options[activeIndex(el)];
         if (node) pick(el, node.dataset.value ?? '');
         else if (el.dataset.allowCustom === 'true' && trigger.value.trim()) {
@@ -712,7 +789,7 @@ export function initSelect(el: HTMLElement): void {
     setActiveNode(el, panel, node);
   });
 
-  if (el.dataset.remote) bindRemote(el, trigger);
+  if (el.dataset.remote) bindRemote(el, trigger, panel);
 }
 
 /* ------------------------------------------------------------------ 全局关闭 */

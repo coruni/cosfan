@@ -31,7 +31,9 @@ export const SELECT_EMPTY_CLASS = 'text-muted-foreground px-2 py-1.5 text-sm';
 
 /** 触发器右侧尖角图标：绝对定位在文本框右内边距里，可点击开 / 关面板 */
 export const SELECT_CARET_CLASS =
-  'text-muted-foreground absolute top-1/2 right-3 size-4 -translate-y-1/2 cursor-pointer opacity-50';
+  'text-muted-foreground absolute top-1/2 right-3 size-4 -translate-y-1/2 cursor-pointer opacity-50 ' +
+  'data-[loading=true]:rounded-full data-[loading=true]:border-2 data-[loading=true]:border-t-transparent ' +
+  'data-[loading=true]:opacity-100 data-[loading=true]:[&>svg]:hidden motion-safe:data-[loading=true]:animate-spin';
 
 /** 尖角图标（与 Icon 组件同一份路径，供 JS 动态创建复用） */
 export const SELECT_CARET_HTML =

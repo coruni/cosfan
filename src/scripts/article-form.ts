@@ -438,56 +438,17 @@ function initArticleForm(): void {
   });
 
   // ---------------------------------------------------------------- 作品 → 角色级联
-  async function loadCharacters(workId: string, preserve = false): Promise<void> {
+  function configureCharacters(workId: string, preserve = false): void {
     if (!characterSelect) return;
-
-    // 远程检索地址跟着作品走：输入关键字时后端只在该作品下查
-    const base = (characterSelect.dataset.remoteBase ?? characterSelect.dataset.remote ?? '')
-      .split('?')[0];
-    if (base) {
-      characterSelect.dataset.remoteBase = base;
-      characterSelect.dataset.remote = workId
-        ? `${base}?workId=${encodeURIComponent(workId)}`
-        : base;
-    }
-
-    const empty = [{ value: '', label: '-' }];
-    // 没有选作品时不再拉全量角色（可能上千条）：清空即可，跨作品检索由输入关键字触发 remote。
-    // preserve=true（编辑态首载）保留已渲染的当前角色选项，避免把已有选择清掉。
-    if (!workId) {
-      if (!preserve) setOptions(characterSelect, empty, '');
-      return;
-    }
-
-    // 编辑态首载保留当前角色；切换作品时则清空，避免留下不属于该作品的角色
-    const current = preserve ? getValue(characterSelect) : '';
-    setOptions(characterSelect, empty, current);
-
-    try {
-      const url = `/api/admin-options/characters${
-        workId ? `?workId=${encodeURIComponent(workId)}` : ''
-      }`;
-      const response = await fetch(url);
-      const payload = (await response.json().catch(() => null)) as
-        | { ok?: boolean; data?: Array<{ id: number; name: string; workName?: string | null }> }
-        | null;
-      if (!payload?.ok || !payload.data) return;
-
-      setOptions(characterSelect, [
-        ...empty,
-        ...payload.data.map((item) => ({
-          value: String(item.id),
-          // 跨作品检索时带上作品名，避免同名角色分不清
-          label: item.workName && !workId ? `${item.name} · ${item.workName}` : item.name,
-        })),
-      ], current);
-    } catch {
-      /* 忽略：级联失败不影响主流程 */
-    }
+    const url = new URL('/api/admin-options/characters', window.location.origin);
+    if (workId) url.searchParams.set('workId', workId);
+    characterSelect.dataset.remote = url.href;
+    characterSelect.dataset.loadOnOpen = String(Boolean(workId));
+    if (!preserve) setOptions(characterSelect, [{ value: '', label: '-' }], '');
   }
 
-  workSelect?.addEventListener('change', () => {
-    void loadCharacters(getValue(workSelect));
+  workSelect?.querySelector('[data-select-input]')?.addEventListener('change', () => {
+    configureCharacters(getValue(workSelect));
   });
 
   // ---------------------------------------------------------------- 内联新建 Coser / 作品 / 角色
@@ -617,8 +578,7 @@ function initArticleForm(): void {
       const created = payload.data;
       addOption(targetSelects[target] ?? null, created.id as number, created.name ?? name);
 
-      // 新建作品后自动加载其角色列表
-      if (target === 'work') void loadCharacters(String(created.id));
+      if (target === 'work') configureCharacters(String(created.id));
 
       window.toast?.(payload.message ?? '', 'success');
       quickDialog?.close();
@@ -800,8 +760,8 @@ function initArticleForm(): void {
     }
   });
 
-  // 首载角色列表：有作品时只拉该作品，没作品时拉全部（供跨作品搜索）
-  void loadCharacters(workSelect ? getValue(workSelect) : '', true);
+  // 保留编辑页已有角色，展开时按当前作品加载。
+  configureCharacters(workSelect ? getValue(workSelect) : '', true);
 
   renderImages();
   renderDownloads();
