@@ -3,6 +3,7 @@
  * 图片与下载资源是动态列表，由脚本维护状态，提交时整体以 JSON 发给 /api/admin/articles。
  */
 import { parseNetdiskShare } from '@/lib/netdisk';
+import { normalizeNewArticleTitle } from '@/lib/article-title';
 import { thumbUrl } from '@/lib/media/thumb-url';
 import {
   createSelect,
@@ -210,6 +211,11 @@ function initArticleForm(): void {
   let galleryImportsPending = 0;
   const dropZone = form.querySelector<HTMLElement>('[data-gallery-drop]');
   const titleInput = form.querySelector<HTMLInputElement>('input[name="title"]');
+  if (creating && titleInput) {
+    titleInput.addEventListener('change', () => {
+      titleInput.value = normalizeNewArticleTitle(titleInput.value);
+    });
+  }
   const zh = form.dataset.locale === 'zh';
 
   async function uploadGalleryBatch(files: File[]): Promise<void> {
@@ -295,7 +301,9 @@ function initArticleForm(): void {
     if (!event.dataTransfer?.types.includes('Files')) return;
     event.preventDefault();
     const { folderTitle, readFiles } = captureGalleryDrop(event.dataTransfer);
-    if (folderTitle && titleInput && !titleInput.value.trim()) titleInput.value = folderTitle;
+    if (folderTitle && titleInput && !titleInput.value.trim()) {
+      titleInput.value = creating ? normalizeNewArticleTitle(folderTitle) : folderTitle;
+    }
     queueGalleryImport(readFiles);
   });
 
@@ -718,7 +726,8 @@ function initArticleForm(): void {
     const readChecked = (name: string): boolean =>
       Boolean(form.querySelector<HTMLInputElement>(`[name="${name}"]`)?.checked);
 
-    const title = readValue('title').trim();
+    const rawTitle = readValue('title');
+    const title = creating ? normalizeNewArticleTitle(rawTitle) : rawTitle.trim();
     // 下拉在 allowCustom 模式下允许直接填名字：数字视为已有 id，其余按名字提交
     const rawCoser = readValue('coserId').trim();
     const rawCharacter = readValue('characterId').trim();

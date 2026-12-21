@@ -7,6 +7,7 @@
  * - 匿名读走缓存，登录态与写操作直连数据库。
  */
 import { consumeCode } from '../auth/email';
+import { normalizeNewArticleTitle } from '../article-title';
 import { articleIndexabilitySelect, isArticleNsfw, isPublicArticle, NSFW_ARTICLE, SFW_ARTICLE } from '../article-visibility';
 import { notify, notifyComment, inviteCutoff } from '../community';
 import type { z } from 'zod';
@@ -2436,6 +2437,9 @@ export async function adminRequest<T>(
         return { id } as T;
       }
 
+      const newTitle = method === 'PATCH' ? '' : normalizeNewArticleTitle(String(body.title ?? ''));
+      if (method !== 'PATCH' && !newTitle) return null;
+
       const images = Array.isArray(body.images)
         ? body.images.map((url) => typeof url === 'string' ? url.trim() : '').filter(Boolean)
         : [];
@@ -2551,7 +2555,7 @@ export async function adminRequest<T>(
         include: { coser: articleIndexabilitySelect.coser },
         data: {
           ...(data as object),
-          title: String(body.title ?? ''),
+          title: newTitle,
           cover: (typeof body.cover === 'string' && body.cover.trim()) || images[0] || null,
           status: String(data.status ?? 'DRAFT'),
           images: { create: images.map((url, index) => ({ url, sort: index })) },
