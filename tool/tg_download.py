@@ -15,12 +15,13 @@ Telegram 下载封装 (基于 telethon)
 import asyncio
 from collections import deque
 from contextlib import asynccontextmanager, closing, suppress
+import hashlib
 import json
 import math
 import queue
 import os
 import sqlite3
-import tempfile
+import threading
 import time
 import re
 from pathlib import Path
@@ -168,16 +169,107 @@ def crypto_backend():
         return "纯Python(慢, 建议 pip install cryptg)"
 
 
+BLOCK_SIZE = 512 * 1024
+MIN_BLOCK_SIZE = 128 * 1024
+MAX_BLOCK_SIZE = 1024 * 1024
+DEFAULT_PREFETCH_WIDTH = 8
+MAX_PREFETCH_WIDTH = 16
+
+
+def validate_block_size(block_size):
+    """Telegram 分片大小必须是 4KB 对齐且不超过 1MB。"""
+    if isinstance(block_size, bool) or not isinstance(block_size, int) \
+            or not MIN_BLOCK_SIZE <= block_size <= MAX_BLOCK_SIZE or block_size % 4096:
+        raise ValueError(
+            f"TG 分片大小需为 {MIN_BLOCK_SIZE // 1024}-{MAX_BLOCK_SIZE // 1024} KB "
+            "之间且为 4KB 的整数倍")
+    return block_size
+
+
+def validate_speed_limit(speed_limit):
+    """下载限速（字节/秒），0 表示不限速。"""
+    if isinstance(speed_limit, bool) or not isinstance(speed_limit, int) or speed_limit < 0:
+        raise ValueError("TG 限速需为不小于 0 的整数（字节/秒，0 表示不限）")
+    return speed_limit
+
+
+class TransferControl:
+    """跨线程暂停/继续开关：GUI 线程控制，下载事件循环等待。"""
+
+    def __init__(self):
+        self._resume = threading.Event()
+        self._resume.set()
+
+    @property
+    def paused(self):
+        return not self._resume.is_set()
+
+    def pause(self):
+        self._resume.clear()
+
+    def resume(self):
+        self._resume.set()
+
+    async def wait(self):
+        while not self._resume.is_set():
+            await asyncio.sleep(0.1)
+
+
+def validate_prefetch_width(prefetch_width):
+    if isinstance(prefetch_width, bool) or not isinstance(prefetch_width, int) \
+            or not 1 <= prefetch_width <= MAX_PREFETCH_WIDTH:
+        raise ValueError(f"TG 并发需为 1-{MAX_PREFETCH_WIDTH} 之间的整数")
+    return prefetch_width
+
+
+class RateLimiter:
+    """所有下载共享的限速器，按字节匀速放行；0 表示不限速。"""
+
+    def __init__(self, bytes_per_second=0):
+        self.rate = validate_speed_limit(bytes_per_second)
+        self.next_time = 0.0
+        self.lock = asyncio.Lock()
+
+    def set_rate(self, bytes_per_second):
+        self.rate = validate_speed_limit(bytes_per_second)
+        self.next_time = 0.0
+
+    async def consume(self, amount):
+        if not self.rate or amount <= 0:
+            return
+        async with self.lock:
+            now = time.monotonic()
+            start = max(now, self.next_time)
+            self.next_time = start + amount / self.rate
+            delay = start - now
+        if delay > 0:
+            await asyncio.sleep(delay)
+
+
+def partial_path(path, key, msg, size):
+    """Stable hidden temp file so interrupted downloads resume after restart."""
+    document_id = getattr(getattr(msg, "document", None), "id", None)
+    ident = f"{path.name}\0{key[0]}\0{key[1]}\0{document_id}\0{size}"
+    digest = hashlib.sha256(ident.encode("utf-8")).hexdigest()[:16]
+    return path.parent / f".tg-{digest}.part"
+
+
 class TransferPolicy:
     """同一 Telegram 会话共用等待期限和下载配额。"""
 
     LARGE_FILE = 500 * 1024**2
     RECOVERY_SECONDS = 120
 
-    def __init__(self, db, log, cooldown_callback=None):
+    def __init__(self, db, log, cooldown_callback=None, prefetch_width=DEFAULT_PREFETCH_WIDTH,
+                 block_size=BLOCK_SIZE, speed_limit=0, control=None):
         self.cooldown_callback = cooldown_callback
         self.db = db
         self.log = log
+        self.prefetch_width = validate_prefetch_width(prefetch_width)
+        self.block_size = validate_block_size(block_size)
+        self.speed_limit = validate_speed_limit(speed_limit)
+        self.limiter = RateLimiter(speed_limit)
+        self.control = control or TransferControl()
         db.execute("CREATE TABLE IF NOT EXISTS cooldown (id INTEGER PRIMARY KEY, until REAL)")
         row = db.execute("SELECT until FROM cooldown WHERE id=1").fetchone()
         self.until = row[0] if row else 0
@@ -187,6 +279,35 @@ class TransferPolicy:
             if self.cooldown_callback:
                 self.cooldown_callback(self.until)
             log(f"[TG] 恢复限流等待，剩余 {math.ceil(self.until - time.time())} 秒")
+
+    @property
+    def paused(self):
+        return self.control.paused
+
+    def pause(self):
+        self.control.pause()
+
+    def resume(self):
+        self.control.resume()
+
+    async def wait_if_paused(self):
+        await self.control.wait()
+
+    def apply_settings(self, prefetch_width=None, block_size=None, speed_limit=None):
+        """下载进行中也能热更新并发、分片和限速（分片从下一个文件生效）。"""
+        width = self.prefetch_width if prefetch_width is None else validate_prefetch_width(prefetch_width)
+        block = self.block_size if block_size is None else validate_block_size(block_size)
+        speed = self.speed_limit if speed_limit is None else validate_speed_limit(speed_limit)
+        self.prefetch_width = width
+        self.block_size = block
+        self.speed_limit = speed
+        if speed_limit is not None:
+            self.limiter.set_rate(speed)
+        return width, block, speed
+
+    async def throttle(self, amount):
+        """按下载字节数限速，所有并发文件共享同一速率。"""
+        await self.limiter.consume(amount)
 
     async def wait(self):
         while (delay := self.until - time.time()) > 0:
@@ -205,7 +326,7 @@ class TransferPolicy:
                     self.db.execute("INSERT OR REPLACE INTO cooldown VALUES (1, ?)", (self.until,))
                 if self.cooldown_callback:
                     self.cooldown_callback(self.until)
-                self.log(f"[TG] {type(exc).__name__}，等待 {math.ceil(self.until-time.time())} 秒，恢复后单文件下载 {self.RECOVERY_SECONDS} 秒")
+                self.log(f"[TG] {type(exc).__name__}，等待 {math.ceil(self.until-time.time())} 秒，恢复后继续按当前并发路数分块下载")
             except (ConnectionError, asyncio.TimeoutError, errors.ServerError) as exc:
                 if failures >= 3:
                     raise
@@ -233,21 +354,66 @@ class TransferPolicy:
                 self.slots.release()
 
 
-BLOCK_SIZE = 512 * 1024
-PREFETCH_MIN = 8 * 1024**2
-
-
-async def download_blocks(client, document, stream, size, width, progress, policy):
+async def download_blocks(client, document, stream, size, progress, policy, block_size=BLOCK_SIZE):
     """Keep a bounded window in flight. Only commit contiguous, verified blocks."""
+    from telethon.client import downloads as _downloads
+    block_size = validate_block_size(block_size)
+
+    class _NeverRedirect(Exception):
+        pass
+
+    redirect_error = getattr(_downloads, "_CdnRedirect", _NeverRedirect)
+    cdn_state = {"redirect": None, "client": None, "lock": asyncio.Lock()}
+
+    async def ensure_cdn(redirect):
+        async with cdn_state["lock"]:
+            if cdn_state["redirect"] is None:
+                cdn_client = await client._get_cdn_client(redirect)
+                cdn_state["redirect"] = redirect
+                cdn_state["client"] = cdn_client
+                policy.log(f"[TG] 文件走 CDN 数据中心 {redirect.dc_id}，{policy.prefetch_width} 路并发下载")
+        return cdn_state["redirect"], cdn_state["client"]
+
+    async def read_cdn(offset):
+        from telethon.crypto import AES
+        from telethon.tl import functions, types
+
+        redirect = cdn_state["redirect"]
+        cdn_client = cdn_state["client"]
+        request = functions.upload.GetCdnFileRequest(
+            redirect.file_token, offset=offset, limit=block_size)
+        result = await cdn_client._call(cdn_client._sender, request)
+        if isinstance(result, types.upload.CdnFileReuploadNeeded):
+            await client._call(client._sender, functions.upload.ReuploadCdnFileRequest(
+                file_token=redirect.file_token, request_token=result.request_token))
+            result = await cdn_client._call(cdn_client._sender, request)
+        try:
+            chunk = AES.decrypt_ige(result.bytes, redirect.encryption_key,
+                                    redirect.encryption_iv)
+        except Exception as exc:  # noqa: BLE001
+            raise ConnectionError(f"CDN 分块解密失败，偏移 {offset}") from exc
+        expected = min(block_size, size - offset)
+        if len(chunk) < expected:
+            raise ConnectionError(f"CDN 分块长度异常，偏移 {offset}")
+        return chunk[:expected]
+
     async def read(offset):
+        await policy.wait_if_paused()
         await policy.wait()
-        async with client.iter_download(document, offset=offset, limit=1,
-                                       request_size=BLOCK_SIZE, file_size=size) as iterator:
+        if cdn_state["redirect"] is not None:
+            chunk = await read_cdn(offset)
+        else:
             try:
-                chunk = await iterator.__anext__()
-            except StopAsyncIteration:
-                chunk = b""
-        if len(chunk) != min(BLOCK_SIZE, size - offset):
+                async with client.iter_download(document, offset=offset, limit=1,
+                                               request_size=block_size, file_size=size) as iterator:
+                    try:
+                        chunk = await iterator.__anext__()
+                    except StopAsyncIteration:
+                        chunk = b""
+            except redirect_error as exc:
+                await ensure_cdn(exc.cdn_redirect)
+                chunk = await read_cdn(offset)
+        if len(chunk) != min(block_size, size - offset):
             raise ConnectionError(f"分块长度异常，偏移 {offset}")
         return chunk
 
@@ -255,14 +421,15 @@ async def download_blocks(client, document, stream, size, width, progress, polic
     offset = stream.tell()
     try:
         while stream.tell() < size:
-            # Another file may have triggered a shared cooldown mid-transfer.
-            window = 1 if time.time() < policy.until + policy.RECOVERY_SECONDS else width
+            await policy.wait_if_paused()
+            # 等待限流结束后仍保持用户配置的分块并发路数，不再降为 1 路。
+            window = policy.prefetch_width
             while len(pending) < window and offset < size:
                 # Stop issuing new requests when a later block already failed.
                 if any(task.done() and task.exception() for task in pending):
                     break
                 pending.append(asyncio.create_task(read(offset)))
-                offset += BLOCK_SIZE
+                offset += block_size
             block = await pending.popleft()
             stream.write(block)
             await progress(stream.tell(), size)
@@ -271,13 +438,17 @@ async def download_blocks(client, document, stream, size, width, progress, polic
             task.cancel()
         if pending:
             await asyncio.gather(*pending, return_exceptions=True)
+        if cdn_state["client"] is not None:
+            try:
+                await cdn_state["client"].disconnect()
+            except Exception:  # noqa: BLE001
+                pass
 
 
 class Downloads:
     """批量和监听共用下载记录。分卷在排队前登记，完成后按组提交。"""
 
-    def __init__(self, client, policy, file_callback, progress, monitoring, task_callback=None, prefetch=True):
-        self.prefetch = prefetch
+    def __init__(self, client, policy, file_callback, progress, monitoring, task_callback=None):
         self.task_callback = task_callback
         self.monitoring = monitoring
         self.client = client
@@ -429,21 +600,29 @@ class Downloads:
         size = getattr(msg.file, "size", 0) or 0
 
         document_id = getattr(getattr(msg, "document", None), "id", None)
-        segmented = (self.prefetch and size >= PREFETCH_MIN and document_id is not None
-                     and hasattr(self.client, "iter_download"))
+        partial = partial_path(path, key, msg, size)
+        block_size = self.policy.block_size
+        # 始终优先走分块并发下载；仅当 telethon 不支持或下载方式不兼容时回退。
+        segmented = size > 0 and document_id is not None and hasattr(self.client, "iter_download")
         samples = deque()
         last_update = 0
         started = None
+        metered = 0
 
         async def progress(done, total):
-            nonlocal last_update
+            nonlocal last_update, metered
+            await self.policy.wait_if_paused()
+            if done > metered:
+                await self.policy.throttle(done - metered)
+                metered = done
             now = time.monotonic()
             if done == total or now - last_update >= 0.25:
                 samples.append((now, done))
                 while len(samples) > 2 and samples[1][0] <= now - 4:
                     samples.popleft()
                 elapsed = now - samples[0][0]
-                status = f"下载中 {done / total:.1%}" if total else "下载中"
+                prefix = "已暂停 " if self.policy.paused else "下载中 "
+                status = f"{prefix}{done / total:.1%}" if total else prefix.strip()
                 if elapsed >= 0.25:
                     rate = (done - samples[0][1]) / elapsed
                     status += f" · {rate / 1024**2:.2f} MiB/s" if rate >= 1024**2 else f" · {rate / 1024:.0f} KiB/s"
@@ -453,71 +632,119 @@ class Downloads:
                 self.progress(done, total, path.name, self.count)
             await self.policy.wait()
 
-        async def attempt():
-            nonlocal segmented, started
-            async with self.policy.transfer(size):
-                if started is None:
-                    started = time.monotonic()
-                self.update_task(path, "下载中")
-                if segmented:
-                    width = 4 if size > self.policy.LARGE_FILE else 2
-                    if time.time() < self.policy.until + self.policy.RECOVERY_SECONDS:
-                        width = 1
-                    self.log(f"[TG] {path.name} · {width} 路分块，从 {stream.tell()} 字节开始")
-                    samples.clear()
-                    samples.append((time.monotonic(), stream.tell()))
+        async def pause_notifier():
+            while True:
+                await asyncio.sleep(0.2)
+                if self.policy.paused:
                     try:
-                        await download_blocks(self.client, msg.document, stream, size,
-                                              width, progress, self.policy)
-                    except (errors.FloodWaitError, errors.FloodPremiumWaitError,
-                            errors.FileReferenceExpiredError, errors.FilerefUpgradeNeededError,
-                            errors.ServerError, ConnectionError, asyncio.TimeoutError):
-                        raise
-                    except OSError:
-                        raise
-                    except Exception as exc:
-                        # Telethon handles CDN redirects and special media via download_media.
-                        self.log(f"[TG] {type(exc).__name__}，改用标准下载 {path.name}")
-                        segmented = False
-                if not segmented:
-                    stream.seek(0)
-                    stream.truncate()
-                    samples.clear()
-                    samples.append((time.monotonic(), 0))
-                    await self.client.download_media(msg, file=stream, progress_callback=progress)
-                actual = stream.tell()
-                if not actual or (size and actual != size):
-                    raise ConnectionError(f"文件不完整 {actual}/{size}")
+                        done = stream.tell()
+                    except (OSError, ValueError):
+                        return
+                    label = f"已暂停 {done / size:.1%}" if size else "已暂停"
+                    self.update_task(path, label)
 
-        # Keep the verified prefix across network retries, but never expose a partial file.
-        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".tg-", suffix=".part", delete=False) as stream:
-            temp = Path(stream.name)
-            try:
+        async def attempt():
+            nonlocal segmented, started, metered
+            if started is None:
+                started = time.monotonic()
+            self.update_task(path, "下载中")
+            if segmented:
+                width = self.policy.prefetch_width
+                offset = stream.tell()
+                suffix = "（断点续传）" if offset else ""
+                self.log(f"[TG] {path.name} · {width} 路分块（{block_size // 1024}KB），从 {offset} 字节开始{suffix}")
+                samples.clear()
+                samples.append((time.monotonic(), offset))
+                metered = offset
+                if offset:
+                    await progress(offset, size)
                 try:
-                    await self.policy.call(attempt)
-                except (errors.FileReferenceExpiredError, errors.FilerefUpgradeNeededError):
-                    msg = await self.policy.call(lambda: self.client.get_messages(key[0], ids=key[1]))
-                    if not msg or getattr(getattr(msg, "document", None), "id", None) != document_id:
-                        raise ValueError("原消息已删除或文件已更换")
-                    await self.policy.call(attempt)
-                stream.close()
-                if path.exists():
-                    raise FileExistsError(path)
-                os.replace(temp, path)
-                if size >= PREFETCH_MIN:
-                    elapsed = max(time.monotonic() - started, 0.001)
-                    self.log(f"[TG] {path.name} · 用时 {elapsed:.1f} 秒，平均 {size / elapsed / 1024**2:.2f} MiB/s")
+                    await download_blocks(self.client, msg.document, stream, size,
+                                          progress, self.policy, block_size)
+                except (errors.FloodWaitError, errors.FloodPremiumWaitError,
+                        errors.FileReferenceExpiredError, errors.FilerefUpgradeNeededError,
+                        errors.ServerError, ConnectionError, asyncio.TimeoutError):
+                    raise
+                except OSError:
+                    raise
+                except Exception as exc:
+                    written = stream.tell()
+                    if written > 0:
+                        # 已有进度时不能回退到标准下载（会从头重下），按网络类错误重试并保留断点。
+                        raise ConnectionError(
+                            f"分块下载中断，已保留 {written} 字节：{type(exc).__name__}: {exc}") from exc
+                    # Telethon handles CDN redirects and special media via download_media.
+                    self.log(f"[TG] {type(exc).__name__}，改用标准下载 {path.name}")
+                    segmented = False
+            if not segmented:
+                stream.seek(0)
+                stream.truncate(0)
+                samples.clear()
+                samples.append((time.monotonic(), 0))
+                metered = 0
+                await self.client.download_media(msg, file=stream, progress_callback=progress)
+            stream.flush()
+            actual = stream.tell()
+            if not actual or (size and actual != size):
+                raise ConnectionError(f"文件不完整 {actual}/{size}")
+
+        # Keep the verified prefix on disk across retries and app restarts, but
+        # never expose a partial file under the final name.
+        mode = "r+b" if partial.exists() else "w+b"
+        with partial.open(mode) as stream:
+            notifier = asyncio.create_task(pause_notifier())
+            try:
+                existing = stream.seek(0, os.SEEK_END)
+                if segmented and existing and existing <= size:
+                    resume = existing if existing >= size else (existing // block_size) * block_size
+                    stream.seek(resume)
+                    stream.truncate(resume)
+                    if resume:
+                        self.log(f"[TG] {path.name} · 发现未完成临时文件，从 {resume} 字节断点续传")
+                else:
+                    stream.seek(0)
+                    stream.truncate(0)
+                try:
+                    # Hold the transfer slot across FloodWait/network retries so
+                    # the interrupted file resumes first instead of handing the
+                    # slot to the next queued download.
+                    async with self.policy.transfer(size):
+                        try:
+                            await self.policy.call(attempt)
+                        except (errors.FileReferenceExpiredError, errors.FilerefUpgradeNeededError):
+                            msg = await self.policy.call(
+                                lambda: self.client.get_messages(key[0], ids=key[1]))
+                            if not msg or getattr(getattr(msg, "document", None), "id", None) != document_id:
+                                raise ValueError("原消息已删除或文件已更换")
+                            await self.policy.call(attempt)
+                        stream.flush()
+                        stream.close()
+                        if path.exists():
+                            raise FileExistsError(path)
+                        os.replace(partial, path)
+                    if size > 0:
+                        elapsed = max(time.monotonic() - started, 0.001)
+                        self.log(f"[TG] {path.name} · 用时 {elapsed:.1f} 秒，平均 {size / elapsed / 1024**2:.2f} MiB/s")
+                finally:
+                    stream.close()
             finally:
+                notifier.cancel()
+                with suppress(asyncio.CancelledError):
+                    await notifier
                 stream.close()
-                temp.unlink(missing_ok=True)
 
 
 class TGClient:
     """每次操作在工作线程内创建连接，整个操作只使用一个事件循环。"""
 
     def __init__(self, api_id, api_hash, phone, session_path, log, state_dir=None, cooldown_callback=None,
-                 task_callback=None, prefetch=True):
-        self.prefetch = prefetch
+                 task_callback=None, prefetch_width=DEFAULT_PREFETCH_WIDTH,
+                 block_size=BLOCK_SIZE, speed_limit=0, control=None):
+        self.prefetch_width = validate_prefetch_width(prefetch_width)
+        self.block_size = validate_block_size(block_size)
+        self.speed_limit = validate_speed_limit(speed_limit)
+        self.control = control or TransferControl()
+        self.active_policy = None
         self.task_callback = task_callback
         self.cooldown_callback = cooldown_callback
         from telethon import TelegramClient
@@ -533,6 +760,20 @@ class TGClient:
 
     def login(self, code_callback, password_callback=None):
         return asyncio.run(self._run(code_callback, password_callback))
+
+    def apply_settings(self, prefetch_width=None, block_size=None, speed_limit=None):
+        """热更新当前下载/监听中的设置；空闲时仅校验并保存给下次使用。"""
+        width = self.prefetch_width if prefetch_width is None else validate_prefetch_width(prefetch_width)
+        block = self.block_size if block_size is None else validate_block_size(block_size)
+        speed = self.speed_limit if speed_limit is None else validate_speed_limit(speed_limit)
+        self.prefetch_width = width
+        self.block_size = block
+        self.speed_limit = speed
+        policy = self.active_policy
+        if policy is not None:
+            policy.apply_settings(prefetch_width=width, block_size=block, speed_limit=speed)
+            return True
+        return False
 
     def download(self, links, save_dir, type_filter=None, limit=0, code_callback=None,
                  password_callback=None, progress_callback=None, file_callback=None):
@@ -563,7 +804,15 @@ class TGClient:
         self.state_dir.mkdir(parents=True, exist_ok=True)
         self.log(f"[TG] 加密后端 {crypto_backend()}")
         with closing(sqlite3.connect(self.state_dir / (self.session.name + "-downloads.sqlite3"))) as db:
-            policy = TransferPolicy(db, self.log, self.cooldown_callback)
+            policy = TransferPolicy(db, self.log, self.cooldown_callback,
+                                    prefetch_width=self.prefetch_width,
+                                    block_size=self.block_size, speed_limit=self.speed_limit,
+                                    control=self.control)
+            self.active_policy = policy
+            speed_note = (f"，限速 {policy.speed_limit / 1024**2:.2f} MiB/s"
+                          if policy.speed_limit else "，不限速")
+            self.log(f"[TG] 分块加速始终启用：分片 {policy.block_size // 1024}KB，"
+                     f"{policy.prefetch_width} 路并发{speed_note}")
             await policy.wait()
             client = self.factory(str(self.session), self.api_id, self.api_hash,
                                   flood_sleep_threshold=0)
@@ -586,7 +835,7 @@ class TGClient:
                         await policy.call(lambda: client.sign_in(password=secret))
                 if links is None:
                     return
-                batch = Downloads(client, policy, callback, progress, quiet is not None, self.task_callback, self.prefetch)
+                batch = Downloads(client, policy, callback, progress, quiet is not None, self.task_callback)
                 workers = [asyncio.create_task(batch.worker()) for _ in range(2)]
                 try:
                     with history(self.state_dir) as batch.records:
@@ -598,6 +847,7 @@ class TGClient:
                     self.log(f"[TG] 下载 {batch.count}，已跳过 {batch.skipped}，失败 {batch.failed}")
                 return batch.files
             finally:
+                self.active_policy = None
                 await client.disconnect()
 
     async def _collect(self, batch, links, root, file_filter, limit, quiet):

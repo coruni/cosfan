@@ -24,6 +24,7 @@
 import os
 import re
 import json
+import math
 import queue
 import sqlite3
 import shutil
@@ -744,6 +745,9 @@ class App:
         self.tg_stream_active = False
         self.tg_monitor_stop = None
         self.tg_monitoring = False
+        self.tg_control = None
+        self.tg_active_client = None
+        self.tg_paused = False
         self.running = False
         self.entries = []
         self.tg_entries = set()
@@ -797,8 +801,10 @@ class App:
             "tg_save": self.var_tg_save,
             "tg_type": self.var_tg_type,
             "tg_limit": self.var_tg_limit,
+            "tg_parallel": self.var_tg_parallel,
+            "tg_block": self.var_tg_block,
+            "tg_speed": self.var_tg_speed,
             "tg_auto_pack": self.var_tg_auto_pack,
-            "tg_prefetch": self.var_tg_prefetch,
             "pack_password": self.var_pwd,
             "unzip_password": self.var_unzip_pwd,
             "strip": self.var_strip,
@@ -835,8 +841,9 @@ class App:
             self.var_baidu_enabled, self.var_baidu_dir, self.var_bduss, self.var_upload_block,
             self.var_upload_timeout, self.var_upload_parallel,
             self.var_tg_id, self.var_tg_hash, self.var_tg_phone,
-            self.var_tg_save, self.var_tg_type, self.var_tg_limit,
-            self.var_tg_auto_pack, self.var_tg_prefetch, self.var_pwd, self.var_unzip_pwd,
+            self.var_tg_save, self.var_tg_type, self.var_tg_limit, self.var_tg_parallel,
+            self.var_tg_block, self.var_tg_speed,
+            self.var_tg_auto_pack, self.var_pwd, self.var_unzip_pwd,
             self.var_strip, self.var_delete, self.var_avif,
             self.var_avif_q, self.var_avif_speed, self.var_avif_edge,
             self.var_ffmpeg,
@@ -883,8 +890,10 @@ class App:
                 "tg_save": self.var_tg_save.get(),
                 "tg_type": self.var_tg_type.get(),
                 "tg_limit": self.var_tg_limit.get(),
+                "tg_parallel": self.var_tg_parallel.get(),
+                "tg_block": self.var_tg_block.get(),
+                "tg_speed": self.var_tg_speed.get(),
                 "tg_auto_pack": self.var_tg_auto_pack.get(),
-                "tg_prefetch": self.var_tg_prefetch.get(),
                 "pack_password": self.var_pwd.get(),
                 "unzip_password": self.var_unzip_pwd.get(),
                 "strip": self.var_strip.get(),
@@ -902,6 +911,8 @@ class App:
             "failed": [entry for entry in self.entries if self.pack_states.get(entry) == "处理失败"],
             "failed_downloads": [e for e, state in self.transfers.items()
                                  if state in ("下载失败", "下载中断")],
+            "active_downloads": [e for e, state in self.transfers.items()
+                                 if state not in ("下载失败", "下载中断")],
             "tg_entries": sorted(self.tg_entries.intersection(self.entries)),
         }
         try:
@@ -1034,8 +1045,6 @@ class App:
         tg_row3 = ttk.Frame(f_tg)
         tg_row3.pack(fill="x", padx=8, pady=(2, 6))
         ttk.Label(tg_row3, text="保存到:").pack(side="left")
-        self.var_tg_prefetch = tk.BooleanVar(value=True)
-        ttk.Checkbutton(tg_row3, text="分块加速", variable=self.var_tg_prefetch).pack(side="right", padx=4)
         self.var_tg_save = tk.StringVar(value=str(Path.home() / "Downloads" / "TG下载"))
         ttk.Entry(tg_row3, textvariable=self.var_tg_save).pack(side="left", fill="x", expand=True, padx=(2, 4))
         ttk.Button(tg_row3, text="浏览...", command=self._pick_tg_save, width=8).pack(side="left", padx=2)
@@ -1063,6 +1072,29 @@ class App:
         ttk.Checkbutton(tg_row3, text="下载后自动处理",
                         variable=self.var_tg_auto_pack,
                         command=self._refresh_tg_dl_btn).pack(side="right", padx=(4, 0))
+
+        # 分块加速参数（始终启用，可按需调并发/分片/限速）
+        tg_perf = ttk.Frame(f_tg)
+        tg_perf.pack(fill="x", padx=8, pady=(0, 4))
+        ttk.Label(tg_perf, text="分块并发:").pack(side="left", padx=(0, 2))
+        self.var_tg_parallel = tk.StringVar(value="8")
+        ttk.Spinbox(tg_perf, textvariable=self.var_tg_parallel, from_=1, to=16,
+                    increment=1, width=4).pack(side="left")
+        ttk.Label(tg_perf, text="(1-16)", foreground="#666").pack(side="left", padx=2)
+        ttk.Label(tg_perf, text="分片:").pack(side="left", padx=(10, 2))
+        self.var_tg_block = tk.StringVar(value="512")
+        ttk.Combobox(tg_perf, textvariable=self.var_tg_block, width=6,
+                     values=["128", "256", "512", "1024"],
+                     state="readonly").pack(side="left")
+        ttk.Label(tg_perf, text="KB", foreground="#666").pack(side="left", padx=2)
+        ttk.Label(tg_perf, text="限速:").pack(side="left", padx=(10, 2))
+        self.var_tg_speed = tk.StringVar(value="0")
+        ttk.Entry(tg_perf, textvariable=self.var_tg_speed, width=6).pack(side="left")
+        ttk.Label(tg_perf, text="MiB/s (0不限)", foreground="#666").pack(side="left", padx=2)
+        ttk.Button(tg_perf, text="应用设置", command=self._apply_tg_settings).pack(side="right", padx=(8, 0))
+        self.btn_tg_pause = ttk.Button(tg_perf, text="暂停下载", state="disabled",
+                                       command=self._toggle_tg_pause)
+        self.btn_tg_pause.pack(side="right", padx=4)
 
         # 下载进度行: 文字 + 进度条(按单个文件字节百分比)
         tg_row4 = ttk.Frame(f_tg)
@@ -1374,6 +1406,9 @@ class App:
                 self.pack_states[entry] = "处理失败"
         for entry in data.get("failed_downloads", []):
             self._transfer_state(entry, "下载失败")
+        for entry in data.get("active_downloads", []):
+            if entry not in self.transfers:
+                self._transfer_state(entry, "下载中断")
         saved = dict(data["pending"]) if isinstance(data.get("pending"), dict) else {}
         try:
             pending = pending_outputs(self.config_file.parent)
@@ -1543,7 +1578,8 @@ class App:
             self.transfers[entry] = status
             self._queue_row(entry, "Telegram", status)
         self._queue_count()
-        if status in (None, "下载失败", "下载中断"):
+        if status in (None, "下载失败", "下载中断", "等待同组文件", "等待下载", "下载中") \
+                or (status and status.startswith("已暂停")):
             self._schedule_config_save()
 
     def _copy_paths(self):
@@ -1715,20 +1751,94 @@ class App:
         if d:
             self.var_tg_save.set(d)
 
+    def _tg_perf_settings(self):
+        """校验并返回 (分块并发, 分片字节数, 限速字节/秒)。"""
+        if tg is None:
+            raise ValueError("telethon 未安装, 请联系维护者。")
+        raw = self.var_tg_parallel.get().strip() or "8"
+        try:
+            parallel = int(raw)
+        except ValueError:
+            raise ValueError("TG 分块并发需为 1-16 之间的整数") from None
+        if not 1 <= parallel <= tg.MAX_PREFETCH_WIDTH:
+            raise ValueError(f"TG 分块并发需为 1-{tg.MAX_PREFETCH_WIDTH} 之间的整数")
+
+        raw_block = self.var_tg_block.get().strip() or "512"
+        try:
+            block_kb = int(raw_block)
+        except ValueError:
+            raise ValueError("TG 分片大小需为 128-1024 KB 之间的整数") from None
+        if not tg.MIN_BLOCK_SIZE // 1024 <= block_kb <= tg.MAX_BLOCK_SIZE // 1024 or block_kb % 4:
+            raise ValueError("TG 分片大小需为 128-1024 KB 之间的整数（4KB 对齐）")
+
+        raw_speed = self.var_tg_speed.get().strip() or "0"
+        try:
+            speed_mib = float(raw_speed)
+        except ValueError:
+            raise ValueError("TG 限速需为不小于 0 的数字（MiB/s，0 表示不限）") from None
+        if not math.isfinite(speed_mib) or speed_mib < 0:
+            raise ValueError("TG 限速需为不小于 0 的数字（MiB/s，0 表示不限）")
+        return parallel, block_kb * 1024, int(speed_mib * 1024**2)
+
+    def _apply_tg_settings(self):
+        try:
+            parallel, block_size, speed_limit = self._tg_perf_settings()
+        except ValueError as exc:
+            messagebox.showerror("Telegram 下载设置", str(exc))
+            return
+        note = f"{parallel} 路并发，分片 {block_size // 1024}KB" + (
+            f"，限速 {speed_limit / 1024**2:.2f} MiB/s" if speed_limit else "，不限速")
+        client = self.tg_active_client
+        applied = False
+        if client is not None and self.tg_busy:
+            try:
+                applied = client.apply_settings(prefetch_width=parallel, block_size=block_size,
+                                                speed_limit=speed_limit)
+            except ValueError as exc:
+                messagebox.showerror("Telegram 下载设置", str(exc))
+                return
+        if applied:
+            self._log(f"[TG] 已应用新设置：{note}（分片大小从下一个文件开始生效）")
+        else:
+            self._log(f"[TG] 设置已保存：{note}，开始下载后生效")
+
     def _tg_client(self):
         """用 GUI 输入构造 TGClient; 凭证缺失抛 ValueError。"""
         if tg is None:
             raise ValueError("telethon 未安装, 请联系维护者。")
-        return tg.TGClient(
+        parallel, block_size, speed_limit = self._tg_perf_settings()
+        client = tg.TGClient(
             self.var_tg_id.get().strip(),
             self.var_tg_hash.get().strip(),
             self.var_tg_phone.get().strip(),
             tg.DEFAULT_SESSION_DIR / "session",
             self._log, state_dir=config_path().parent,
-            prefetch=self.var_tg_prefetch.get(),
+            prefetch_width=parallel,
+            block_size=block_size,
+            speed_limit=speed_limit,
             task_callback=lambda path, state: self.q.put(("transfer", (path, state))),
             cooldown_callback=lambda until: self.q.put(("tg_wait", until)),
         )
+        self.tg_control = client.control
+        self.tg_active_client = client
+        return client
+
+    def _toggle_tg_pause(self):
+        control = self.tg_control
+        if control is None or not self.tg_busy:
+            return
+        if control.paused:
+            control.resume()
+            self.tg_paused = False
+            self.btn_tg_pause.configure(text="暂停下载")
+            self.var_tg_prog_text.set("下载中..." if not self.tg_monitoring else "监听中，等待新文件...")
+            self._log("[TG] 已继续下载")
+        else:
+            control.pause()
+            self.tg_paused = True
+            self.btn_tg_pause.configure(text="继续下载")
+            self.var_tg_prog_text.set("已暂停")
+            self._log("[TG] 已暂停下载，已下载的进度会保留")
 
     def _ask_code_on_main(self, kind):
         """主线程弹窗问验证码/密码, 结果放 code_answer 供工作线程取。"""
@@ -1886,6 +1996,8 @@ class App:
         self.tg_monitor_stop = threading.Event()
         self.tg_monitoring = True
         self.tg_busy = True
+        self.tg_paused = False
+        self.btn_tg_pause.configure(state="normal", text="暂停下载")
         self.btn_tg_monitor.configure(text="停止监听")
         self.btn_tg_dl.configure(state="disabled")
         self.var_tg_prog_text.set("监听中，等待新文件...")
@@ -1947,6 +2059,8 @@ class App:
         if auto_pack and not self._start_tg_stream((extra_entries or []) if retry_paths else None):
             return
         self.tg_busy = True
+        self.tg_paused = False
+        self.btn_tg_pause.configure(state="normal", text="暂停下载")
         self.btn_tg_dl.configure(state="disabled", text="下载中...")
         self.tg_prog["value"] = 0
         self.var_tg_prog_text.set("准备中...")
@@ -2131,7 +2245,7 @@ class App:
                 kind, payload = self.q.get_nowait()
                 if kind in ("tg_monitor_done", "tg_dl_done", "tg_dl_fail"):
                     for entry, state in list(self.transfers.items()):
-                        if state.startswith("下载中") or state == "等待下载":
+                        if state.startswith("下载中") or state.startswith("已暂停") or state == "等待下载":
                             self._transfer_state(entry, "下载中断")
                 if kind == "log":
                     self.txt.configure(state="normal")
@@ -2230,6 +2344,10 @@ class App:
                     self._log(f"[TG] 登录失败: {payload}")
                 elif kind == "tg_dl_done":
                     self.tg_busy = False
+                    self.tg_paused = False
+                    self.tg_control = None
+                    self.tg_active_client = None
+                    self.btn_tg_pause.configure(state="disabled", text="暂停下载")
                     self.btn_tg_dl.configure(state="normal")
                     self.tg_prog["value"] = 100
                     self.var_tg_prog_text.set(f"下载完成 · 共 {len(payload or [])} 个文件")
@@ -2240,6 +2358,10 @@ class App:
                         self.tg_stream_queue.put(None)
                 elif kind == "tg_dl_fail":
                     self.tg_busy = False
+                    self.tg_paused = False
+                    self.tg_control = None
+                    self.tg_active_client = None
+                    self.btn_tg_pause.configure(state="disabled", text="暂停下载")
                     self.btn_tg_dl.configure(state="normal")
                     self.tg_prog["value"] = 0
                     self.var_tg_prog_text.set("下载失败")
@@ -2259,7 +2381,11 @@ class App:
                         self.history_window.destroy()
                     self.tg_monitoring = False
                     self.tg_busy = False
+                    self.tg_paused = False
+                    self.tg_control = None
+                    self.tg_active_client = None
                     self.tg_monitor_stop = None
+                    self.btn_tg_pause.configure(state="disabled", text="暂停下载")
                     self.btn_tg_monitor.configure(state="normal", text="开始监听新文件")
                     self.btn_tg_dl.configure(state="normal")
                     self.var_tg_prog_text.set("监听已停止")
