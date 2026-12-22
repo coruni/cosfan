@@ -17,7 +17,7 @@ class DeliveryRetryTests(unittest.TestCase):
         self.archive = self.root / "test.7z.lz4"
         self.archive.write_bytes(b"archive")
         self.cloud = Mock(directory=PurePosixPath("/Cosfan"))
-        self.site = ReviewSite("https://example.org", "test")
+        self.site = ReviewSite("https://example.org", "test", image_parallel=1)
         self.report = Mock()
         self.delivery = Delivery(self.cloud, self.site, self.root)
 
@@ -100,3 +100,81 @@ class DeliveryRetryTests(unittest.TestCase):
         self.assertIn("角色 小白", result)
         for call in self.site.post.call_args_list:
             self.assertEqual(json.loads(call.args[1])["title"], "小雨 星空 小白")
+
+
+class SiteAuthHeaderTests(unittest.TestCase):
+    def test_selectable_auth_header_modes(self):
+        self.assertEqual(ReviewSite("https://example.org", "key").auth_header(),
+                         ("X-Ingest-Token", "key"))
+        self.assertEqual(ReviewSite("https://example.org", "key", auth="X-API-Key").auth_header(),
+                         ("X-API-Key", "key"))
+        self.assertEqual(ReviewSite("https://example.org", "key", auth="Authorization: Bearer").auth_header(),
+                         ("Authorization", "Bearer key"))
+        self.assertEqual(ReviewSite("https://example.org", "key", auth="bearer").auth_header(),
+                         ("Authorization", "Bearer key"))
+        with self.assertRaisesRegex(ValueError, "授权头"):
+            ReviewSite("https://example.org", "key", auth="Basic")
+
+    def test_post_sends_selected_header(self):
+        from unittest.mock import patch
+        with patch("http.client.HTTPSConnection") as connection:
+            response = Mock(status=200)
+            response.read.return_value = b'{"ok": true}'
+            connection.return_value.getresponse.return_value = response
+            site = ReviewSite("https://example.org", "key", auth="Authorization: Bearer")
+            site.post("article", b"{}", "application/json")
+            headers = connection.return_value.request.call_args.args[3]
+            self.assertEqual(headers["Authorization"], "Bearer key")
+            self.assertNotIn("x-ingest-token", {k.lower(): v for k, v in headers.items()})
+
+
+class ImageParallelTests(unittest.TestCase):
+    def test_images_upload_concurrently_and_keep_order(self):
+        import tempfile
+        import time
+        from pathlib import Path
+
+        folder = tempfile.TemporaryDirectory()
+        self.addCleanup(folder.cleanup)
+        root = Path(folder.name)
+        images = []
+        for index in range(10):
+            path = root / f"{index}.avif"
+            path.write_bytes(b"image-" + str(index).encode())
+            images.append(path)
+
+        active = 0
+        peak = 0
+        lock = threading.Lock()
+        checkpoints = []
+
+        def fake_post(action, body, content_type):
+            nonlocal active, peak
+            if action == "article":
+                return {"id": 7, "status": "PENDING"}
+            start = body.index(b'filename="') + 10
+            number = int(body[start:body.index(b".avif", start)])
+            with lock:
+                active += 1
+                peak = max(peak, active)
+            time.sleep((10 - number) * 0.005)
+            with lock:
+                active -= 1
+            return {"url": f"u{number - 1}"}
+
+        site = ReviewSite("https://example.org", "test", image_parallel=36)
+        site.post = fake_post
+        urls = []
+        result = site.submit("title", images, {"url": "share"}, Mock(),
+                             urls=urls, checkpoint=lambda: checkpoints.append(len(urls)))
+        self.assertIn("#7", result)
+        self.assertEqual(urls, [f"u{index}" for index in range(10)])
+        self.assertGreater(peak, 1)
+        self.assertEqual(checkpoints[-1], 10)
+        self.assertTrue(all(b >= a for a, b in zip(checkpoints, checkpoints[1:])))
+
+    def test_image_parallel_validation(self):
+        for value in (0, 37, True, "4"):
+            with self.assertRaisesRegex(ValueError, "图集并发"):
+                ReviewSite("https://example.org", "test", image_parallel=value)
+        self.assertEqual(ReviewSite("https://example.org", "test", image_parallel=36).image_parallel, 36)

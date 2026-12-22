@@ -1,4 +1,5 @@
 """将已验证的百度网盘成品提交至 Cosfan 人工审核。"""
+from concurrent.futures import ThreadPoolExecutor, as_completed
 import hashlib
 import http.client
 import json
@@ -9,8 +10,27 @@ import secrets
 import threading
 from urllib.parse import urlsplit
 
+IMAGE_PARALLEL = 36
+
 _SUBMIT = threading.Lock()
 _RECEIPT_LOCKS = [threading.Lock() for _ in range(32)]
+
+DEFAULT_AUTH = "x-ingest-token"
+# mode -> (header name, value needs "Bearer " prefix)
+AUTH_MODES = {
+    "x-ingest-token": ("X-Ingest-Token", False),
+    "x-api-key": ("X-API-Key", False),
+    "authorization: bearer": ("Authorization", True),
+    "authorization": ("Authorization", True),
+    "bearer": ("Authorization", True),
+}
+
+
+def auth_mode(value):
+    mode = (value or DEFAULT_AUTH).strip().lower()
+    if mode not in AUTH_MODES:
+        raise ValueError("授权头需为 X-Ingest-Token、X-API-Key 或 Authorization: Bearer 之一")
+    return mode
 
 
 def article_title(value):
@@ -21,7 +41,7 @@ def article_title(value):
 
 
 class ReviewSite:
-    def __init__(self, url, token):
+    def __init__(self, url, token, auth=DEFAULT_AUTH, image_parallel=IMAGE_PARALLEL):
         endpoint = urlsplit(url.strip())
         if (not endpoint.hostname or endpoint.username or endpoint.password or endpoint.query
                 or endpoint.fragment or endpoint.path.strip("/")
@@ -32,13 +52,23 @@ class ReviewSite:
         self.token = token.strip()
         if not self.token:
             raise ValueError("请填写网站采集密钥")
+        self.auth = auth_mode(auth)
+        if (isinstance(image_parallel, bool) or not isinstance(image_parallel, int)
+                or not 1 <= image_parallel <= IMAGE_PARALLEL):
+            raise ValueError(f"图集并发需为 1-{IMAGE_PARALLEL} 之间的整数")
+        self.image_parallel = image_parallel
+
+    def auth_header(self):
+        name, bearer = AUTH_MODES[self.auth]
+        return name, (f"Bearer {self.token}" if bearer else self.token)
 
     def post(self, action, body, content_type):
         cls = http.client.HTTPSConnection if self.endpoint.scheme == "https" else http.client.HTTPConnection
         conn = cls(self.endpoint.hostname, self.endpoint.port, timeout=90)
+        header, value = self.auth_header()
         try:
             conn.request("POST", "/api/ingest/" + action, body,
-                         {"Content-Type": content_type, "x-ingest-token": self.token})
+                         {"Content-Type": content_type, header: value})
             response = conn.getresponse()
             try:
                 result = json.loads(response.read(1024 * 1024))
@@ -61,18 +91,39 @@ class ReviewSite:
         title = article_title(title)
         images = [p for p in images if Path(p).suffix.lower() != ".gif"]
         urls = [] if urls is None else urls
-        for index, filename in enumerate(images, 1):
-            if index <= len(urls):
-                continue
-            report(f"上传待审图集 {index}/{len(images)}")
-            boundary = secrets.token_hex(16)
-            body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
-                    f'filename="{index}.avif"\r\nContent-Type: image/avif\r\n\r\n').encode()
-            body += Path(filename).read_bytes() + f"\r\n--{boundary}--\r\n".encode()
-            result = self.post("upload", body, f"multipart/form-data; boundary={boundary}")
-            urls.append(result["url"])
-            if checkpoint:
-                checkpoint()
+        start = len(urls)
+        if start < len(images):
+            results = {}
+            lock = threading.Lock()
+
+            def upload_image(index):
+                report(f"上传待审图集 {index + 1}/{len(images)}")
+                boundary = secrets.token_hex(16)
+                body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
+                        f'filename="{index + 1}.avif"\r\nContent-Type: image/avif\r\n\r\n').encode()
+                body += Path(images[index]).read_bytes() + f"\r\n--{boundary}--\r\n".encode()
+                return self.post("upload", body, f"multipart/form-data; boundary={boundary}")["url"]
+
+            pending = list(range(start, len(images)))
+            with ThreadPoolExecutor(max_workers=min(self.image_parallel, len(pending)),
+                                    thread_name_prefix="site-image") as pool:
+                futures = {pool.submit(upload_image, index): index for index in pending}
+                try:
+                    for future in as_completed(futures):
+                        index = futures[future]
+                        value = future.result()
+                        with lock:
+                            # Keep urls in the original image order so retries can
+                            # resume from a contiguous prefix.
+                            results[index] = value
+                            while len(urls) in results:
+                                urls.append(results.pop(len(urls)))
+                            if checkpoint:
+                                checkpoint()
+                except Exception:
+                    for future in futures:
+                        future.cancel()
+                    raise
         payload = {"title": title, "status": "PENDING", "downloads": [share], "images": urls}
         if original != title:
             payload["sourceTitle"] = original

@@ -38,11 +38,13 @@ import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 if __package__:
     from .baidu_upload import BaiduDrive, MAX_TIMEOUT, MIN_TIMEOUT
+    from .delivery_cleanup import cleanup_after_delivery, web_dir_for_output
     from .site_publish import Delivery, ReviewSite
     from .processing_history import PendingUpload, history, packable, pending_outputs, run_once, uploaded
     from .archive_volumes import discover_volumes, input_key, volume_member
 else:
     from baidu_upload import BaiduDrive, MAX_TIMEOUT, MIN_TIMEOUT
+    from delivery_cleanup import cleanup_after_delivery, web_dir_for_output
     from site_publish import Delivery, ReviewSite
     from processing_history import PendingUpload, history, packable, pending_outputs, run_once, uploaded
     from archive_volumes import discover_volumes, input_key, volume_member
@@ -705,6 +707,7 @@ def _process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
             raise PendingUpload(detail, out) from exc
         log(result)
         upload_progress(result)
+        cleanup_after_delivery(out, web_dir, delivered=bool(getattr(drive, "site", None)), log=log)
 
     if delete_original:
         for target in volumes.files if volumes else (Path(entry),):
@@ -780,6 +783,8 @@ class App:
             "auto_publish": self.var_publish,
             "site_url": self.var_site_url,
             "site_token": self.var_site_token,
+            "site_auth_header": self.var_site_auth,
+            "site_image_parallel": self.var_site_parallel,
             "baidu_enabled": self.var_baidu_enabled,
             "baidu_dir": self.var_baidu_dir,
             "bduss": self.var_bduss,
@@ -825,7 +830,8 @@ class App:
 
     def _bind_config_persistence(self):
         for variable in (
-            self.var_publish, self.var_site_url, self.var_site_token,
+            self.var_publish, self.var_site_url, self.var_site_token, self.var_site_auth,
+            self.var_site_parallel,
             self.var_baidu_enabled, self.var_baidu_dir, self.var_bduss, self.var_upload_block,
             self.var_upload_timeout, self.var_upload_parallel,
             self.var_tg_id, self.var_tg_hash, self.var_tg_phone,
@@ -863,6 +869,8 @@ class App:
                 "auto_publish": self.var_publish.get(),
                 "site_url": self.var_site_url.get(),
                 "site_token": self.var_site_token.get(),
+                "site_auth_header": self.var_site_auth.get(),
+                "site_image_parallel": self.var_site_parallel.get(),
                 "baidu_enabled": self.var_baidu_enabled.get(),
                 "baidu_dir": self.var_baidu_dir.get(),
                 "bduss": self.var_bduss.get(),
@@ -1169,6 +1177,8 @@ class App:
         self.var_publish = tk.BooleanVar(value=False)
         self.var_site_url = tk.StringVar(value=os.environ.get("COSFAN_SITE_URL", ""))
         self.var_site_token = tk.StringVar(value=os.environ.get("COSFAN_INGEST_TOKEN", ""))
+        self.var_site_auth = tk.StringVar(value="X-Ingest-Token")
+        self.var_site_parallel = tk.StringVar(value="36")
         self.var_baidu_enabled = tk.BooleanVar(value=False)
         self.var_baidu_dir = tk.StringVar(value="/Cosfan")
         self.var_bduss = tk.StringVar(value=os.environ.get("COSFAN_BDUSS", ""))
@@ -1196,6 +1206,16 @@ class App:
         ttk.Entry(site, textvariable=self.var_site_url).pack(side="left", fill="x", expand=True, padx=5)
         ttk.Label(site, text="采集密钥").pack(side="left")
         ttk.Entry(site, textvariable=self.var_site_token, show="*").pack(side="left", fill="x", expand=True, padx=5)
+        auth_row = ttk.Frame(tab)
+        auth_row.pack(fill="x", pady=(0, 6))
+        ttk.Label(auth_row, text="投稿授权头").pack(side="left")
+        ttk.Combobox(auth_row, textvariable=self.var_site_auth, width=20, state="readonly",
+                     values=("X-Ingest-Token", "X-API-Key", "Authorization: Bearer")).pack(side="left", padx=5)
+        ttk.Label(auth_row, text="图集并发").pack(side="left", padx=(10, 0))
+        ttk.Spinbox(auth_row, textvariable=self.var_site_parallel, from_=1, to=36,
+                    increment=1, width=4).pack(side="left", padx=5)
+        ttk.Label(auth_row, text="授权头三选一，与网站后台 ingest_token 为同一密钥。",
+                  foreground="#666").pack(side="left", padx=4)
         ttk.Label(tab, text="采集密钥保存在本机配置文件，也可用环境变量 COSFAN_INGEST_TOKEN 提供。").pack(anchor="w")
         chunk_row = ttk.Frame(tab)
         chunk_row.pack(fill="x", pady=(6, 0))
@@ -1252,6 +1272,17 @@ class App:
         return BaiduDrive(self.var_bduss.get(), self.var_baidu_dir.get(),
                           block_size=megabytes * 1024**2, timeout=timeout, parallel=parallel)
 
+    def _review_site(self, endpoint):
+        raw = self.var_site_parallel.get().strip() or "36"
+        try:
+            parallel = int(raw)
+        except ValueError:
+            raise ValueError("图集并发需为 1-36 之间的整数") from None
+        if not 1 <= parallel <= 36:
+            raise ValueError("图集并发需为 1-36 之间的整数")
+        return ReviewSite(endpoint, self.var_site_token.get(),
+                          auth=self.var_site_auth.get(), image_parallel=parallel)
+
     def _delivery(self, manual=False):
         if not manual and not self.var_baidu_enabled.get():
             if self.var_publish.get():
@@ -1262,7 +1293,7 @@ class App:
         if self.var_publish.get():
             if not drive.can_share:
                 raise ValueError("创建分享需要网盘 Cookie 中的 BDUSS 和 STOKEN")
-            site = ReviewSite(self.var_site_url.get(), self.var_site_token.get())
+            site = self._review_site(self.var_site_url.get())
         return Delivery(drive, site, self.config_file.parent)
 
     def _show_upload_progress(self, pct):
@@ -1307,6 +1338,9 @@ class App:
                         title = Path(path).name.removesuffix(".7z.lz4")
                         result = drive.send(path, title, [], self._upload_progress, retry=True)
                         uploaded(config_path().parent, path)
+                        cleanup_after_delivery(
+                            path, web_dir_for_output(path),
+                            delivered=bool(getattr(drive, "site", None)), log=self._log)
                         self.q.put(("delivery_done", str(Path(path).resolve())))
                         self._log(result)
                     except Exception as exc:
@@ -1421,7 +1455,7 @@ class App:
                         if not token:
                             return
                         self.var_site_token.set(token)
-                    site = ReviewSite(endpoint, self.var_site_token.get())
+                    site = self._review_site(endpoint)
                 tasks[entry] = Delivery(cloud, site, self.config_file.parent, directory=self._remote_directory())
             except (ValueError, OSError) as exc:
                 self._log(f"[无法重试] {output} · 请检查成品、网盘目录和原任务记录。{exc}")
@@ -1446,6 +1480,9 @@ class App:
                     self._log(f"[继续] {output}")
                     result = drive.send(output, "", [], report, retry=True, require_receipt=True)
                     uploaded(self.config_file.parent, output)
+                    cleanup_after_delivery(
+                        output, web_dir_for_output(output),
+                        delivered=bool(getattr(drive, "site", None)), log=self._log)
                     self.q.put(("delivery_done", str(Path(output).resolve())))
                     self._log(f"[完成] {result}")
                     report(result)
@@ -2309,11 +2346,14 @@ class App:
         if do_avif:
             msg += (f"同时生成 web 用 avif 副本到『名字_web/』"
                     f"(质量 {avif_q}, 速度 {self.var_avif_speed.get()}, {edge_label}), "
-                    f"不进包、不会被删。\n")
+                    f"不进包。\n")
         if drive:
             msg += f"自动上传到百度网盘 {drive.directory}，校验通过后才算成功。\n"
         if drive and drive.site:
             msg += f"创建永久分享并提交至 {drive.site.endpoint.netloc} 人工审核。\n"
+            msg += "完整上传并投稿成功后自动删除成品和 web 副本；未同时完成时保留。\n"
+        elif drive:
+            msg += "仅上传网盘（未开启自动投稿）：保留 web 副本和成品。\n"
         if delete:
             msg += "成功后删除原件，包括同组自动发现的所有分卷。失败时保留原件。\n"
         else:
