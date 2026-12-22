@@ -36,8 +36,14 @@ from pathlib import Path
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 if __package__:
+    from .baidu_upload import BaiduDrive
+    from .site_publish import Delivery, ReviewSite
+    from .processing_history import PendingUpload, history, packable, run_once, uploaded
     from .archive_volumes import discover_volumes, input_key, volume_member
 else:
+    from baidu_upload import BaiduDrive
+    from site_publish import Delivery, ReviewSite
+    from processing_history import PendingUpload, history, packable, run_once, uploaded
     from archive_volumes import discover_volumes, input_key, volume_member
 
 try:
@@ -79,7 +85,7 @@ ROOT = Path(__file__).resolve().parent.parent
 TOOL_DIR = Path(__file__).resolve().parent
 
 IMAGE_EXTS = {
-    ".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp",
+    ".jpg", ".jpeg", ".png", ".webp", ".bmp",
     ".tif", ".tiff", ".heic", ".heif", ".avif",
 }
 # 7z 常见可解压扩展名
@@ -218,7 +224,7 @@ def list_target_files(folder):
             continue
         if p.name.startswith(".") or p.name.startswith("__pack_tmp__"):
             continue
-        if p.name.lower() in EXCLUDE_NAMES:
+        if p.name.lower() in EXCLUDE_NAMES or p.name.lower().endswith(".7z.lz4"):
             continue
         result.append(p)
     return sorted(result, key=lambda p: natural_key(p.name))
@@ -381,22 +387,6 @@ def web_dir_for(entry, volumes=None):
     return entry.parent / f"{base}_web"
 
 
-def archive_or_folder_entries(files):
-    """Queue archive-only folders by package and image folders as a whole."""
-    by_folder = {}
-    for raw in files:
-        path = Path(raw)
-        by_folder.setdefault(path.parent, []).append(path)
-    entries = []
-    for folder, paths in by_folder.items():
-        archives = [path for path in paths if is_archive(path)]
-        if archives and not iter_image_dirs(folder):
-            entries.extend(str(path) for path in archives)
-        else:
-            entries.append(str(folder))
-    return entries
-
-
 AVIF_SPEED_FAST = 10      # 最快: 画质几乎无损, 体积略大
 AVIF_SPEED_BALANCED = 8   # 均衡
 AVIF_SPEED_QUALITY = None # 原画质最优(最慢, 体积最小)
@@ -486,7 +476,7 @@ def make_web_avif(files, web_dir, quality, ffmpeg, log, speed=None, workers=4,
     edge_label = f"长边<={max_edge}" if max_edge else "原尺寸"
     log(f"[avif] web 副本完成: 成功 {done} 张, 失败 {fail} 张, 速度={speed_label}, "
         f"{edge_label}, 并发={n_workers} -> {web_dir}")
-    return web_dir
+    return [web_dir / f"{src.stem}.avif" for src, ok in zip(images, results) if ok]
 
 
 def iter_image_dirs(root):
@@ -509,7 +499,7 @@ def pack_two_layers(folder, password, sevenzip, out_path, log):
         inner = Path(td) / "inner.7z"
         outer_tmp = Path(td) / "outer.7z.lz4"
 
-        cmd_inner = [sevenzip, "a", "-t7z", str(inner), "."]
+        cmd_inner = [sevenzip, "a", "-t7z", str(inner), "-ssc-", "-xr!.tg-*.part", "-xr!*.7z.lz4", "."]
         if password:
             cmd_inner += ["-p" + password, "-mhe=on"]
         log("打包内层 7z" + (" (已加密)" if password else "") + " ...")
@@ -598,7 +588,18 @@ def prepare_workspace(entry, sevenzip, unzip_pwd, log, volumes=None):
 
 def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
                 delete_original, log, do_avif=False, avif_quality=80,
-                avif_speed=None, avif_max_edge=0):
+                avif_speed=None, avif_max_edge=0, drive=None, upload_progress=None):
+    volumes = discover_volumes(entry)
+    paths = volumes.files if volumes else (Path(entry),)
+    return run_once(config_path().parent, paths, lambda: _process_one(
+        entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip, delete_original, log,
+        do_avif, avif_quality, avif_speed, avif_max_edge, drive, upload_progress, volumes
+    ), log, HEAVY_STAGE_LOCK, do_strip)
+
+
+def _process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
+                 delete_original, log, do_avif, avif_quality, avif_speed, avif_max_edge,
+                 drive, upload_progress, volumes):
     """
     处理单个条目, 返回产物路径。失败时抛异常, 不删原件。
 
@@ -606,15 +607,15 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
     去备注+avif副本); 视频等非图片不重命名、不转码, 原样留在目录里随包一起打包。
     avif 副本按相对目录结构镜像到『名字_web/』下。
     """
-    volumes = discover_volumes(entry)
     web_dir = web_dir_for(entry, volumes) if do_avif else None
+    previews = []
     work, out, tmp, _ = prepare_workspace(entry, sevenzip, unzip_pwd, log, volumes)
     all_mapping = []
     try:
         dirs = iter_image_dirs(work)
         if not dirs:
-            if not any(path.is_file() for path in work.rglob("*")):
-                raise RuntimeError("解压结果为空，没有可打包的文件。")
+            if not any(packable(path) for path in work.rglob("*")):
+                raise RuntimeError("过滤临时文件后没有可打包的文件。")
             log("没有图片，按原样将视频和其他文件打包。")
 
         total_img = 0
@@ -657,8 +658,9 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
             if do_avif:
                 sub_web = web_dir / rel if str(rel) != "." else web_dir
                 with HEAVY_STAGE_LOCK:
-                    make_web_avif(renamed, sub_web, avif_quality, ffmpeg, log,
-                                  speed=avif_speed, max_edge=avif_max_edge)
+                    converted = make_web_avif(renamed, sub_web, avif_quality, ffmpeg, log,
+                                              speed=avif_speed, max_edge=avif_max_edge)
+                previews.extend(image.resolve() for image in converted or [])
 
         log(f"图片合计 {total_img} 张, 分布于 {len(dirs)} 个目录。")
 
@@ -668,6 +670,12 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
             log("[跳过] 未勾选生成 web avif 副本。")
 
         with HEAVY_STAGE_LOCK:
+            if drive and out.exists():
+                base = out.name.removesuffix(".7z.lz4")
+                index = 1
+                while out.exists():
+                    out = out.with_name(f"{base} ({index}).7z.lz4")
+                    index += 1
             pack_two_layers(work, password, sevenzip, out, log)
     except Exception:
         if all_mapping:
@@ -678,10 +686,24 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
         if tmp is not None:
             tmp.cleanup()
 
+    if drive:
+        try:
+            title = volumes.name if volumes else (Path(entry).name if Path(entry).is_dir() else Path(entry).stem)
+            result = drive.send(out, title, previews, upload_progress)
+        except Exception as exc:
+            detail = f"上传或投稿失败，保留原件和成品 {out}。可在百度网盘页重试。{exc}"
+            upload_progress(detail)
+            raise PendingUpload(detail, out) from exc
+        log(result)
+        upload_progress(result)
+
     if delete_original:
         for target in volumes.files if volumes else (Path(entry),):
             try:
                 if target.is_dir():
+                    if any(not packable(p) for p in target.rglob("*") if p.is_file()):
+                        log(f"目录含未打包文件，保留原目录 {target}")
+                        continue
                     shutil.rmtree(target)
                 else:
                     target.unlink()
@@ -699,8 +721,8 @@ class App:
     def __init__(self, root):
         self.root = root
         root.title(APP_TITLE)
-        root.geometry("900x640")
-        root.minsize(720, 520)
+        root.geometry("980x740")
+        root.minsize(820, 620)
 
         self.q = queue.Queue()
         self.code_answer = queue.Queue()  # 验证码/密码回调: 线程等待, 主线程填入
@@ -712,6 +734,9 @@ class App:
         self.tg_monitoring = False
         self.running = False
         self.entries = []
+        self.tg_entries = set()
+        self.transfers = {}
+        self.pack_states = {}
         self.config_file = config_path()
         self._config_after = None
         self._config_ready = False
@@ -740,6 +765,10 @@ class App:
 
         values = data.get("values") if isinstance(data.get("values"), dict) else {}
         variables = {
+            "auto_publish": self.var_publish,
+            "site_url": self.var_site_url,
+            "baidu_enabled": self.var_baidu_enabled,
+            "baidu_dir": self.var_baidu_dir,
             "tg_id": self.var_tg_id,
             "tg_hash": self.var_tg_hash,
             "tg_phone": self.var_tg_phone,
@@ -769,12 +798,15 @@ class App:
             self.txt_tg_links.edit_modified(False)
         entries = data.get("entries")
         if isinstance(entries, list):
+            if isinstance(data.get("tg_entries"), list):
+                self.tg_entries = {item for item in data["tg_entries"] if isinstance(item, str)}
             self.entries = [str(item) for item in entries if isinstance(item, str)]
             self._sync_list()
         self._config_ready = True
 
     def _bind_config_persistence(self):
         for variable in (
+            self.var_publish, self.var_site_url, self.var_baidu_enabled, self.var_baidu_dir,
             self.var_tg_id, self.var_tg_hash, self.var_tg_phone,
             self.var_tg_save, self.var_tg_type, self.var_tg_limit,
             self.var_tg_auto_pack, self.var_pwd, self.var_unzip_pwd,
@@ -807,6 +839,10 @@ class App:
         data = {
             "version": 1,
             "values": {
+                "auto_publish": self.var_publish.get(),
+                "site_url": self.var_site_url.get(),
+                "baidu_enabled": self.var_baidu_enabled.get(),
+                "baidu_dir": self.var_baidu_dir.get(),
                 "tg_id": self.var_tg_id.get(),
                 "tg_hash": self.var_tg_hash.get(),
                 "tg_phone": self.var_tg_phone.get(),
@@ -826,6 +862,7 @@ class App:
             },
             "tg_links": self.txt_tg_links.get("1.0", "end-1c"),
             "entries": list(self.entries),
+            "tg_entries": sorted(self.tg_entries.intersection(self.entries)),
         }
         try:
             self.config_file.parent.mkdir(parents=True, exist_ok=True)
@@ -862,24 +899,31 @@ class App:
         self.tabs.pack(fill="both", expand=True, padx=12, pady=(12, 0))
         self.queue_tab = ttk.Frame(self.tabs, padding=8)
         settings = ttk.Frame(self.tabs, padding=8)
-        downloads = ttk.Frame(self.tabs, padding=8)
-        self.tabs.add(self.queue_tab, text="处理队列")
+        self.tabs.add(self.queue_tab, text="下载与处理队列")
         self.tabs.add(settings, text="打包设置")
-        self.tabs.add(downloads, text="Telegram 下载")
+        self._build_baidu()
 
         panes = ttk.Panedwindow(self.queue_tab, orient="vertical")
         panes.pack(fill="both", expand=True)
 
         # ---- 条目列表 ----
-        f_in = ttk.LabelFrame(panes, text="待处理条目")
+        f_in = ttk.LabelFrame(panes, text="统一队列")
         panes.add(f_in, weight=2)
-        ttk.Label(f_in, text="可拖入文件或文件夹。同一目录的分卷会合并为一个任务。").pack(
+        ttk.Label(f_in, text="拖入本地文件或文件夹，右键管理任务。GIF 原样打包，仅网站图集跳过。").pack(
             anchor="w", padx=8, pady=(4, 0)
         )
         list_frame = ttk.Frame(f_in)
         list_frame.pack(fill="both", expand=True, padx=8, pady=6)
-        self.lst = tk.Listbox(list_frame, height=6, selectmode="extended",
-                              activestyle="dotbox")
+        self.lst = ttk.Treeview(list_frame, height=7, selectmode="extended", show="headings",
+                                columns=("source", "status", "name", "directory"))
+        for column, label, width in zip(self.lst["columns"], ("来源", "状态", "文件或文件夹", "所在目录"),
+                                         (95, 135, 290, 320)):
+            self.lst.heading(column, text=label)
+            self.lst.column(column, width=width, stretch=column in ("name", "directory"))
+        self.queue_popup = tk.Menu(self.root, tearoff=False)
+        self.lst.bind("<Button-3>", self._queue_menu)
+        self.lst.bind("<Delete>", lambda _: self._remove_selected())
+        self.lst.bind("<Control-c>", lambda _: self._copy_paths())
         sb = ttk.Scrollbar(list_frame, command=self.lst.yview)
         sb.pack(side="right", fill="y")
         horizontal = ttk.Scrollbar(list_frame, orient="horizontal", command=self.lst.xview)
@@ -891,14 +935,15 @@ class App:
         btns.pack(fill="x", padx=8, pady=(0, 6))
         ttk.Button(btns, text="添加文件", command=self._add_files).pack(side="left", padx=(0, 6))
         ttk.Button(btns, text="添加文件夹", command=self._add_folder).pack(side="left")
-        ttk.Button(btns, text="清空", command=self._clear_entries).pack(side="right")
+        ttk.Button(btns, text="处理记录", command=self._show_records).pack(side="left", padx=6)
+        ttk.Button(btns, text="清空待处理", command=self._clear_entries).pack(side="right")
         ttk.Button(btns, text="移除选中", command=self._remove_selected).pack(side="right", padx=6)
 
         # ---- Telegram 下载 ----
-        f_tg = ttk.LabelFrame(downloads, text="下载来源")
-        f_tg.pack(fill="both", expand=True, **pad)
+        f_tg = ttk.LabelFrame(self.queue_tab, text="Telegram")
+        f_tg.pack(before=panes, fill="x", pady=(0, 6))
         tg_row1 = ttk.Frame(f_tg)
-        tg_row1.pack(fill="x", padx=8, pady=(6, 2))
+
         ttk.Label(tg_row1, text="api_id:").pack(side="left")
         self.var_tg_id = tk.StringVar()
         ttk.Entry(tg_row1, textvariable=self.var_tg_id, width=12).pack(side="left", padx=(2, 8))
@@ -906,7 +951,7 @@ class App:
         self.var_tg_hash = tk.StringVar()
         ttk.Entry(tg_row1, textvariable=self.var_tg_hash, width=26, show="*").pack(side="left", padx=2)
         login_row = ttk.Frame(f_tg)
-        login_row.pack(fill="x", padx=8, pady=2)
+
         ttk.Label(login_row, text="手机号:").pack(side="left")
         self.var_tg_phone = tk.StringVar()
         ttk.Entry(login_row, textvariable=self.var_tg_phone, width=22).pack(side="left", padx=2)
@@ -918,8 +963,17 @@ class App:
 
         tg_row2 = ttk.Frame(f_tg)
         tg_row2.pack(fill="x", padx=8, pady=2)
-        ttk.Label(tg_row2, text="频道或消息链接，每行一个").pack(anchor="w")
-        self.txt_tg_links = tk.Text(tg_row2, height=5, wrap="word")
+        def toggle_account():
+            if tg_row1.winfo_manager():
+                tg_row1.pack_forget()
+                login_row.pack_forget()
+            else:
+                tg_row1.pack(before=tg_row2, fill="x", padx=8, pady=2)
+                login_row.pack(before=tg_row2, fill="x", padx=8, pady=2)
+
+        ttk.Button(tg_row2, text="账号与登录", command=toggle_account).pack(side="right", padx=(8, 0))
+        ttk.Label(tg_row2, text="频道或消息\n每行一个").pack(side="left", padx=(0, 6))
+        self.txt_tg_links = tk.Text(tg_row2, height=2, width=32, wrap="word")
         self.txt_tg_links.pack(fill="x", pady=2)
 
         tg_row3 = ttk.Frame(f_tg)
@@ -942,14 +996,14 @@ class App:
         self.var_tg_auto_pack = tk.BooleanVar(value=True)
         self.btn_tg_dl = ttk.Button(
             tg_row3,
-            text="下载并处理本地队列" if self.var_tg_auto_pack.get() else "下载并加入本地队列",
+            text="下载并处理" if self.var_tg_auto_pack.get() else "下载到队列",
             command=self._tg_download)
         self.btn_tg_dl.pack(side="right", padx=(8, 0))
         self.btn_tg_monitor = ttk.Button(
             tg_row3, text="开始监听新文件", command=self._toggle_tg_monitor
         )
         self.btn_tg_monitor.pack(side="right", padx=(4, 0))
-        ttk.Checkbutton(tg_row3, text="下载后自动处理合并队列",
+        ttk.Checkbutton(tg_row3, text="下载后自动处理",
                         variable=self.var_tg_auto_pack,
                         command=self._refresh_tg_dl_btn).pack(side="right", padx=(4, 0))
 
@@ -961,6 +1015,10 @@ class App:
                   foreground="#666", anchor="w").pack(side="left", fill="x", expand=True)
         self.tg_prog = ttk.Progressbar(tg_row4, mode="determinate",
                                        maximum=100, value=0, length=170)
+        self.history_window = None
+        self.history_button = ttk.Button(tg_row4, text="频道历史文件", state="disabled",
+                                         command=self._open_history)
+        self.history_button.pack(side="right", padx=4)
         self.tg_prog.pack(side="right", padx=(6, 0))
         if tg is None:
             self.var_tg_login.set("telethon 未安装")
@@ -1046,7 +1104,7 @@ class App:
         # ---- 日志 ----
         f_log = ttk.LabelFrame(panes, text="处理日志")
         panes.add(f_log, weight=1)
-        self.txt = tk.Text(f_log, height=10, wrap="word", state="disabled")
+        self.txt = tk.Text(f_log, height=5, wrap="word", state="disabled")
         self.txt.pack(side="left", fill="both", expand=True, padx=(6, 0), pady=6)
         scroll = ttk.Scrollbar(f_log, command=self.txt.yview)
         scroll.pack(side="right", fill="y", pady=6)
@@ -1056,35 +1114,251 @@ class App:
             self._log("[提示] 未找到 ffmpeg, 去备注步骤会跳过。需要时请手动指定 ffmpeg.exe。")
 
     # ---- 条目管理 ----
-    def _sync_list(self):
-        self.lst.delete(0, "end")
-        for e in self.entries:
-            path = Path(e)
-            if not path.exists():
-                self.lst.insert("end", f"[已移除] {e}")
-                continue
+    def _build_baidu(self):
+        tab = ttk.Frame(self.tabs, padding=16)
+        self.tabs.add(tab, text="百度网盘与投稿")
+        self.var_publish = tk.BooleanVar(value=False)
+        self.var_site_url = tk.StringVar(value=os.environ.get("COSFAN_SITE_URL", ""))
+        self.var_site_token = tk.StringVar(value=os.environ.get("COSFAN_INGEST_TOKEN", ""))
+        self.var_baidu_enabled = tk.BooleanVar(value=False)
+        self.var_baidu_dir = tk.StringVar(value="/Cosfan")
+        self.var_bduss = tk.StringVar(value=os.environ.get("COSFAN_BDUSS", ""))
+        self.var_upload_status = tk.StringVar(value="等待上传")
+        self.baidu_busy = False
+        ttk.Checkbutton(tab, text="本地和 Telegram 打包成功后自动上传 .7z.lz4",
+                        variable=self.var_baidu_enabled).pack(anchor="w")
+        ttk.Label(tab, text="网盘目标目录").pack(anchor="w", pady=(14, 4))
+        ttk.Entry(tab, textvariable=self.var_baidu_dir).pack(fill="x")
+        ttk.Label(tab, text="BDUSS 或包含 BDUSS 的百度网盘 Cookie").pack(anchor="w", pady=(14, 4))
+        ttk.Entry(tab, textvariable=self.var_bduss, show="*").pack(fill="x")
+        ttk.Label(tab, text="凭证仅本次使用。启动时可从环境变量 COSFAN_BDUSS 读取。").pack(anchor="w")
+        ttk.Label(tab, text="同名文件另存。上传失败会保留原件和本地成品，可选择成品补传。").pack(anchor="w", pady=8)
+        ttk.Checkbutton(tab, text="上传后自动投稿到网站（永久分享、随机提取码、人工待审）",
+                        variable=self.var_publish).pack(anchor="w")
+        ttk.Label(tab, text="投稿需含 STOKEN 的网盘 Cookie。开启 AVIF 后附带本次图集，最多 300 张。").pack(anchor="w")
+        site = ttk.Frame(tab)
+        site.pack(fill="x", pady=6)
+        ttk.Label(site, text="网站根地址").pack(side="left")
+        ttk.Entry(site, textvariable=self.var_site_url).pack(side="left", fill="x", expand=True, padx=5)
+        ttk.Label(site, text="采集密钥").pack(side="left")
+        ttk.Entry(site, textvariable=self.var_site_token, show="*").pack(side="left", fill="x", expand=True, padx=5)
+        ttk.Label(tab, text="密钥仅本次使用，也可设置环境变量 COSFAN_INGEST_TOKEN。").pack(anchor="w")
+        row = ttk.Frame(tab)
+        row.pack(fill="x", pady=8)
+        ttk.Button(row, text="检查授权", command=self._baidu_action).pack(side="left")
+        ttk.Button(row, text="选择成品补传 / 补交", command=lambda: self._baidu_action(True)).pack(side="left", padx=8)
+        ttk.Label(tab, textvariable=self.var_upload_status, wraplength=650).pack(anchor="w")
+
+    def _drive(self):
+        return BaiduDrive(self.var_bduss.get(), self.var_baidu_dir.get())
+
+    def _delivery(self, manual=False):
+        if not manual and not self.var_baidu_enabled.get():
+            if self.var_publish.get():
+                raise ValueError("自动投稿需要百度分享链接，请先开启自动上传或关闭自动投稿")
+            return None
+        drive = self._drive()
+        site = None
+        if self.var_publish.get():
+            if not drive.can_share:
+                raise ValueError("创建分享需要网盘 Cookie 中的 BDUSS 和 STOKEN")
+            site = ReviewSite(self.var_site_url.get(), self.var_site_token.get())
+        return Delivery(drive, site, self.config_file.parent)
+
+    def _upload_progress(self, message):
+        self.q.put(("upload_status", message))
+
+    def _baidu_action(self, retry=False):
+        if self.baidu_busy:
+            return
+        try:
+            drive = self._delivery(manual=True) if retry else self._drive()
+        except ValueError as exc:
+            messagebox.showerror("百度网盘", str(exc))
+            return
+        paths = ()
+        if retry:
+            paths = filedialog.askopenfilenames(title="选择需要上传的成品",
+                                                filetypes=[("打包成品", "*.7z.lz4")])
+            if not paths:
+                return
+        self.baidu_busy = True
+        self.var_upload_status.set("等待上传…" if retry else "检查授权中…")
+
+        def work():
             try:
-                volumes = discover_volumes(path)
-                label = f"[{len(volumes.files)} 卷] {volumes.first}" if volumes else e
-            except (OSError, ValueError) as exc:
-                label = f"[分卷不完整] {e} · {exc}"
-            self.lst.insert("end", label)
-        self.var_count.set(f"{len(self.entries)} 个任务")
+                if not retry:
+                    self._upload_progress(f"授权有效，剩余空间 {_fmt_size(drive.check())}")
+                    return
+                failed = 0
+                for path in paths:
+                    try:
+                        title = Path(path).name.removesuffix(".7z.lz4")
+                        result = drive.send(path, title, [], self._upload_progress, retry=True)
+                        uploaded(config_path().parent, path)
+                        self._log(result)
+                    except Exception as exc:
+                        failed += 1
+                        self._log(f"[百度网盘] 补传失败 {path}，{exc}")
+                self._upload_progress(f"补传成功 {len(paths)-failed} 个，失败 {failed} 个")
+            except Exception as exc:
+                self._upload_progress(f"授权检查失败，{exc}")
+            finally:
+                self.q.put(("baidu_idle", None))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _queue_row(self, entry, source, status, name=None):
+        path = Path(entry)
+        values = (source, status, name or path.name, str(path.parent))
+        if self.lst.exists(entry):
+            self.lst.item(entry, values=values)
+        else:
+            self.lst.insert("", "end", iid=entry, values=values)
+
+    def _sync_list(self):
+        current = set(self.entries)
+        self.tg_entries.intersection_update(current)
+        for entry in self.lst.get_children():
+            if entry not in current and entry not in self.transfers:
+                self.lst.delete(entry)
+        for entry in self.entries:
+            if entry in self.transfers:
+                continue
+            path = Path(entry)
+            name = path.name
+            status = self.pack_states.get(entry, "待处理")
+            if not path.exists():
+                status = "文件不存在"
+            else:
+                try:
+                    volumes = discover_volumes(path)
+                    if volumes:
+                        name = f"{volumes.name}（{len(volumes.files)} 卷）"
+                except (OSError, ValueError):
+                    status = "分卷不完整"
+            self._queue_row(entry, "Telegram" if entry in self.tg_entries else "本地", status, name)
+        self._queue_count()
         self._schedule_config_save()
 
-    def _add_paths(self, paths):
+    def _queue_count(self):
+        self.var_count.set(f"下载区 {len(self.transfers)} · 处理区 {len(self.entries)}")
+
+    def _transfer_state(self, entry, status):
+        if status is None:
+            self.transfers.pop(entry, None)
+            if self.lst.exists(entry):
+                self.lst.delete(entry)
+        else:
+            self.transfers[entry] = status
+            self._queue_row(entry, "Telegram", status)
+        self._queue_count()
+
+    def _copy_paths(self):
+        paths = self.lst.selection()
+        if paths:
+            self.root.clipboard_clear()
+            self.root.clipboard_append("\n".join(paths))
+
+    def _open_directory(self, entry):
+        import sys
+        folder = str(Path(entry).parent)
+        try:
+            if os.name == "nt":
+                os.startfile(folder)
+            else:
+                subprocess.Popen(["open" if sys.platform == "darwin" else "xdg-open", folder])
+        except OSError as exc:
+            messagebox.showerror("打开目录", str(exc))
+
+    def _queue_menu(self, event):
+        row = self.lst.identify_row(event.y)
+        if row and row not in self.lst.selection():
+            self.lst.selection_set(row)
+        elif not row:
+            self.lst.selection_remove(*self.lst.selection())
+        selected = self.lst.selection()
+        ready = bool(selected) and not self.running and all(
+            item in self.entries and item not in self.transfers and Path(item).exists()
+            for item in selected)
+        menu = self.queue_popup
+        menu.delete(0, "end")
+        menu.add_command(label="处理选中项", state="normal" if ready else "disabled",
+                         command=lambda: self._start_pack(list(selected), clear_log=False))
+        menu.add_command(label="打开所在目录", state="normal" if row else "disabled",
+                         command=lambda: self._open_directory(row))
+        menu.add_command(label="复制路径", state="normal" if selected else "disabled",
+                         command=self._copy_paths)
+        menu.add_separator()
+        menu.add_command(label="添加文件", command=self._add_files)
+        menu.add_command(label="添加文件夹", command=self._add_folder)
+        menu.add_command(label="查看处理记录", command=self._show_records)
+        menu.add_separator()
+        menu.add_command(label="从队列移除", command=self._remove_selected,
+                         state="normal" if any(self._removable(p) for p in selected) else "disabled")
+        menu.add_command(label="清空待处理", command=self._clear_entries,
+                         state="disabled" if self.running else "normal")
+        try:
+            menu.tk_popup(event.x_root, event.y_root)
+        finally:
+            menu.grab_release()
+
+    def _show_records(self):
+        with history(self.config_file.parent) as db:
+            rows = db.execute("""SELECT updated, status, path, output FROM sources JOIN jobs USING(digest)
+                                 ORDER BY updated DESC LIMIT 1000""").fetchall()
+        window = tk.Toplevel(self.root)
+        window.title("本地和 Telegram 处理记录 · 最近 1000 个来源")
+        tree = ttk.Treeview(window, columns=("time", "status", "path", "output"), show="headings")
+        for column, label, width in zip(tree["columns"], ("时间", "状态", "原文件", "成品"),
+                                         (150, 100, 350, 350)):
+            tree.heading(column, text=label)
+            tree.column(column, width=width)
+        scroll = ttk.Scrollbar(window, command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        tree.pack(fill="both", expand=True)
+        for row in rows:
+            tree.insert("", "end", values=row)
+
+    def _waiting_for_download(self, path):
+        key = input_key(path)
+        return any(input_key(item) == key or path in Path(item).parents for item in self.transfers)
+
+    def _add_paths(self, paths, from_tg=False):
         added = 0
         groups = {input_key(e) for e in self.entries}
         for raw in paths:
-            p = str(raw).strip().strip('"')
-            if not p:
+            name = str(raw).strip().strip('"')
+            if not name:
                 continue
-            p = os.path.abspath(p)
-            if not os.path.exists(p):
+            path = Path(name).absolute()
+            try:
+                if path.is_dir():
+                    files = list_target_files(path)
+                    if files and all(is_archive(f) for f in files) and not any(p.is_dir() for p in path.iterdir()):
+                        candidates = files
+                    else:
+                        candidates = [path]
+                elif packable(path):
+                    candidates = [path]
+                else:
+                    continue
+            except OSError as exc:
+                self._log(str(exc))
                 continue
-            key = input_key(p)
-            if key not in groups:
-                self.entries.append(p)
+            for candidate in candidates:
+                key = input_key(candidate)
+                if key in groups:
+                    continue
+                if not from_tg and self._waiting_for_download(candidate):
+                    self._log(f"[跳过] Telegram 尚未下载齐全 {candidate}")
+                    continue
+                self.entries.append(str(candidate))
+                if from_tg:
+                    self.tg_entries.add(str(candidate))
+                if not from_tg and self.tg_monitoring and self.tg_stream_active:
+                    self.tg_stream_queue.put(str(candidate))
                 groups.add(key)
                 added += 1
         self._sync_list()
@@ -1103,15 +1377,27 @@ class App:
     def _add_folder(self):
         d = filedialog.askdirectory(title="选择文件夹")
         if d:
-            self._add_paths(archive_or_folder_entries(list_target_files(Path(d))) or [d])
+            self._add_paths([d])
+
+    def _removable(self, entry):
+        if entry in self.transfers:
+            return self.transfers[entry] in ("下载失败", "下载中断") or not self.tg_busy
+        return not self.running
 
     def _remove_selected(self):
-        for i in reversed(self.lst.curselection()):
-            del self.entries[i]
+        remove = {e for e in self.lst.selection() if self._removable(e)}
+        self.entries[:] = [e for e in self.entries if e not in remove]
+        for entry in remove:
+            self.transfers.pop(entry, None)
+            self.pack_states.pop(entry, None)
         self._sync_list()
 
     def _clear_entries(self):
+        if self.running:
+            self._log("正在处理，暂不能清空队列。")
+            return
         self.entries.clear()
+        self.pack_states.clear()
         self._sync_list()
 
     def _toggle_pwd(self):
@@ -1141,6 +1427,7 @@ class App:
             self.var_tg_phone.get().strip(),
             tg.DEFAULT_SESSION_DIR / "session",
             self._log, state_dir=config_path().parent,
+            task_callback=lambda path, state: self.q.put(("transfer", (path, state))),
             cooldown_callback=lambda until: self.q.put(("tg_wait", until)),
         )
 
@@ -1191,8 +1478,85 @@ class App:
     def _refresh_tg_dl_btn(self):
         if self.tg_busy:
             return
-        text = "下载并处理本地队列" if self.var_tg_auto_pack.get() else "下载并加入本地队列"
+        text = "下载并处理" if self.var_tg_auto_pack.get() else "下载到队列"
         self.btn_tg_dl.configure(text=text)
+
+    def _open_history(self):
+        if self.history_window and self.history_window.winfo_exists():
+            self.history_window.lift()
+            return
+        window = self.history_window = tk.Toplevel(self.root)
+        window.title("频道历史文件 · 每次读取每个频道的 100 条消息")
+        controls = ttk.Frame(window)
+        controls.pack(fill="x", padx=8, pady=8)
+        self.history_buttons = {}
+        for action, label in (("first", "最新一页"), ("more", "加载更早"),
+                              ("refresh", "刷新状态"), ("download", "下载并处理选中项")):
+            button = ttk.Button(controls, text=label, command=lambda a=action: self._request_history(a))
+            button.pack(side="left", padx=3)
+            self.history_buttons[action] = button
+        self.history_hint = ttk.Label(controls)
+        self.history_hint.pack(side="right")
+        tree = self.history_tree = ttk.Treeview(window, columns=("chat", "id", "name", "size", "status"),
+                                                 show="headings", height=18, selectmode="extended")
+        for column, label, width in zip(tree["columns"], ("频道", "消息", "文件名", "大小", "状态"),
+                                         (180, 75, 340, 90, 105)):
+            tree.heading(column, text=label)
+            tree.column(column, width=width)
+        scroll = ttk.Scrollbar(window, command=tree.yview)
+        tree.configure(yscrollcommand=scroll.set)
+        scroll.pack(side="right", fill="y")
+        tree.pack(fill="both", expand=True)
+        popup = tk.Menu(window, tearoff=False)
+        popup.add_command(label="下载并处理选中项", command=lambda: self._request_history("download"))
+        popup.add_command(label="刷新状态", command=lambda: self._request_history("refresh"))
+
+        def show_menu(event):
+            row = tree.identify_row(event.y)
+            if not row or self.history_buttons["download"].instate(["disabled"]):
+                return
+            if row not in tree.selection():
+                tree.selection_set(row)
+            try:
+                popup.tk_popup(event.x_root, event.y_root)
+            finally:
+                popup.grab_release()
+
+        tree.bind("<Button-3>", show_menu)
+        self._request_history("first")
+
+    def _request_history(self, action):
+        keys = [tuple(map(int, item.split("/"))) for item in self.history_tree.selection()]
+        if action == "download" and not keys:
+            self.history_hint.configure(text="请先选择文件，可多选")
+            return
+        for button in self.history_buttons.values():
+            button.configure(state="disabled")
+        self.history_hint.configure(text="正在读取…" if action != "download" else "正在加入下载队列…")
+        self.history_requests.put((action, keys))
+
+    def _show_history(self, payload):
+        if not self.history_window or not self.history_window.winfo_exists():
+            return
+        for button in self.history_buttons.values():
+            button.configure(state="normal")
+        if isinstance(payload, str):
+            self.history_hint.configure(text=payload[:40])
+            return
+        rows, more = payload
+        tree = self.history_tree
+        selection = set(tree.selection())
+        position = tree.yview()[0]
+        tree.delete(*tree.get_children())
+        for (chat, mid), channel, name, size, status in rows:
+            item = f"{chat}/{mid}"
+            tree.insert("", "end", iid=item, values=(channel, mid, name, _fmt_size(size), status))
+            if item in selection:
+                tree.selection_add(item)
+        tree.yview_moveto(position)
+        if not more:
+            self.history_buttons["more"].configure(state="disabled")
+        self.history_hint.configure(text=f"{len(rows)} 个文件 · 按监听类型筛选")
 
     def _toggle_tg_monitor(self):
         if self.tg_monitoring:
@@ -1218,6 +1582,8 @@ class App:
         if not self._start_tg_stream():
             return
 
+        self.history_requests = queue.Queue()
+        self.history_button.configure(state="normal")
         self.tg_monitor_stop = threading.Event()
         self.tg_monitoring = True
         self.tg_busy = True
@@ -1238,7 +1604,8 @@ class App:
             try:
                 client.monitor(
                     links, save_dir, type_filter,
-                    stop_event=self.tg_monitor_stop,
+                    stop_event=self.tg_monitor_stop, requests=self.history_requests,
+                    on_history=lambda rows: self.q.put(("tg_history", rows)),
                     code_callback=code_cb,
                     password_callback=pwd_cb,
                     file_callback=lambda path: self.q.put(("tg_file_ready", path)),
@@ -1336,13 +1703,21 @@ class App:
                 "请使用随包的 7-Zip-Zstandard。",
             )
             return False
-        local_entries = list(dict.fromkeys(self.entries))
+        try:
+            drive = self._delivery()
+        except ValueError as exc:
+            messagebox.showerror("百度网盘", str(exc))
+            return False
+        local_entries = [e for e in dict.fromkeys(self.entries) if not self._waiting_for_download(Path(e))]
         if not messagebox.askyesno(
             "确认",
             "开始 Telegram 下载并边下载边处理？\n\n"
             f"本地队列：{len(local_entries)} 个任务\n"
             "普通文件下载完成后处理，编号包等待同组分卷。"
-            + ("\n打包成功后会删除原件，包括同组分卷。" if self.var_delete.get() else ""),
+            "监听期间新添加的本地条目也会按当前设置自动处理。"
+            + (f"\n自动上传到百度网盘 {drive.directory}，校验通过后才算成功。" if drive else "")
+            + (f"\n创建永久分享并提交至 {drive.site.endpoint.netloc} 人工审核。" if drive and drive.site else "")
+            + ("\n任务成功后会删除原件，包括同组分卷。" if self.var_delete.get() else ""),
         ):
             return False
 
@@ -1363,7 +1738,7 @@ class App:
                  "原画质": AVIF_SPEED_QUALITY}.get(self.var_avif_speed.get(), AVIF_SPEED_FAST),
                 {"长边1080": 1080, "长边1200": 1200, "长边1600": 1600,
                  "长边2000": 2000, "原尺寸": 0}.get(self.var_avif_edge.get(), 1080),
-                stream_queue,
+                stream_queue, drive,
             ),
             daemon=True,
         )
@@ -1372,7 +1747,7 @@ class App:
 
     def _tg_stream_worker(self, local_entries, password, unzip_pwd, ffmpeg,
                           sevenzip, do_strip, delete, do_avif, avif_q,
-                          avif_speed, avif_edge, stream_queue):
+                          avif_speed, avif_edge, stream_queue, drive):
         """Run a small processing pool while Telegram continues downloading."""
         seen = set()
 
@@ -1380,13 +1755,20 @@ class App:
             entry = str(entry)
             self._log(f"\n===== [本地+TG {index}] {entry} =====")
             try:
+                self.q.put(("pack_state", (entry, "处理中")))
                 process_one(entry, password, unzip_pwd, ffmpeg, sevenzip,
                             do_strip, delete, self._log,
                             do_avif=do_avif, avif_quality=avif_q,
-                            avif_speed=avif_speed, avif_max_edge=avif_edge)
+                            avif_speed=avif_speed, avif_max_edge=avif_edge,
+                            drive=drive, upload_progress=self._upload_progress)
                 self.q.put(("packed", entry))
                 return True
+            except PendingUpload as exc:
+                self.q.put(("packed", entry))
+                self._log(f"[百度网盘] {exc}")
+                return False
             except Exception as exc:  # noqa: BLE001
+                self.q.put(("pack_state", (entry, "处理失败")))
                 self._log(f"[失败] {entry} -> {exc}")
                 return False
 
@@ -1395,9 +1777,10 @@ class App:
 
         results_lock = threading.Lock()
 
-        def record(future):
+        def record(future, key):
             nonlocal ok, fail
             with results_lock:
+                seen.discard(key)
                 if future.result():
                     ok += 1
                 else:
@@ -1407,21 +1790,23 @@ class App:
             with ThreadPoolExecutor(max_workers=PROCESS_WORKERS, thread_name_prefix="pack-item") as pool:
                 for entry in local_entries:
                     key = input_key(entry)
-                    if key in seen:
-                        continue
-                    seen.add(key)
+                    with results_lock:
+                        if key in seen:
+                            continue
+                        seen.add(key)
                     index += 1
-                    pool.submit(process, entry, index).add_done_callback(record)
+                    pool.submit(process, entry, index).add_done_callback(lambda f, k=key: record(f, k))
                 while True:
                     entry = stream_queue.get()
                     if entry is None:
                         break
                     key = input_key(entry)
-                    if key in seen:
-                        continue
-                    seen.add(key)
+                    with results_lock:
+                        if key in seen:
+                            continue
+                        seen.add(key)
                     index += 1
-                    pool.submit(process, entry, index).add_done_callback(record)
+                    pool.submit(process, entry, index).add_done_callback(lambda f, k=key: record(f, k))
             self.q.put(("status", f"完成: 成功 {ok}, 失败 {fail}"))
             self._log(f"=== 本地 + Telegram 处理结束: 成功 {ok}, 失败 {fail} ===")
         finally:
@@ -1435,6 +1820,10 @@ class App:
         try:
             while True:
                 kind, payload = self.q.get_nowait()
+                if kind in ("tg_monitor_done", "tg_dl_done", "tg_dl_fail"):
+                    for entry, state in list(self.transfers.items()):
+                        if state.startswith("下载中") or state == "等待下载":
+                            self._transfer_state(entry, "下载中断")
                 if kind == "log":
                     self.txt.configure(state="normal")
                     self.txt.insert("end", payload + "\n")
@@ -1448,6 +1837,13 @@ class App:
                     self._ask_code_on_main(payload)
                 elif kind == "tg_wait":
                     self.tg_wait_until = payload
+                elif kind == "transfer":
+                    self._transfer_state(*payload)
+                elif kind == "pack_state":
+                    entry, state = payload
+                    self.pack_states[entry] = state
+                    if self.lst.exists(entry) and entry not in self.transfers:
+                        self.lst.set(entry, "status", state)
                 elif kind == "tg_progress":
                     received, total, fname, done_count = payload
                     short = (fname or "?")[-42:]
@@ -1458,12 +1854,17 @@ class App:
                     else:
                         size = _fmt_size(received)
                     self.var_tg_prog_text.set(f"已下载 {done_count} 个 · {short} · {size}")
+                elif kind == "upload_status":
+                    self.var_upload_status.set(payload)
+                elif kind == "baidu_idle":
+                    self.baidu_busy = False
                 elif kind == "packed":
-                    if payload in self.entries:
-                        self.entries.remove(payload)
-                        self._sync_list()
+                    self.pack_states.pop(payload, None)
+                    key = input_key(payload)
+                    self.entries[:] = [item for item in self.entries if input_key(item) != key]
+                    self._sync_list()
                 elif kind == "tg_file_ready":
-                    self._add_paths([payload])
+                    self._add_paths([payload], from_tg=True)
                     if self.tg_stream_active and self.tg_stream_queue is not None:
                         self.tg_stream_queue.put(payload)
                 elif kind == "tg_login_ok":
@@ -1501,7 +1902,12 @@ class App:
                 elif kind == "tg_monitor_fail":
                     self._log(f"[TG监听] 监听失败: {payload}")
                     messagebox.showerror("Telegram 监听失败", payload)
+                elif kind == "tg_history":
+                    self._show_history(payload)
                 elif kind == "tg_monitor_done":
+                    self.history_button.configure(state="disabled")
+                    if self.history_window and self.history_window.winfo_exists():
+                        self.history_window.destroy()
                     self.tg_monitoring = False
                     self.tg_busy = False
                     self.tg_monitor_stop = None
@@ -1544,6 +1950,9 @@ class App:
             if source == "手动":
                 messagebox.showerror("错误", "请先添加要处理的条目(可拖拽进来)。")
             return
+        if any(self._waiting_for_download(Path(e)) for e in entries):
+            messagebox.showerror("等待下载", "部分任务还在下载或等待分卷，请右键选择已就绪的任务。")
+            return
         if not all(os.path.exists(e) for e in entries):
             messagebox.showerror("错误", "有条目已不存在, 请移除后重试。")
             return
@@ -1573,6 +1982,11 @@ class App:
                     "长边2000": 2000, "原尺寸": 0}
         avif_edge = edge_map.get(self.var_avif_edge.get(), 1080)
         edge_label = self.var_avif_edge.get()
+        try:
+            drive = self._delivery()
+        except ValueError as exc:
+            messagebox.showerror("百度网盘", str(exc))
+            return False
         prefix = f"[{source}] " if source != "手动" else ""
         msg = (f"{prefix}共 {len(entries)} 个条目, 每个各出一个 .7z.lz4。\n"
                "文件夹内图片会按目录原地重命名为 001、002 等。\n")
@@ -1580,6 +1994,10 @@ class App:
             msg += (f"同时生成 web 用 avif 副本到『名字_web/』"
                     f"(质量 {avif_q}, 速度 {self.var_avif_speed.get()}, {edge_label}), "
                     f"不进包、不会被删。\n")
+        if drive:
+            msg += f"自动上传到百度网盘 {drive.directory}，校验通过后才算成功。\n"
+        if drive and drive.site:
+            msg += f"创建永久分享并提交至 {drive.site.endpoint.netloc} 人工审核。\n"
         if delete:
             msg += "成功后删除原件，包括同组自动发现的所有分卷。失败时保留原件。\n"
         else:
@@ -1605,23 +2023,30 @@ class App:
             target=self._worker,
             args=(list(entries), password, unzip_pwd, ffmpeg,
                   self.sevenzip, do_strip, delete, do_avif, avif_q, avif_speed,
-                  avif_edge),
+                  avif_edge, drive),
             daemon=True,
         )
         t.start()
 
     def _worker(self, entries, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
-                delete, do_avif, avif_q, avif_speed, avif_edge):
+                delete, do_avif, avif_q, avif_speed, avif_edge, drive):
         def process(index, entry):
             self._log(f"\n===== [{index}/{len(entries)}] {entry} =====")
             try:
+                self.q.put(("pack_state", (entry, "处理中")))
                 process_one(entry, password, unzip_pwd, ffmpeg, sevenzip,
                             do_strip, delete, self._log,
                             do_avif=do_avif, avif_quality=avif_q,
-                            avif_speed=avif_speed, avif_max_edge=avif_edge)
+                            avif_speed=avif_speed, avif_max_edge=avif_edge,
+                            drive=drive, upload_progress=self._upload_progress)
                 self.q.put(("packed", entry))
                 return True
+            except PendingUpload as exc:
+                self.q.put(("packed", entry))
+                self._log(f"[百度网盘] {exc}")
+                return False
             except Exception as exc:  # noqa: BLE001
+                self.q.put(("pack_state", (entry, "处理失败")))
                 self._log(f"[失败] {entry} -> {exc}")
                 return False
 

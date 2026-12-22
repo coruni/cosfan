@@ -11,8 +11,8 @@ function compareNames(a: string, b: string): number {
 
 export function orderGalleryFiles(items: GalleryFile[]): File[] {
   return items
-    .filter(({ file }) => file.size > 0 && (
-      file.type.startsWith('image/') || /\.(?:jpe?g|png|webp|avif|gif|bmp|tiff?|heic|heif|ico|svg)$/i.test(file.name)
+    .filter(({ file }) => file.size > 0 && file.type.toLowerCase() !== 'image/gif' && !/\.gif$/i.test(file.name) && (
+      file.type.startsWith('image/') || /\.(?:jpe?g|png|webp|avif|bmp|tiff?|heic|heif|ico|svg)$/i.test(file.name)
     ))
     .map(({ file, path }) => {
       const directories = path.split('/').filter(Boolean);

@@ -16,6 +16,7 @@ import asyncio
 from contextlib import asynccontextmanager, closing, suppress
 import json
 import math
+import queue
 import os
 import sqlite3
 import tempfile
@@ -23,15 +24,17 @@ import time
 import re
 from pathlib import Path
 if __package__:
+    from .processing_history import history, status_for
     from .archive_volumes import discover_volumes, input_key, volume_member
 else:
+    from processing_history import history, status_for
     from archive_volumes import discover_volumes, input_key, volume_member
 
 # 默认 session 存放位置(登录态复用)
 DEFAULT_SESSION_DIR = Path(__file__).resolve().parent / "bin" / "telethon"
 
 # 文件类型过滤: 扩展名集合
-IMG_EXTS = {".jpg", ".jpeg", ".png", ".webp", ".gif", ".bmp", ".tif", ".tiff", ".heic", ".avif"}
+IMG_EXTS = {".gif", ".jpg", ".jpeg", ".png", ".webp", ".bmp", ".tif", ".tiff", ".heic", ".avif"}
 VIDEO_EXTS = {".mp4", ".mkv", ".mov", ".avi", ".webm", ".flv", ".wmv", ".m4v", ".ts"}
 ARCHIVE_EXTS = {".zip", ".7z", ".rar", ".tar", ".gz", ".bz2", ".xz", ".zst", ".iso"}
 
@@ -122,6 +125,8 @@ def parse_tg_link(text):
 
 def type_allowed(name, type_filter):
     """按文件扩展名判断是否允许下载。type_filter 为 None 或扩展名集合。"""
+    if name.lower().endswith(".7z.lz4"):
+        return False
     if type_filter is None:
         return True
     ext = Path(name).suffix.lower()
@@ -230,7 +235,8 @@ class TransferPolicy:
 class Downloads:
     """批量和监听共用下载记录。分卷在排队前登记，完成后按组提交。"""
 
-    def __init__(self, client, policy, file_callback, progress, monitoring):
+    def __init__(self, client, policy, file_callback, progress, monitoring, task_callback=None):
+        self.task_callback = task_callback
         self.monitoring = monitoring
         self.client = client
         self.policy = policy
@@ -249,12 +255,32 @@ class Downloads:
 
         self.db.execute("CREATE INDEX IF NOT EXISTS pending ON downloads(family, complete)")
 
+    def update_task(self, path, status):
+        if self.task_callback:
+            self.task_callback(str(path), status)
+
+    def status(self, chat, mid):
+        if (chat, mid) in self.active:
+            return "下载中"
+        row = self.db.execute("SELECT path, complete FROM downloads WHERE chat=? AND message=?",
+                              (chat, mid)).fetchone()
+        if not row:
+            return "未下载"
+        path = Path(row[0])
+        if row[1]:
+            status = status_for(self.records, path)
+            if status:
+                return status
+            if path.is_file():
+                return "已下载"
+        return "待补下载"
+
     def register(self, chat, folder, msg):
         key = (chat, msg.id)
         if key in self.active:
             return
-        row = self.db.execute("SELECT path, complete, queued FROM downloads WHERE chat=? AND message=?", key).fetchone()
-        if row and row[1] and row[2]:
+        row = self.db.execute("SELECT path, complete FROM downloads WHERE chat=? AND message=?", key).fetchone()
+        if row and row[1] and self.status(chat, msg.id) in ("已处理", "待重试上传"):
             self.skipped += 1
             return
         if row:
@@ -288,11 +314,16 @@ class Downloads:
         if row and row[1] and path.is_file():
             if not group:
                 self.emit(path)
+            else:
+                self.update_task(path, "等待同组文件")
             return
+        self.update_task(path, "等待下载")
         self.active.add(key)
         return key, path, group, msg
 
     def emit(self, path, members=None):
+        for member in members or (path,):
+            self.update_task(member, None)
         if self.callback:
             self.callback(str(path))
 
@@ -329,6 +360,7 @@ class Downloads:
         while True:
             key, path, group, msg = await self.queue.get()
             try:
+                self.update_task(path, "下载中")
                 await self.fetch(key, path, msg)
                 with self.db:
                     self.db.execute("UPDATE downloads SET complete=1 WHERE chat=? AND message=?", key)
@@ -337,9 +369,12 @@ class Downloads:
                     self.files.append(str(path))
                 if not group:
                     self.emit(path)
+                else:
+                    self.update_task(path, "等待同组文件")
                 self.log(f"[TG] 已下载 {path.name}")
             except Exception as exc:
                 self.failed += 1
+                self.update_task(path, "下载失败")
                 self.log(f"[TG] 下载失败 {path.name}，{exc}")
             finally:
                 self.active.discard(key)
@@ -352,7 +387,14 @@ class Downloads:
         path.parent.mkdir(parents=True, exist_ok=True)
         size = getattr(msg.file, "size", 0) or 0
 
+        last_update = 0
+
         async def progress(done, total):
+            nonlocal last_update
+            now = time.monotonic()
+            if total and (done == total or now - last_update >= 0.25):
+                self.update_task(path, f"下载中 {done / total:.0%}")
+                last_update = now
             if self.progress:
                 self.progress(done, total, path.name, self.count)
             await self.policy.wait()
@@ -386,7 +428,9 @@ class Downloads:
 class TGClient:
     """每次操作在工作线程内创建连接，整个操作只使用一个事件循环。"""
 
-    def __init__(self, api_id, api_hash, phone, session_path, log, state_dir=None, cooldown_callback=None):
+    def __init__(self, api_id, api_hash, phone, session_path, log, state_dir=None, cooldown_callback=None,
+                 task_callback=None):
+        self.task_callback = task_callback
         self.cooldown_callback = cooldown_callback
         from telethon import TelegramClient
         self.factory = TelegramClient
@@ -409,7 +453,9 @@ class TGClient:
 
     def monitor(self, links, save_dir, type_filter=None, *, stop_event,
                 code_callback=None, password_callback=None, file_callback=None,
-                volume_quiet_seconds=45):
+                volume_quiet_seconds=45, requests=None, on_history=None):
+        self.requests = requests
+        self.on_history = on_history
         async def listen():
             task = asyncio.create_task(self._run(code_callback, password_callback, links,
                 save_dir, type_filter, 0, None, file_callback, volume_quiet_seconds))
@@ -452,10 +498,11 @@ class TGClient:
                         await policy.call(lambda: client.sign_in(password=secret))
                 if links is None:
                     return
-                batch = Downloads(client, policy, callback, progress, quiet is not None)
+                batch = Downloads(client, policy, callback, progress, quiet is not None, self.task_callback)
                 workers = [asyncio.create_task(batch.worker()) for _ in range(2)]
                 try:
-                    await self._collect(batch, links, Path(save_dir).resolve(), file_filter, limit, quiet)
+                    with history(self.state_dir) as batch.records:
+                        await self._collect(batch, links, Path(save_dir).resolve(), file_filter, limit, quiet)
                 finally:
                     for task in workers:
                         task.cancel()
@@ -485,11 +532,17 @@ class TGClient:
             folders[chat] = root / f"{safe_dirname(title)}_{chat}"
             sources[chat, info["msg_id"]] = entity
 
-        async def enqueue(chat, msg):
+        def allowed(msg):
             if not msg or not (getattr(msg, "photo", None) or getattr(msg, "document", None)):
                 return
             name = message_filename(msg) or ""
-            if not (type_allowed(name, file_filter) or self._mime_allowed(getattr(msg.file, "mime_type", ""), file_filter)):
+            mime = (getattr(msg.file, "mime_type", "") or "").lower()
+            if name.lower().endswith(".7z.lz4"):
+                return False
+            return type_allowed(name, file_filter) or self._mime_allowed(mime, file_filter)
+
+        async def enqueue(chat, msg):
+            if not allowed(msg):
                 return
             try:
                 job = batch.register(chat, folders[chat], msg)
@@ -500,6 +553,39 @@ class TGClient:
                 self.log(f"[TG] 无法保存消息 {msg.id}，{exc}")
 
         if quiet is not None:
+            offsets = {}
+            listed = {}
+
+            async def handle_request(action, selection):
+                if action == "download":
+                    pending = {}
+                    for chat, mid in selection:
+                        if (chat, mid) in listed and batch.status(chat, mid) not in (
+                                "已处理", "下载中", "待重试上传"):
+                            pending.setdefault(chat, []).append(mid)
+                    for chat, ids in pending.items():
+                        for index in range(0, len(ids), 100):
+                            chunk = ids[index:index + 100]
+                            messages = await call(lambda: client.get_messages(chat, ids=chunk))
+                            for msg in messages:
+                                await enqueue(chat, msg)
+                elif action in ("first", "more"):
+                    if action == "first":
+                        offsets.clear()
+                        listed.clear()
+                    for chat, folder in folders.items():
+                        offset = offsets.get(chat, 0)
+                        if offset is None:
+                            continue
+                        page = await call(lambda: client.get_messages(chat, limit=100, offset_id=offset))
+                        for msg in page:
+                            if allowed(msg):
+                                name = message_filename(msg) or f"msg_{msg.id}{msg.file.ext or ''}"
+                                listed[chat, msg.id] = (folder.name, name, msg.file.size or 0)
+                        offsets[chat] = page[-1].id if len(page) == 100 else None
+                rows = [(key, *info, batch.status(*key)) for key, info in listed.items()]
+                self.on_history((rows, any(x is not None for x in offsets.values())))
+
             async def receive(event):
                 await enqueue(event.chat_id, event.message)
 
@@ -515,8 +601,11 @@ class TGClient:
                         path = Path(raw_path)
                         if path.parent != folders[chat] or not type_allowed(path.name, file_filter):
                             continue
+                        if complete and status_for(batch.records, path) in ("已处理", "待重试上传"):
+                            continue
                         if complete and path.is_file():
                             if volume_member(path.name):
+                                batch.update_task(path, "等待同组文件")
                                 batch.groups[input_key(path)] = (path, time.monotonic())
                             else:
                                 batch.emit(path)
@@ -524,6 +613,17 @@ class TGClient:
                             await enqueue(chat, await call(lambda: client.get_messages(chat, ids=mid)))
                 while client.is_connected():
                     await asyncio.sleep(1)
+                    if self.requests is not None:
+                        try:
+                            request = self.requests.get_nowait()
+                        except queue.Empty:
+                            pass
+                        else:
+                            try:
+                                await handle_request(*request)
+                            except Exception as exc:
+                                self.log(f"[TG] 历史操作失败，{exc}")
+                                self.on_history(str(exc))
                     batch.flush(max(5, quiet))
                 raise ConnectionError("Telegram 连接已断开")
             finally:

@@ -402,6 +402,12 @@
     "remark": "Turnstile Secret Key"
   },
   {
+    "key": "ingest_token",
+    "value": "",
+    "group": "security",
+    "remark": "采集工具上传图片及提交文章的密钥，留空禁用"
+  },
+  {
     "key": "open_api_token",
     "value": "",
     "group": "security",

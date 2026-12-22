@@ -27,6 +27,12 @@ test('title matching scopes names to the selected or recognized work', () => {
   assert.deepEqual(matchTitleRelations('星空 海洋 小白', works, characters), {});
 });
 
+test('gallery drops ignore GIF by extension or MIME even inside folders', () => {
+  const keep = image('cover.png');
+  const files = [image('extra.GiF'), new File(['gif'], 'other.png', { type: 'image/gif' }), keep];
+  assert.deepEqual(orderGalleryFiles(files.map(file => ({ file, path: 'nested/' + file.name }))), [keep]);
+});
+
 test('gallery order keeps nested directory groups together', () => {
   const paths = ['Set 10/1.png', 'Set 2/Part 10/1.png', 'Set 2/10.png', 'Set 2/Part 2/20.png',
     'Set 2/2.png', 'Set 2/Part 2/3.png', '4.png', 'Set 10/readme.txt'];

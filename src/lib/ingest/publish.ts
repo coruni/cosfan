@@ -63,6 +63,9 @@ export interface IngestResult {
   id?: number;
   url?: string;
   created?: boolean;
+  status?: string;
+  coserName?: string;
+  coserFallback?: boolean;
   /** 各实体是新建还是复用，便于工具端展示「没有重复建」 */
   entities?: Record<string, 'created' | 'reused'>;
 }
@@ -132,7 +135,9 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
 
   const entities: Record<string, 'created' | 'reused'> = {};
 
-  const coserName = clean(input.coser).slice(0, 80);
+  const review = clean(input.status) === 'PENDING';
+  let coserName = clean(input.coser).slice(0, 80);
+  let coserFallback = false;
   const workName = clean(input.work).slice(0, 120);
   const characterName = clean(input.character).slice(0, 120);
 
@@ -140,7 +145,29 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   let workId: bigint | null = null;
   let characterId: bigint | null = null;
 
-  if (coserName) {
+  if (review) {
+    const rows = await db.category.findMany({
+      where: { status: 'ENABLED' },
+      select: { id: true, name: true },
+      orderBy: [{ sort: 'asc' }, { id: 'desc' }],
+    });
+    const first = rows[0];
+    if (!first) return { ok: false, message: '请先在后台启用至少一个 Coser' };
+    const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase();
+    const text = normalize(title);
+    const match = rows.find(row => coserName && normalize(row.name) === normalize(coserName))
+      ?? rows.filter(row => {
+        const name = normalize(row.name);
+        if (!name) return false;
+        const escaped = name.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+        return new RegExp(`(?:^|[^a-z0-9])${escaped}(?:$|[^a-z0-9])`).test(text);
+      }).sort((a, b) => b.name.length - a.name.length)[0];
+    const selected = match ?? first;
+    coserId = selected.id;
+    coserName = selected.name;
+    coserFallback = !match;
+    entities.coser = 'reused';
+  } else if (coserName) {
     const result = await ensureCategory(db, coserName, {
       description: input.coserDescription,
       avatar: input.coserAvatar,
@@ -170,7 +197,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   const images = cleanImages(input.images);
   const downloads = cleanDownloads(input.downloads);
   const cfg=await getPublicConfig();
-  const status = clean(input.status) === 'PUBLISHED' ? (cfg.audit_article_enabled?'PENDING':'PUBLISHED') : 'DRAFT';
+  const status = review ? 'PENDING' : clean(input.status) === 'PUBLISHED' ? (cfg.audit_article_enabled?'PENDING':'PUBLISHED') : 'DRAFT';
   const type = clean(input.type) || (images.length ? 'mixed' : 'mixed');
 
   const data = {
@@ -199,6 +226,9 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     include: { coser: articleIndexabilitySelect.coser },
   });
 
+  if (review && existing && existing.status !== 'PENDING') {
+    return { ok: false, message: '同名文章已存在且不在待审队列，请在后台人工核对' };
+  }
   const relImages = images.map((url, index) => ({ url, sort: index }));
   const relDownloads = downloads.map((item) => ({
     type: item.type ?? 'other',
@@ -221,7 +251,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     const keepDownloads = relDownloads.length > 0;
     const keepTags = tagIds.length > 0;
     saved = await db.article.update({
-      where: { id: existing.id },
+      where: { id: existing.id, ...(review ? { status: 'PENDING' } : {}) },
       include: { coser: articleIndexabilitySelect.coser },
       data: {
         ...data,
@@ -261,6 +291,9 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     id: Number(saved.id),
     url: `/article/${saved.id}`,
     created: !existing,
+    status: saved.status,
+    coserName,
+    coserFallback,
     entities,
   };
 }

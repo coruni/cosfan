@@ -37,6 +37,9 @@ export async function POST(context: APIContext): Promise<Response> {
       id: result.id,
       url: result.url,
       created: result.created,
+      status: result.status,
+      coserName: result.coserName,
+      coserFallback: result.coserFallback,
       entities: result.entities,
     });
   } catch (error) {

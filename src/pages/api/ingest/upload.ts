@@ -29,6 +29,11 @@ export async function POST(context: APIContext): Promise<Response> {
     return json({ ok: false, message: '缺少文件' }, 422);
   }
 
+  if (/\.gif$/i.test(file.name) || file.type.toLowerCase() === 'image/gif' ||
+      /^GIF8[79]a$/.test(await file.slice(0, 6).text())) {
+    return json({ ok: false, message: '图集不接收 GIF' }, 422);
+  }
+
   const result = await saveUpload(file);
   if (!result.ok || !result.url) {
     return json({ ok: false, message: result.message ?? '上传失败' }, 400);
