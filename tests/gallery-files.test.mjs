@@ -1,8 +1,31 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
+import { matchTitleName, matchTitleRelations } from '../src/lib/article-title.ts';
 import { captureGalleryDrop, galleryUploadBatches, orderGalleryFiles } from '../src/scripts/gallery-files.ts';
 
 const image = name => new File(['image'], name, { type: 'image/png' });
+
+test('folder and typed titles match a unique Coser, preferring the full name', () => {
+  const names = ['小雨', '小雨酱', 'Ami_Ya', 'Ann'].map(name => ({ name }));
+  assert.equal(matchTitleName('【小雨酱】_写真_01', names), names[1]);
+  assert.equal(matchTitleName('第二期 - AMI YA', names), names[2]);
+  assert.equal(matchTitleName('Anniversary', names), undefined);
+  assert.equal(matchTitleName('小雨酱 & Ann', names), undefined);
+  assert.equal(matchTitleName('小雨酱 & 小雨', names), undefined);
+  assert.equal(matchTitleName('Ann', [...names, { name: 'ANN' }]), undefined);
+});
+
+test('title matching scopes names to the selected or recognized work', () => {
+  const works = [{ id: '1', name: '星空' }, { id: '2', name: '海洋' }];
+  const characters = works.map(w => ({ id: w.id, name: '小白', workId: w.id, workName: w.name }));
+  assert.equal(matchTitleRelations('小白', works, characters).character, undefined);
+  assert.deepEqual(matchTitleRelations('星空_小白', works, characters),
+    { work: works[0], character: characters[0] });
+  assert.equal(matchTitleRelations('星空_小白', works, characters, '2').character, characters[1]);
+  assert.equal(matchTitleRelations('海洋 小白', works, [characters[0]]).character, undefined);
+  assert.deepEqual(matchTitleRelations('小白', [], [characters[0]]).work, works[0]);
+  assert.deepEqual(matchTitleRelations('星空 海洋 小白', works, characters), {});
+});
 
 test('gallery order keeps nested directory groups together', () => {
   const paths = ['Set 10/1.png', 'Set 2/Part 10/1.png', 'Set 2/10.png', 'Set 2/Part 2/20.png',

@@ -3,7 +3,7 @@
  * 图片与下载资源是动态列表，由脚本维护状态，提交时整体以 JSON 发给 /api/admin/articles。
  */
 import { parseNetdiskShare } from '@/lib/netdisk';
-import { normalizeNewArticleTitle } from '@/lib/article-title';
+import { normalizeNewArticleTitle, type TitleOption } from '@/lib/article-title';
 import { thumbUrl } from '@/lib/media/thumb-url';
 import {
   createSelect,
@@ -92,6 +92,7 @@ function initArticleForm(): void {
       .querySelector<HTMLElement>(`[name="${name}"]`)
       ?.closest<HTMLElement>('[data-select]') ?? null;
 
+  const coserSelect = selectOf('coserId');
   const workSelect = selectOf('workId');
   const characterSelect = selectOf('characterId');
 
@@ -211,7 +212,75 @@ function initArticleForm(): void {
   let galleryImportsPending = 0;
   const dropZone = form.querySelector<HTMLElement>('[data-gallery-drop]');
   const titleInput = form.querySelector<HTMLInputElement>('input[name="title"]');
+  const automatic = new Set<HTMLElement>();
+  const touched = new Set<HTMLElement>();
+  let matchTimer: number | undefined;
+  let matchRequest: AbortController | undefined;
+
+  function scheduleTitleMatch(workChanged = false): void {
+    if (!creating || !titleInput) return;
+    window.clearTimeout(matchTimer);
+    matchRequest?.abort();
+    touched.clear();
+    for (const select of automatic) {
+      if (workChanged && select === coserSelect) continue;
+      setValue(select, '');
+      automatic.delete(select);
+      if (select === workSelect) configureCharacters('', true);
+    }
+    const title = normalizeNewArticleTitle(titleInput.value);
+    if (!title || title.length > 200) return;
+    const params = new URLSearchParams({ title });
+    const workId = workSelect && getValue(workSelect);
+    if (workId) params.set('workId', workId);
+
+    function available(select: HTMLElement | null): select is HTMLElement {
+      return !!select?.isConnected && !touched.has(select) && !getValue(select)
+        && select.dataset.open !== 'true';
+    }
+
+    function fill(select: HTMLElement, option: TitleOption): void {
+      upsertOption(select, { value: option.id, label: option.name });
+      automatic.add(select);
+    }
+
+    matchTimer = window.setTimeout(async () => {
+      const controller = new AbortController();
+      matchRequest = controller;
+      try {
+        const response = await fetch('/api/admin-options/article-title?' + params, {
+          signal: controller.signal,
+        });
+        if (!response.ok) return;
+        const { data } = await response.json();
+        if (!data || controller.signal.aborted) return;
+        if (data.coser && available(coserSelect)) fill(coserSelect, data.coser);
+        if (!available(characterSelect) || !workSelect || workSelect.dataset.open === 'true') return;
+        if (data.work) {
+          if (!available(workSelect)) return;
+          fill(workSelect, data.work);
+          configureCharacters(data.work.id);
+        }
+        if (data.character && (data.character.workId ?? '') === getValue(workSelect)) {
+          fill(characterSelect, data.character);
+        }
+      } catch {
+        // 识别失败时仍可手动选择。
+      }
+    }, 300);
+  }
+
+  function markManual(select: HTMLElement): void {
+    automatic.delete(select);
+    touched.add(select);
+    if (select === characterSelect && workSelect) automatic.delete(workSelect);
+  }
+
   if (creating && titleInput) {
+    titleInput.addEventListener('input', () => scheduleTitleMatch());
+    for (const select of [coserSelect, workSelect, characterSelect]) {
+      if (select) select.addEventListener('input', () => markManual(select));
+    }
     titleInput.addEventListener('change', () => {
       titleInput.value = normalizeNewArticleTitle(titleInput.value);
     });
@@ -303,6 +372,7 @@ function initArticleForm(): void {
     const { folderTitle, readFiles } = captureGalleryDrop(event.dataTransfer);
     if (folderTitle && titleInput && !titleInput.value.trim()) {
       titleInput.value = creating ? normalizeNewArticleTitle(folderTitle) : folderTitle;
+      scheduleTitleMatch();
     }
     queueGalleryImport(readFiles);
   });
@@ -449,6 +519,8 @@ function initArticleForm(): void {
 
   workSelect?.querySelector('[data-select-input]')?.addEventListener('change', () => {
     configureCharacters(getValue(workSelect));
+    if (getValue(workSelect)) scheduleTitleMatch(true);
+    else if (characterSelect) touched.add(characterSelect);
   });
 
   // ---------------------------------------------------------------- 内联新建 Coser / 作品 / 角色
@@ -461,7 +533,7 @@ function initArticleForm(): void {
   const quickEnrich = quickForm?.querySelector<HTMLElement>('[data-quick-enrich]');
 
   const targetSelects: Record<string, HTMLElement | null> = {
-    coser: selectOf('coserId'),
+    coser: coserSelect,
     work: workSelect,
     character: characterSelect,
   };
@@ -477,6 +549,7 @@ function initArticleForm(): void {
 
   function addOption(select: HTMLElement | null, id: number, name: string): void {
     if (!select) return;
+    markManual(select);
     upsertOption(select, { value: String(id), label: name });
   }
 
