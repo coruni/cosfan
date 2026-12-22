@@ -776,6 +776,7 @@ class App:
             "tg_type": self.var_tg_type,
             "tg_limit": self.var_tg_limit,
             "tg_auto_pack": self.var_tg_auto_pack,
+            "tg_prefetch": self.var_tg_prefetch,
             "pack_password": self.var_pwd,
             "unzip_password": self.var_unzip_pwd,
             "strip": self.var_strip,
@@ -809,7 +810,7 @@ class App:
             self.var_publish, self.var_site_url, self.var_baidu_enabled, self.var_baidu_dir,
             self.var_tg_id, self.var_tg_hash, self.var_tg_phone,
             self.var_tg_save, self.var_tg_type, self.var_tg_limit,
-            self.var_tg_auto_pack, self.var_pwd, self.var_unzip_pwd,
+            self.var_tg_auto_pack, self.var_tg_prefetch, self.var_pwd, self.var_unzip_pwd,
             self.var_strip, self.var_delete, self.var_avif,
             self.var_avif_q, self.var_avif_speed, self.var_avif_edge,
             self.var_ffmpeg,
@@ -850,6 +851,7 @@ class App:
                 "tg_type": self.var_tg_type.get(),
                 "tg_limit": self.var_tg_limit.get(),
                 "tg_auto_pack": self.var_tg_auto_pack.get(),
+                "tg_prefetch": self.var_tg_prefetch.get(),
                 "pack_password": self.var_pwd.get(),
                 "unzip_password": self.var_unzip_pwd.get(),
                 "strip": self.var_strip.get(),
@@ -917,7 +919,7 @@ class App:
         self.lst = ttk.Treeview(list_frame, height=7, selectmode="extended", show="headings",
                                 columns=("source", "status", "name", "directory"))
         for column, label, width in zip(self.lst["columns"], ("来源", "状态", "文件或文件夹", "所在目录"),
-                                         (95, 135, 290, 320)):
+                                         (90, 225, 275, 265)):
             self.lst.heading(column, text=label)
             self.lst.column(column, width=width, stretch=column in ("name", "directory"))
         self.queue_popup = tk.Menu(self.root, tearoff=False)
@@ -979,6 +981,8 @@ class App:
         tg_row3 = ttk.Frame(f_tg)
         tg_row3.pack(fill="x", padx=8, pady=(2, 6))
         ttk.Label(tg_row3, text="保存到:").pack(side="left")
+        self.var_tg_prefetch = tk.BooleanVar(value=True)
+        ttk.Checkbutton(tg_row3, text="分块加速", variable=self.var_tg_prefetch).pack(side="right", padx=4)
         self.var_tg_save = tk.StringVar(value=str(Path.home() / "Downloads" / "TG下载"))
         ttk.Entry(tg_row3, textvariable=self.var_tg_save).pack(side="left", fill="x", expand=True, padx=(2, 4))
         ttk.Button(tg_row3, text="浏览...", command=self._pick_tg_save, width=8).pack(side="left", padx=2)
@@ -1427,6 +1431,7 @@ class App:
             self.var_tg_phone.get().strip(),
             tg.DEFAULT_SESSION_DIR / "session",
             self._log, state_dir=config_path().parent,
+            prefetch=self.var_tg_prefetch.get(),
             task_callback=lambda path, state: self.q.put(("transfer", (path, state))),
             cooldown_callback=lambda until: self.q.put(("tg_wait", until)),
         )

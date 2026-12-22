@@ -13,6 +13,7 @@ Telegram 下载封装 (基于 telethon)
 """
 
 import asyncio
+from collections import deque
 from contextlib import asynccontextmanager, closing, suppress
 import json
 import math
@@ -232,10 +233,51 @@ class TransferPolicy:
                 self.slots.release()
 
 
+BLOCK_SIZE = 512 * 1024
+PREFETCH_MIN = 8 * 1024**2
+
+
+async def download_blocks(client, document, stream, size, width, progress, policy):
+    """Keep a bounded window in flight. Only commit contiguous, verified blocks."""
+    async def read(offset):
+        await policy.wait()
+        async with client.iter_download(document, offset=offset, limit=1,
+                                       request_size=BLOCK_SIZE, file_size=size) as iterator:
+            try:
+                chunk = await iterator.__anext__()
+            except StopAsyncIteration:
+                chunk = b""
+        if len(chunk) != min(BLOCK_SIZE, size - offset):
+            raise ConnectionError(f"分块长度异常，偏移 {offset}")
+        return chunk
+
+    pending = deque()
+    offset = stream.tell()
+    try:
+        while stream.tell() < size:
+            # Another file may have triggered a shared cooldown mid-transfer.
+            window = 1 if time.time() < policy.until + policy.RECOVERY_SECONDS else width
+            while len(pending) < window and offset < size:
+                # Stop issuing new requests when a later block already failed.
+                if any(task.done() and task.exception() for task in pending):
+                    break
+                pending.append(asyncio.create_task(read(offset)))
+                offset += BLOCK_SIZE
+            block = await pending.popleft()
+            stream.write(block)
+            await progress(stream.tell(), size)
+    finally:
+        for task in pending:
+            task.cancel()
+        if pending:
+            await asyncio.gather(*pending, return_exceptions=True)
+
+
 class Downloads:
     """批量和监听共用下载记录。分卷在排队前登记，完成后按组提交。"""
 
-    def __init__(self, client, policy, file_callback, progress, monitoring, task_callback=None):
+    def __init__(self, client, policy, file_callback, progress, monitoring, task_callback=None, prefetch=True):
+        self.prefetch = prefetch
         self.task_callback = task_callback
         self.monitoring = monitoring
         self.client = client
@@ -360,7 +402,6 @@ class Downloads:
         while True:
             key, path, group, msg = await self.queue.get()
             try:
-                self.update_task(path, "下载中")
                 await self.fetch(key, path, msg)
                 with self.db:
                     self.db.execute("UPDATE downloads SET complete=1 WHERE chat=? AND message=?", key)
@@ -387,49 +428,96 @@ class Downloads:
         path.parent.mkdir(parents=True, exist_ok=True)
         size = getattr(msg.file, "size", 0) or 0
 
+        document_id = getattr(getattr(msg, "document", None), "id", None)
+        segmented = (self.prefetch and size >= PREFETCH_MIN and document_id is not None
+                     and hasattr(self.client, "iter_download"))
+        samples = deque()
         last_update = 0
+        started = None
 
         async def progress(done, total):
             nonlocal last_update
             now = time.monotonic()
-            if total and (done == total or now - last_update >= 0.25):
-                self.update_task(path, f"下载中 {done / total:.0%}")
+            if done == total or now - last_update >= 0.25:
+                samples.append((now, done))
+                while len(samples) > 2 and samples[1][0] <= now - 4:
+                    samples.popleft()
+                elapsed = now - samples[0][0]
+                status = f"下载中 {done / total:.1%}" if total else "下载中"
+                if elapsed >= 0.25:
+                    rate = (done - samples[0][1]) / elapsed
+                    status += f" · {rate / 1024**2:.2f} MiB/s" if rate >= 1024**2 else f" · {rate / 1024:.0f} KiB/s"
+                self.update_task(path, status)
                 last_update = now
             if self.progress:
                 self.progress(done, total, path.name, self.count)
             await self.policy.wait()
 
         async def attempt():
+            nonlocal segmented, started
             async with self.policy.transfer(size):
-                with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".tg-", suffix=".part", delete=False) as stream:
-                    temp = Path(stream.name)
+                if started is None:
+                    started = time.monotonic()
+                self.update_task(path, "下载中")
+                if segmented:
+                    width = 4 if size > self.policy.LARGE_FILE else 2
+                    if time.time() < self.policy.until + self.policy.RECOVERY_SECONDS:
+                        width = 1
+                    self.log(f"[TG] {path.name} · {width} 路分块，从 {stream.tell()} 字节开始")
+                    samples.clear()
+                    samples.append((time.monotonic(), stream.tell()))
                     try:
-                        await self.client.download_media(msg, file=stream, progress_callback=progress)
-                        actual = stream.tell()
-                        if not actual or (size and actual != size):
-                            raise ConnectionError(f"文件不完整 {actual}/{size}")
-                        stream.close()
-                        if path.exists():
-                            raise FileExistsError(path)
-                        os.replace(temp, path)
-                    finally:
-                        stream.close()
-                        temp.unlink(missing_ok=True)
+                        await download_blocks(self.client, msg.document, stream, size,
+                                              width, progress, self.policy)
+                    except (errors.FloodWaitError, errors.FloodPremiumWaitError,
+                            errors.FileReferenceExpiredError, errors.FilerefUpgradeNeededError,
+                            errors.ServerError, ConnectionError, asyncio.TimeoutError):
+                        raise
+                    except OSError:
+                        raise
+                    except Exception as exc:
+                        # Telethon handles CDN redirects and special media via download_media.
+                        self.log(f"[TG] {type(exc).__name__}，改用标准下载 {path.name}")
+                        segmented = False
+                if not segmented:
+                    stream.seek(0)
+                    stream.truncate()
+                    samples.clear()
+                    samples.append((time.monotonic(), 0))
+                    await self.client.download_media(msg, file=stream, progress_callback=progress)
+                actual = stream.tell()
+                if not actual or (size and actual != size):
+                    raise ConnectionError(f"文件不完整 {actual}/{size}")
 
-        try:
-            await self.policy.call(attempt)
-        except errors.FileReferenceExpiredError:
-            msg = await self.policy.call(lambda: self.client.get_messages(key[0], ids=key[1]))
-            if not msg:
-                raise ValueError("原消息已删除")
-            await self.policy.call(attempt)
+        # Keep the verified prefix across network retries, but never expose a partial file.
+        with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".tg-", suffix=".part", delete=False) as stream:
+            temp = Path(stream.name)
+            try:
+                try:
+                    await self.policy.call(attempt)
+                except (errors.FileReferenceExpiredError, errors.FilerefUpgradeNeededError):
+                    msg = await self.policy.call(lambda: self.client.get_messages(key[0], ids=key[1]))
+                    if not msg or getattr(getattr(msg, "document", None), "id", None) != document_id:
+                        raise ValueError("原消息已删除或文件已更换")
+                    await self.policy.call(attempt)
+                stream.close()
+                if path.exists():
+                    raise FileExistsError(path)
+                os.replace(temp, path)
+                if size >= PREFETCH_MIN:
+                    elapsed = max(time.monotonic() - started, 0.001)
+                    self.log(f"[TG] {path.name} · 用时 {elapsed:.1f} 秒，平均 {size / elapsed / 1024**2:.2f} MiB/s")
+            finally:
+                stream.close()
+                temp.unlink(missing_ok=True)
 
 
 class TGClient:
     """每次操作在工作线程内创建连接，整个操作只使用一个事件循环。"""
 
     def __init__(self, api_id, api_hash, phone, session_path, log, state_dir=None, cooldown_callback=None,
-                 task_callback=None):
+                 task_callback=None, prefetch=True):
+        self.prefetch = prefetch
         self.task_callback = task_callback
         self.cooldown_callback = cooldown_callback
         from telethon import TelegramClient
@@ -498,7 +586,7 @@ class TGClient:
                         await policy.call(lambda: client.sign_in(password=secret))
                 if links is None:
                     return
-                batch = Downloads(client, policy, callback, progress, quiet is not None, self.task_callback)
+                batch = Downloads(client, policy, callback, progress, quiet is not None, self.task_callback, self.prefetch)
                 workers = [asyncio.create_task(batch.worker()) for _ in range(2)]
                 try:
                     with history(self.state_dir) as batch.records:
