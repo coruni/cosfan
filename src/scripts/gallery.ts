@@ -16,6 +16,7 @@ function setupGallery(root: HTMLElement): void {
   root.dataset.ready = 'true';
 
   const blurred = new Set<string>(JSON.parse(root.dataset.blurred ?? '[]'));
+  const originalIds = JSON.parse(root.dataset.originalIds ?? '[]') as (string | null)[];
   const imageAlt = (index: number) => (root.dataset.imageAlt ?? '').replace('{index}', String(index + 1));
   const openLabel = (index: number) => (root.dataset.openImage ?? '').replace('{index}', String(index + 1));
 
@@ -23,10 +24,63 @@ function setupGallery(root: HTMLElement): void {
   let trigger: HTMLButtonElement | undefined;
   let count: HTMLElement | undefined;
   let currentIndex = 0;
+  let currentImage: HTMLImageElement | undefined;
+  let pending: AbortController | undefined;
+  const original = document.createElement('button');
+  original.type = 'button';
+  original.className = 'gallery-viewer-original';
+  original.hidden = true;
+
+  function resetOriginal(): void {
+    pending?.abort();
+    pending = undefined;
+    currentImage = undefined;
+    original.hidden = true;
+    original.disabled = false;
+    original.textContent = root.dataset.showOriginal ?? '';
+  }
+
+  original.addEventListener('click', async () => {
+    const image = currentImage;
+    const imageId = originalIds[currentIndex];
+    if (!image || !imageId || pending) return;
+    const request = new AbortController();
+    pending = request;
+    original.disabled = true;
+    original.textContent = root.dataset.originalLoading ?? '';
+    try {
+      const response = await fetch('/api/article/original', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ articleId: root.dataset.articleId, imageId }),
+        signal: request.signal,
+      });
+      if (!response.ok) throw new Error('Original unavailable');
+      const { url } = await response.json();
+      if (request.signal.aborted) return;
+      const preview = new Image();
+      preview.src = url;
+      await preview.decode();
+      if (request.signal.aborted || !image.isConnected) return;
+
+      // Only the active canvas changes. Viewer.js keeps the protected slide sources.
+      image.addEventListener('load', () => {
+        if (image === currentImage) window.dispatchEvent(new Event('resize'));
+      }, { once: true });
+      image.src = preview.src;
+      original.hidden = true;
+    } catch {
+      if (request.signal.aborted) return;
+      original.textContent = root.dataset.originalError ?? '';
+      original.disabled = false;
+    } finally {
+      if (pending === request) pending = undefined;
+    }
+  });
 
   function tapViewerControl(event: TouchEvent): void {
     if (event.touches.length || !(event.target instanceof HTMLElement)) return;
-    const control = event.target.closest<HTMLElement>('.viewer-button, .viewer-prev, .viewer-next');
+    const control = event.target.closest<HTMLElement>('.viewer-button, .viewer-prev, .viewer-next, .gallery-viewer-original');
     const touch = event.changedTouches[0];
     if (!control || !touch) return;
     const endTarget = document.elementFromPoint(touch.clientX, touch.clientY);
@@ -85,19 +139,29 @@ function setupGallery(root: HTMLElement): void {
         dialog.querySelector('.viewer-next')?.setAttribute('aria-label', root.dataset.next ?? '');
         dialog.addEventListener('touchend', tapViewerControl, { passive: false });
 
-        if (images.length > 1 && !count) {
-          count = document.createElement('span');
-          count.className = 'gallery-viewer-count';
-          count.setAttribute('role', 'status');
-          dialog.appendChild(count);
+        if (!original.parentElement) {
+          const footer = document.createElement('div');
+          footer.className = 'gallery-viewer-footer';
+          if (images.length > 1) {
+            count = document.createElement('span');
+            count.className = 'gallery-viewer-count';
+            count.setAttribute('role', 'status');
+            footer.appendChild(count);
+          }
+          footer.appendChild(original);
+          dialog.appendChild(footer);
         }
         if (count) count.textContent = `${currentIndex + 1} / ${images.length}`;
       },
       view(event) {
+        resetOriginal();
         currentIndex = event.detail.index;
+        currentImage = event.detail.image;
+        original.hidden = !originalIds[currentIndex];
         if (count) count.textContent = `${currentIndex + 1} / ${images.length}`;
       },
       hidden() {
+        resetOriginal();
         const stillBusy = document.querySelector(
           `[data-sheet][data-open="true"], dialog[data-dialog][open], .${VIEWER_CLASS}[aria-modal="true"]`,
         );

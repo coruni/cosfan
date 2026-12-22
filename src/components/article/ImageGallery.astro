@@ -11,6 +11,8 @@ interface Props {
   priority?: boolean;
   /** 被模糊处理的图片集合（展示「敏感已模糊」角标） */
   blurred?: string[];
+  articleId: number;
+  blurredImageIds?: (string | null)[];
 }
 
 const { images, t, priority = false, blurred = [] } = Astro.props;
@@ -25,6 +27,11 @@ const hasMore = valid.length > INITIAL_VISIBLE;
 
 <div
   data-gallery
+  data-article-id={Astro.props.articleId}
+  data-original-ids={JSON.stringify(Astro.props.blurredImageIds)}
+  data-show-original={t('component.imageGallery.showOriginal')}
+  data-original-error={t('component.imageGallery.originalError')}
+  data-original-loading={t('component.imageGallery.originalLoading')}
   data-images={JSON.stringify(valid)}
   data-blurred={JSON.stringify(blurred)}
   data-blurred-label={t('component.imageGallery.blurred')}
@@ -141,11 +148,19 @@ const hasMore = valid.length > INITIAL_VISIBLE;
     right: max(8px, env(safe-area-inset-right));
   }
 
-  .cosfan-gallery-viewer .gallery-viewer-count {
+  .cosfan-gallery-viewer .gallery-viewer-footer {
     position: absolute;
     bottom: max(12px, env(safe-area-inset-bottom));
     left: 50%;
     transform: translateX(-50%);
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    white-space: nowrap;
+    pointer-events: none;
+  }
+
+  .cosfan-gallery-viewer .gallery-viewer-count {
     border-radius: 9999px;
     background-color: rgb(0 0 0 / 65%);
     padding: 4px 10px;
@@ -153,6 +168,23 @@ const hasMore = valid.length > INITIAL_VISIBLE;
     font-size: 12px;
     line-height: 1.4;
     pointer-events: none;
+  }
+
+  body:has(.cosfan-gallery-viewer[aria-modal="true"]) astro-dev-toolbar {
+    display: none;
+  }
+
+  .cosfan-gallery-viewer .gallery-viewer-original {
+    pointer-events: auto;
+    border: 1px solid rgb(255 255 255 / 35%);
+    border-radius: 9999px;
+    background: rgb(0 0 0 / 75%);
+    color: white;
+    padding: 0 16px;
+    min-height: 44px;
+    font-size: 14px;
+    line-height: 1.4;
+    cursor: pointer;
   }
 </style>
 

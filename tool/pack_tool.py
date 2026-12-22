@@ -23,11 +23,13 @@
 
 import os
 import re
+import json
 import queue
 import shutil
 import tempfile
 import subprocess
 import threading
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
 import tkinter as tk
@@ -46,6 +48,19 @@ except Exception:  # noqa: BLE001
     tg = None
 
 APP_TITLE = "图包打包工具"
+PROCESS_WORKERS = 2
+# Keep CPU/disk-heavy external work serialized while allowing other entries to
+# scan, prepare paths, and wait for downloads concurrently.
+HEAVY_STAGE_LOCK = threading.Lock()
+
+
+def config_path():
+    """Per-user settings file; keep credentials and preferences out of the repo."""
+    if os.name == "nt":
+        base = Path(os.environ.get("APPDATA") or (Path.home() / "AppData" / "Roaming"))
+    else:
+        base = Path(os.environ.get("XDG_CONFIG_HOME") or (Path.home() / ".config"))
+    return base / "Cosfan" / "pack_tool.json"
 
 
 def _fmt_size(n):
@@ -537,17 +552,27 @@ def prepare_workspace(entry, sevenzip, unzip_pwd, log, volumes=None):
         base = volumes.name if volumes else entry.stem
         tmp = tempfile.TemporaryDirectory(prefix="packtool_unzip_")
         dest = Path(tmp.name)
-        label = f"分卷 · {len(volumes.files)} 卷" if volumes else "压缩包"
+        label = f"编号压缩包 · {len(volumes.files)} 个" if volumes and volumes.independent else (
+            f"分卷 · {len(volumes.files)} 卷" if volumes else "压缩包"
+        )
         log(f"[{label}] {source.name} -> 解压到临时目录 ...")
-        cmd = [sevenzip, "x", str(source), "-o" + str(dest), "-y", "-bso0", "-bsp0"]
-        if unzip_pwd:
-            cmd.append("-p" + unzip_pwd)
+        archives = volumes.files if volumes and volumes.independent else (source,)
         try:
-            proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
-                                  encoding="utf-8", errors="replace")
-            if proc.returncode != 0:
-                detail = "\n".join(part for part in (proc.stderr, proc.stdout) if part)
-                raise RuntimeError("解压失败，请检查分卷是否齐全、密码是否正确及文件是否损坏。\n" + detail[-700:])
+            for index, archive in enumerate(archives, 1):
+                if len(archives) > 1:
+                    log(f"解压第 {index}/{len(archives)} 个: {archive.name}")
+                cmd = [sevenzip, "x", str(archive), "-o" + str(dest), "-y", "-bso0", "-bsp0"]
+                if unzip_pwd:
+                    cmd.append("-p" + unzip_pwd)
+                with HEAVY_STAGE_LOCK:
+                    proc = subprocess.run(cmd, stdin=subprocess.DEVNULL, capture_output=True, text=True,
+                                          encoding="utf-8", errors="replace")
+                if proc.returncode != 0:
+                    detail = "\n".join(part for part in (proc.stderr, proc.stdout) if part)
+                    raise RuntimeError(
+                        f"解压失败（{archive.name}），请检查分卷是否齐全、密码是否正确及文件是否损坏。\n"
+                        + detail[-700:]
+                    )
         except Exception:
             tmp.cleanup()
             raise
@@ -584,7 +609,9 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
     try:
         dirs = iter_image_dirs(work)
         if not dirs:
-            raise RuntimeError("没有找到可处理的图片文件。")
+            if not any(path.is_file() for path in work.rglob("*")):
+                raise RuntimeError("解压结果为空，没有可打包的文件。")
+            log("没有图片，按原样将视频和其他文件打包。")
 
         total_img = 0
         for folder in dirs:
@@ -621,11 +648,13 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
 
             renamed = [t for _, _, t in triples]
             if do_strip:
-                strip_image_comments(renamed, ffmpeg, log)
+                with HEAVY_STAGE_LOCK:
+                    strip_image_comments(renamed, ffmpeg, log)
             if do_avif:
                 sub_web = web_dir / rel if str(rel) != "." else web_dir
-                make_web_avif(renamed, sub_web, avif_quality, ffmpeg, log,
-                              speed=avif_speed, max_edge=avif_max_edge)
+                with HEAVY_STAGE_LOCK:
+                    make_web_avif(renamed, sub_web, avif_quality, ffmpeg, log,
+                                  speed=avif_speed, max_edge=avif_max_edge)
 
         log(f"图片合计 {total_img} 张, 分布于 {len(dirs)} 个目录。")
 
@@ -634,7 +663,8 @@ def process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
         if do_avif is False:
             log("[跳过] 未勾选生成 web avif 副本。")
 
-        pack_two_layers(work, password, sevenzip, out, log)
+        with HEAVY_STAGE_LOCK:
+            pack_two_layers(work, password, sevenzip, out, log)
     except Exception:
         if all_mapping:
             log("[错误] 流程中断, 回滚文件名 ...")
@@ -671,18 +701,147 @@ class App:
         self.q = queue.Queue()
         self.code_answer = queue.Queue()  # 验证码/密码回调: 线程等待, 主线程填入
         self.tg_busy = False
+        self.tg_stream_queue = None
+        self.tg_stream_active = False
+        self.tg_monitor_client = None
+        self.tg_monitor_stop = None
+        self.tg_monitoring = False
         self.running = False
         self.entries = []
+        self.config_file = config_path()
+        self._config_after = None
+        self._config_ready = False
         self.sevenzip = find_sevenzip()
         self.sevenzip_codecs = sevenzip_codecs(self.sevenzip) if self.sevenzip else set()
         self.sevenzip_lz4 = "LZ4" in self.sevenzip_codecs
         self.ffmpeg = find_ffmpeg()
 
         self._build_ui()
+        self._load_config()
+        self._bind_config_persistence()
+        self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._drop_ok = enable_file_drop(root, self._on_drop)
         if not self._drop_ok:
             self._log("[提示] 拖拽不可用, 请用“添加”按钮选择文件/文件夹。")
         self.root.after(120, self._drain_queue)
+
+    def _load_config(self):
+        try:
+            data = json.loads(self.config_file.read_text(encoding="utf-8"))
+        except (OSError, json.JSONDecodeError, TypeError):
+            data = {}
+        if not isinstance(data, dict):
+            data = {}
+
+        values = data.get("values") if isinstance(data.get("values"), dict) else {}
+        variables = {
+            "tg_id": self.var_tg_id,
+            "tg_hash": self.var_tg_hash,
+            "tg_phone": self.var_tg_phone,
+            "tg_save": self.var_tg_save,
+            "tg_type": self.var_tg_type,
+            "tg_limit": self.var_tg_limit,
+            "tg_auto_pack": self.var_tg_auto_pack,
+            "pack_password": self.var_pwd,
+            "unzip_password": self.var_unzip_pwd,
+            "strip": self.var_strip,
+            "delete": self.var_delete,
+            "avif": self.var_avif,
+            "avif_quality": self.var_avif_q,
+            "avif_speed": self.var_avif_speed,
+            "avif_edge": self.var_avif_edge,
+            "ffmpeg": self.var_ffmpeg,
+        }
+        for key, variable in variables.items():
+            if key in values:
+                try:
+                    variable.set(values[key])
+                except (tk.TclError, ValueError):
+                    pass
+        links = data.get("tg_links")
+        if isinstance(links, str) and links:
+            self.txt_tg_links.insert("1.0", links)
+            self.txt_tg_links.edit_modified(False)
+        entries = data.get("entries")
+        if isinstance(entries, list):
+            self.entries = [str(item) for item in entries if isinstance(item, str)]
+            self._sync_list()
+        self._config_ready = True
+
+    def _bind_config_persistence(self):
+        for variable in (
+            self.var_tg_id, self.var_tg_hash, self.var_tg_phone,
+            self.var_tg_save, self.var_tg_type, self.var_tg_limit,
+            self.var_tg_auto_pack, self.var_pwd, self.var_unzip_pwd,
+            self.var_strip, self.var_delete, self.var_avif,
+            self.var_avif_q, self.var_avif_speed, self.var_avif_edge,
+            self.var_ffmpeg,
+        ):
+            variable.trace_add("write", self._schedule_config_save)
+        self.txt_tg_links.bind("<<Modified>>", self._on_tg_links_modified)
+
+    def _on_tg_links_modified(self, _event=None):
+        if self.txt_tg_links.edit_modified():
+            self.txt_tg_links.edit_modified(False)
+            self._schedule_config_save()
+
+    def _schedule_config_save(self, *_args):
+        if not self._config_ready:
+            return
+        if self._config_after is not None:
+            try:
+                self.root.after_cancel(self._config_after)
+            except tk.TclError:
+                pass
+        self._config_after = self.root.after(500, self._save_config)
+
+    def _save_config(self):
+        self._config_after = None
+        if not self._config_ready:
+            return
+        data = {
+            "version": 1,
+            "values": {
+                "tg_id": self.var_tg_id.get(),
+                "tg_hash": self.var_tg_hash.get(),
+                "tg_phone": self.var_tg_phone.get(),
+                "tg_save": self.var_tg_save.get(),
+                "tg_type": self.var_tg_type.get(),
+                "tg_limit": self.var_tg_limit.get(),
+                "tg_auto_pack": self.var_tg_auto_pack.get(),
+                "pack_password": self.var_pwd.get(),
+                "unzip_password": self.var_unzip_pwd.get(),
+                "strip": self.var_strip.get(),
+                "delete": self.var_delete.get(),
+                "avif": self.var_avif.get(),
+                "avif_quality": self.var_avif_q.get(),
+                "avif_speed": self.var_avif_speed.get(),
+                "avif_edge": self.var_avif_edge.get(),
+                "ffmpeg": self.var_ffmpeg.get(),
+            },
+            "tg_links": self.txt_tg_links.get("1.0", "end-1c"),
+            "entries": list(self.entries),
+        }
+        try:
+            self.config_file.parent.mkdir(parents=True, exist_ok=True)
+            temporary = self.config_file.with_suffix(".json.tmp")
+            temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
+            os.replace(temporary, self.config_file)
+        except OSError as exc:
+            self._log(f"[配置] 保存失败: {exc}")
+
+    def _on_close(self):
+        if self.tg_monitoring and self.tg_monitor_stop is not None:
+            self.tg_monitor_stop.set()
+            if self.tg_monitor_client is not None:
+                self.tg_monitor_client.request_monitor_stop()
+        if self._config_after is not None:
+            try:
+                self.root.after_cancel(self._config_after)
+            except tk.TclError:
+                pass
+        self._save_config()
+        self.root.destroy()
 
     def _build_ui(self):
         pad = {"padx": 8, "pady": 5}
@@ -780,10 +939,14 @@ class App:
         self.var_tg_auto_pack = tk.BooleanVar(value=True)
         self.btn_tg_dl = ttk.Button(
             tg_row3,
-            text="下载并打包" if self.var_tg_auto_pack.get() else "下载并加入列表",
+            text="下载并处理本地队列" if self.var_tg_auto_pack.get() else "下载并加入本地队列",
             command=self._tg_download)
         self.btn_tg_dl.pack(side="right", padx=(8, 0))
-        ttk.Checkbutton(tg_row3, text="下载后自动打包本次",
+        self.btn_tg_monitor = ttk.Button(
+            tg_row3, text="开始监听新文件", command=self._toggle_tg_monitor
+        )
+        self.btn_tg_monitor.pack(side="right", padx=(4, 0))
+        ttk.Checkbutton(tg_row3, text="下载后自动处理合并队列",
                         variable=self.var_tg_auto_pack,
                         command=self._refresh_tg_dl_btn).pack(side="right", padx=(4, 0))
 
@@ -904,6 +1067,7 @@ class App:
                 label = f"[分卷不完整] {e} · {exc}"
             self.lst.insert("end", label)
         self.var_count.set(f"{len(self.entries)} 个任务")
+        self._schedule_config_save()
 
     def _add_paths(self, paths):
         added = 0
@@ -1032,8 +1196,65 @@ class App:
     def _refresh_tg_dl_btn(self):
         if self.tg_busy:
             return
-        text = "下载并打包" if self.var_tg_auto_pack.get() else "下载并加入列表"
+        text = "下载并处理本地队列" if self.var_tg_auto_pack.get() else "下载并加入本地队列"
         self.btn_tg_dl.configure(text=text)
+
+    def _toggle_tg_monitor(self):
+        if self.tg_monitoring:
+            self.btn_tg_monitor.configure(state="disabled", text="正在停止...")
+            self.tg_monitor_stop.set()
+            if self.tg_monitor_client is not None:
+                self.tg_monitor_client.request_monitor_stop()
+            return
+        raw = self.txt_tg_links.get("1.0", "end")
+        links = [line.strip() for line in raw.splitlines() if line.strip()]
+        if not links:
+            messagebox.showerror("错误", "请填写要监听的 Telegram 频道链接。")
+            return
+        try:
+            client = self._tg_client()
+            type_filter = tg.TYPE_FILTERS.get(self.var_tg_type.get())
+            save_dir = self.var_tg_save.get().strip().strip('"')
+            if not save_dir:
+                raise ValueError("请选择 Telegram 文件保存目录。")
+        except Exception as exc:  # noqa: BLE001
+            messagebox.showerror("Telegram 监听", str(exc))
+            return
+        if not self._start_tg_stream():
+            return
+
+        self.tg_monitor_client = client
+        self.tg_monitor_stop = threading.Event()
+        self.tg_monitoring = True
+        self.tg_busy = True
+        self.btn_tg_monitor.configure(text="停止监听")
+        self.btn_tg_dl.configure(state="disabled")
+        self.var_tg_prog_text.set("监听中，等待新文件...")
+        self._log(f"[TG监听] 开始监听 {len(links)} 个频道。")
+
+        def code_cb():
+            self.q.put(("ask_code", "code"))
+            return self._wait_answer()
+
+        def pwd_cb():
+            self.q.put(("ask_code", "password"))
+            return self._wait_answer()
+
+        def work():
+            try:
+                client.monitor(
+                    links, save_dir, type_filter,
+                    stop_event=self.tg_monitor_stop,
+                    code_callback=code_cb,
+                    password_callback=pwd_cb,
+                    file_callback=lambda path: self.q.put(("tg_file_ready", path)),
+                )
+            except Exception as exc:  # noqa: BLE001
+                self.q.put(("tg_monitor_fail", str(exc)[:240]))
+            finally:
+                self.q.put(("tg_monitor_done", None))
+
+        threading.Thread(target=work, daemon=True).start()
 
     def _tg_download(self):
         if self.tg_busy:
@@ -1060,6 +1281,9 @@ class App:
             messagebox.showerror("错误", "数量上限需为整数(0=不限)。")
             return
 
+        auto_pack = bool(self.var_tg_auto_pack.get())
+        if auto_pack and not self._start_tg_stream():
+            return
         self.tg_busy = True
         self.btn_tg_dl.configure(state="disabled", text="下载中...")
         self.tg_prog["value"] = 0
@@ -1093,12 +1317,112 @@ class App:
                     links, save_dir, type_filter=type_filter, limit=limit,
                     code_callback=code_cb, password_callback=pwd_cb,
                     progress_callback=dl_progress,
+                    file_callback=(
+                        (lambda path: self.q.put(("tg_file_ready", path)))
+                        if auto_pack else None
+                    ),
                 )
                 self.q.put(("tg_dl_done", got))
             except Exception as exc:  # noqa: BLE001
                 self.q.put(("tg_dl_fail", str(exc)[:200]))
 
         threading.Thread(target=work, daemon=True).start()
+
+    def _start_tg_stream(self):
+        """Start a pack worker that consumes completed Telegram files as they arrive."""
+        if self.running:
+            messagebox.showerror("Telegram", "当前已有打包任务运行，请完成后再开始 Telegram 自动处理。")
+            return False
+        if not self.sevenzip:
+            messagebox.showerror("错误", "未找到 7z, 无法打包。")
+            return False
+        if not self.sevenzip_lz4:
+            messagebox.showerror(
+                "错误",
+                "当前 7z 不支持 LZ4 编码器，无法打包外层 .7z.lz4。\n"
+                "请使用随包的 7-Zip-Zstandard。",
+            )
+            return False
+        local_entries = list(dict.fromkeys(self.entries))
+        if not messagebox.askyesno(
+            "确认",
+            "开始 Telegram 下载并边下载边处理？\n\n"
+            f"本地队列：{len(local_entries)} 个任务\n"
+            "普通文件下载完成后立即处理；编号压缩包等本批下载完成、同组卷齐备后再处理。",
+        ):
+            return False
+
+        self.tg_stream_queue = queue.Queue()
+        self.tg_stream_active = True
+        self.running = True
+        self.btn_run.configure(state="disabled", text="处理中...")
+        self.var_status.set("处理中 (本地 + Telegram)...")
+        stream_queue = self.tg_stream_queue
+        t = threading.Thread(
+            target=self._tg_stream_worker,
+            args=(
+                local_entries, self.var_pwd.get(), self.var_unzip_pwd.get(),
+                self.var_ffmpeg.get().strip().strip('"'), self.sevenzip,
+                self.var_strip.get(), self.var_delete.get(), self.var_avif.get(),
+                int(self.var_avif_q.get()),
+                {"快": AVIF_SPEED_FAST, "均衡": AVIF_SPEED_BALANCED,
+                 "原画质": AVIF_SPEED_QUALITY}.get(self.var_avif_speed.get(), AVIF_SPEED_FAST),
+                {"长边1080": 1080, "长边1200": 1200, "长边1600": 1600,
+                 "长边2000": 2000, "原尺寸": 0}.get(self.var_avif_edge.get(), 1080),
+                stream_queue,
+            ),
+            daemon=True,
+        )
+        t.start()
+        return True
+
+    def _tg_stream_worker(self, local_entries, password, unzip_pwd, ffmpeg,
+                          sevenzip, do_strip, delete, do_avif, avif_q,
+                          avif_speed, avif_edge, stream_queue):
+        """Run a small processing pool while Telegram continues downloading."""
+        seen = set()
+
+        def process(entry, index):
+            entry = str(entry)
+            self._log(f"\n===== [本地+TG {index}] {entry} =====")
+            try:
+                process_one(entry, password, unzip_pwd, ffmpeg, sevenzip,
+                            do_strip, delete, self._log,
+                            do_avif=do_avif, avif_quality=avif_q,
+                            avif_speed=avif_speed, avif_max_edge=avif_edge)
+                return True
+            except Exception as exc:  # noqa: BLE001
+                self._log(f"[失败] {entry} -> {exc}")
+                return False
+
+        index = 0
+        futures = []
+        try:
+            with ThreadPoolExecutor(max_workers=PROCESS_WORKERS, thread_name_prefix="pack-item") as pool:
+                for entry in local_entries:
+                    key = input_key(entry)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    index += 1
+                    futures.append(pool.submit(process, entry, index))
+                while True:
+                    entry = stream_queue.get()
+                    if entry is None:
+                        break
+                    key = input_key(entry)
+                    if key in seen:
+                        continue
+                    seen.add(key)
+                    index += 1
+                    futures.append(pool.submit(process, entry, index))
+            outcomes = [future.result() for future in futures]
+            ok = sum(outcomes)
+            fail = len(outcomes) - ok
+            self.q.put(("status", f"完成: 成功 {ok}, 失败 {fail}"))
+            self._log(f"=== 本地 + Telegram 处理结束: 成功 {ok}, 失败 {fail} ===")
+        finally:
+            self.q.put(("done", None))
 
     # ---- 日志 ----
     def _log(self, msg):
@@ -1129,6 +1453,10 @@ class App:
                     else:
                         size = _fmt_size(received)
                     self.var_tg_prog_text.set(f"已下载 {done_count} 个 · {short} · {size}")
+                elif kind == "tg_file_ready":
+                    self._add_paths([payload])
+                    if self.tg_stream_active and self.tg_stream_queue is not None:
+                        self.tg_stream_queue.put(payload)
                 elif kind == "tg_login_ok":
                     self.tg_busy = False
                     self.btn_tg_login.configure(state="normal", text="登录")
@@ -1148,12 +1476,12 @@ class App:
                     self.var_tg_prog_text.set(f"下载完成 · 共 {len(payload or [])} 个文件")
                     files = payload or []
                     entries = archive_or_folder_entries(files)
-                    self._add_paths(entries)
+                    if not self.tg_stream_active:
+                        self._add_paths(entries)
                     self._refresh_tg_dl_btn()
                     self._log(f"[TG] 下载完成，共 {len(files)} 个文件。")
-                    if self.var_tg_auto_pack.get() and entries and not self.running:
-                        self._log("[TG] 自动打包本次下载内容 ...")
-                        self._start_pack(entries, source="TG下载")
+                    if self.tg_stream_active and self.tg_stream_queue is not None:
+                        self.tg_stream_queue.put(None)
                 elif kind == "tg_dl_fail":
                     self.tg_busy = False
                     self.btn_tg_dl.configure(state="normal")
@@ -1161,9 +1489,27 @@ class App:
                     self.var_tg_prog_text.set("下载失败")
                     self._refresh_tg_dl_btn()
                     self._log(f"[TG] 下载失败: {payload}")
+                    if self.tg_stream_active and self.tg_stream_queue is not None:
+                        self.tg_stream_queue.put(None)
                     messagebox.showerror("Telegram 下载失败", payload)
+                elif kind == "tg_monitor_fail":
+                    self._log(f"[TG监听] 监听失败: {payload}")
+                    messagebox.showerror("Telegram 监听失败", payload)
+                elif kind == "tg_monitor_done":
+                    self.tg_monitoring = False
+                    self.tg_busy = False
+                    self.tg_monitor_client = None
+                    self.tg_monitor_stop = None
+                    self.btn_tg_monitor.configure(state="normal", text="开始监听新文件")
+                    self.btn_tg_dl.configure(state="normal")
+                    self.var_tg_prog_text.set("监听已停止")
+                    self._refresh_tg_dl_btn()
+                    if self.tg_stream_active and self.tg_stream_queue is not None:
+                        self.tg_stream_queue.put(None)
                 elif kind == "done":
                     self.running = False
+                    self.tg_stream_active = False
+                    self.tg_stream_queue = None
                     self.btn_run.configure(state="normal", text="开始打包")
         except queue.Empty:
             pass
@@ -1254,19 +1600,25 @@ class App:
 
     def _worker(self, entries, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
                 delete, do_avif, avif_q, avif_speed, avif_edge):
-        ok = fail = 0
+        def process(index, entry):
+            self._log(f"\n===== [{index}/{len(entries)}] {entry} =====")
+            try:
+                process_one(entry, password, unzip_pwd, ffmpeg, sevenzip,
+                            do_strip, delete, self._log,
+                            do_avif=do_avif, avif_quality=avif_q,
+                            avif_speed=avif_speed, avif_max_edge=avif_edge)
+                return True
+            except Exception as exc:  # noqa: BLE001
+                self._log(f"[失败] {entry} -> {exc}")
+                return False
+
         try:
-            for idx, entry in enumerate(entries, 1):
-                self._log(f"\n===== [{idx}/{len(entries)}] {entry} =====")
-                try:
-                    process_one(entry, password, unzip_pwd, ffmpeg, sevenzip,
-                                do_strip, delete, self._log,
-                                do_avif=do_avif, avif_quality=avif_q,
-                                avif_speed=avif_speed, avif_max_edge=avif_edge)
-                    ok += 1
-                except Exception as exc:  # noqa: BLE001
-                    fail += 1
-                    self._log(f"[失败] {entry} -> {exc}")
+            with ThreadPoolExecutor(max_workers=PROCESS_WORKERS, thread_name_prefix="pack-item") as pool:
+                futures = [pool.submit(process, idx, entry)
+                           for idx, entry in enumerate(entries, 1)]
+                outcomes = [future.result() for future in as_completed(futures)]
+            ok = sum(outcomes)
+            fail = len(outcomes) - ok
             status = f"完成: 成功 {ok}, 失败 {fail}"
             self.q.put(("status", status))
             self._log(f"=== 全部结束: 成功 {ok}, 失败 {fail} ===")

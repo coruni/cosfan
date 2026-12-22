@@ -16,9 +16,9 @@ import os
 import re
 from pathlib import Path
 if __package__:
-    from .archive_volumes import volume_member
+    from .archive_volumes import input_key, volume_member
 else:
-    from archive_volumes import volume_member
+    from archive_volumes import input_key, volume_member
 
 # 默认 session 存放位置(登录态复用)
 DEFAULT_SESSION_DIR = Path(__file__).resolve().parent / "bin" / "telethon"
@@ -230,7 +230,8 @@ class TGClient:
         return self.client.get_entity(link_info["entity"])
 
     def download(self, links, save_dir, type_filter=None, limit=0,
-                 code_callback=None, password_callback=None, progress_callback=None):
+                 code_callback=None, password_callback=None, progress_callback=None,
+                 file_callback=None):
         """
         下载多个链接里的文件。
           links: 链接字符串列表
@@ -241,6 +242,8 @@ class TGClient:
               单文件字节级进度。received/total 为当前文件已收/总字节,
               fname 为当前文件名, done_count 为开始本文件前已完成的文件数。
               total 为 0 表示大小未知。可为 None。
+          file_callback(path): 文件完整写入后触发。分卷压缩包会等本批下载结束，
+              再按组仅通知一次，避免首卷到达时提前开始解压。
         返回下载到的文件路径列表。
         """
         self.client.connect()
@@ -253,6 +256,7 @@ class TGClient:
         save_dir = Path(save_dir)
         save_dir.mkdir(parents=True, exist_ok=True)
         downloaded = []
+        volume_groups = {}
         # 已完成文件计数(跨链接累加), 供进度回调显示"已下载 N 个"
         done_count = [0]
 
@@ -303,13 +307,135 @@ class TGClient:
                         continue
                 path = self._download_one(msg, folder, fname, make_progress(fname))
                 if path:
-                    downloaded.append(str(path))
+                    path = str(path)
+                    downloaded.append(path)
+                    member = volume_member(Path(path).name)
+                    if member:
+                        volume_groups.setdefault(input_key(path), []).append(path)
+                    elif file_callback is not None:
+                        file_callback(path)
                     count += 1
                     done_count[0] += 1
             self.log(f"[TG] {title} 完成, 下载 {count} 个文件。")
 
+        if file_callback is not None:
+            for paths in volume_groups.values():
+                # 7-Zip discovers sibling volumes from any member. Notify only
+                # after the download loop has finished, when every volume is ready.
+                file_callback(paths[0])
         self.client.disconnect()
         return downloaded
+
+    def monitor(self, links, save_dir, type_filter=None, *, stop_event,
+                code_callback=None, password_callback=None, file_callback=None,
+                volume_quiet_seconds=45):
+        """Listen for new channel files and report each completed download.
+
+        Numbered archive sets are held until their names have been quiet for a
+        while, so a first volume cannot start extraction while later volumes
+        are still being posted. Other files are reported immediately.
+        """
+        import asyncio
+        from telethon import events
+
+        self.client.connect()
+        try:
+            if not self.client.is_user_authorized():
+                if not code_callback:
+                    raise ValueError("未登录, 需要验证码回调")
+                self.login(code_callback, password_callback)
+                self.client.connect()
+
+            entities = []
+            for raw_link in links:
+                info = parse_tg_link(raw_link)
+                entity = self.client.get_entity(info["entity"])
+                if entity not in entities:
+                    entities.append(entity)
+            if not entities:
+                raise ValueError("没有可监听的频道")
+        except Exception:
+            self.client.disconnect()
+            raise
+
+        save_dir = Path(save_dir)
+        save_dir.mkdir(parents=True, exist_ok=True)
+        pending_volumes = {}
+        volume_times = {}
+        loop = self.client.loop
+        semaphore = asyncio.Semaphore(2)
+
+        async def handle_new_message(event):
+            message = event.message
+            if not (getattr(message, "photo", None) or getattr(message, "document", None)):
+                return
+            fname = message_filename(message)
+            if type_filter is not None:
+                mime = getattr(getattr(message, "file", None), "mime_type", "") or ""
+                allowed = (bool(fname) and type_allowed(fname, type_filter)) or self._mime_allowed(mime, type_filter)
+                if not allowed:
+                    return
+            chat = event.chat
+            title = getattr(chat, "title", None) or getattr(chat, "username", None) or str(event.chat_id)
+            folder = save_dir / safe_dirname(title)
+            folder.mkdir(parents=True, exist_ok=True)
+            async with semaphore:
+                path = await self.client.download_media(message, file=str(folder / (fname or "")))
+            if not path:
+                return
+            path = str(path)
+            member = volume_member(Path(path).name)
+            if member:
+                key = input_key(path)
+                pending_volumes.setdefault(key, []).append(path)
+                volume_times[key] = loop.time()
+                self.log(f"[TG监听] 已下载分卷 {Path(path).name}，等待同组文件完成。")
+            elif file_callback is not None:
+                self.log(f"[TG监听] 新文件已下载: {Path(path).name}")
+                file_callback(path)
+
+        async def flush_quiet_volumes():
+            while not stop_event.is_set():
+                await asyncio.sleep(2)
+                now = loop.time()
+                ready = [key for key, touched in volume_times.items()
+                         if now - touched >= max(5, volume_quiet_seconds)]
+                for key in ready:
+                    paths = pending_volumes.pop(key, [])
+                    volume_times.pop(key, None)
+                    if paths and file_callback is not None:
+                        self.log(f"[TG监听] 分卷组下载完成: {Path(paths[0]).stem}")
+                        file_callback(paths[0])
+
+        self.client.add_event_handler(handle_new_message, events.NewMessage(chats=entities))
+
+        async def stop_when_requested():
+            while not stop_event.is_set():
+                await asyncio.sleep(0.25)
+            await self.client.disconnect()
+
+        stop_task = loop.create_task(stop_when_requested())
+        volume_task = loop.create_task(flush_quiet_volumes())
+        self.log(f"[TG监听] 正在监听 {len(entities)} 个频道的新文件。")
+        try:
+            self.client.run_until_disconnected()
+        finally:
+            stop_task.cancel()
+            volume_task.cancel()
+            for paths in pending_volumes.values():
+                if paths and file_callback is not None:
+                    file_callback(paths[0])
+            self.client.remove_event_handler(handle_new_message)
+            self.client.disconnect()
+
+    def request_monitor_stop(self):
+        """Ask the monitor's event loop to disconnect from another thread."""
+        import asyncio
+
+        loop = getattr(self.client, "loop", None)
+        if loop is None or not loop.is_running():
+            return
+        asyncio.run_coroutine_threadsafe(self.client.disconnect(), loop)
 
     def _download_one(self, msg, folder, fname, progress_callback, retries=3):
         """下载单条消息的文件; 处理 flood wait 与文件引用过期, 失败记日志返回 None。"""

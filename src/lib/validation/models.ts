@@ -108,6 +108,7 @@ export const articleSchema = z
     nsfwBlurred: z.coerce.boolean().nullish(),
     /** 展示用：被模糊的原图 URL 列表（供前端「显示原图」引导/标记） */
     blurredImages: z.array(z.string()).nullish(),
+    blurredImageIds: z.array(z.string().nullable()).optional(),
   })
   .loose();
 

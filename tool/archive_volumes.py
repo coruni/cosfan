@@ -11,10 +11,20 @@ class ArchiveVolumes:
     name: str
     first: Path
     files: tuple[Path, ...]
+    #: Numbered ZIP files such as movie.01.zip are independent archives that
+    #: must all be extracted into the same workspace. Native split volumes
+    #: such as movie.zip.001 are opened through their first volume only.
+    independent: bool = False
 
 
 def volume_member(name):
     """Return (format, base name, volume number) for a volume or legacy primary."""
+    match = re.fullmatch(r"(.+?)[ ._-](\d{2,})\.(zip|7z)", name, re.IGNORECASE)
+    if match:
+        return match[3].lower() + "-numbered-archives", match[1], int(match[2])
+    match = re.fullmatch(r"(.+)\.part(\d+)\.(zip|7z)", name, re.IGNORECASE)
+    if match:
+        return match[3].lower() + "-numbered-archives", match[1], int(match[2])
     match = re.fullmatch(r"(.+)\.(7z|zip)\.(\d{3,})", name, re.IGNORECASE)
     if match:
         return match[2].lower() + "-numbered", match[1], int(match[3])
@@ -65,6 +75,10 @@ def discover_volumes(path):
     legacy = family.endswith("-legacy")
     if legacy and selected_number == 0 and len(parts) == 1:
         return None
+    # A lone ``movie 2024.zip`` is an ordinary archive, not volume 2024 of a
+    # split set. Numbered archive groups only become a group when siblings exist.
+    if family.endswith("-numbered-archives") and len(parts) == 1:
+        return None
     first_number = 0 if legacy else 1
     primary = parts.get(first_number)
     if primary is None:
@@ -73,4 +87,8 @@ def discover_volumes(path):
     for expected, actual in enumerate(ordered, first_number):
         if expected != actual:
             raise ValueError(f"分卷编号不连续：{name} 缺少第 {expected} 卷。")
-    return ArchiveVolumes(volume_member(primary.name)[1], primary, tuple(parts[n] for n in ordered))
+    independent = family.endswith("-numbered-archives")
+    return ArchiveVolumes(
+        volume_member(primary.name)[1], primary,
+        tuple(parts[n] for n in ordered), independent=independent,
+    )

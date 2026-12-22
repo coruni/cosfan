@@ -306,7 +306,14 @@ export async function getArticle(
     const article = M.mapArticle(row, flags.get(articleId)) as Article;
     if (adminPreview) article.isNsfw = row.isNsfw;
     // 按用户「显示敏感内容」偏好决定详情页原图 / 烘焙模糊图
+    const originalImages = article.images;
     await applyNsfwMedia([article], auth);
+    if (auth?.token && !adminPreview && article.blurredImages?.length) {
+      const ids = new Map(row.images.map(image => [image.url, String(image.id)]));
+      article.blurredImageIds = originalImages.map((url, index) =>
+        article.images[index] !== url ? ids.get(url) ?? null : null,
+      );
+    }
     return article;
   };
 
