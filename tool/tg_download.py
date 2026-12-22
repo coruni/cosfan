@@ -174,6 +174,8 @@ MIN_BLOCK_SIZE = 128 * 1024
 MAX_BLOCK_SIZE = 1024 * 1024
 DEFAULT_PREFETCH_WIDTH = 8
 MAX_PREFETCH_WIDTH = 16
+MAX_BLOCK_RETRIES = 3
+MAX_NETWORK_RETRIES = 4
 
 
 def validate_block_size(block_size):
@@ -259,6 +261,7 @@ class TransferPolicy:
 
     LARGE_FILE = 500 * 1024**2
     RECOVERY_SECONDS = 120
+    NETWORK_RETRIES = MAX_NETWORK_RETRIES
 
     def __init__(self, db, log, cooldown_callback=None, prefetch_width=DEFAULT_PREFETCH_WIDTH,
                  block_size=BLOCK_SIZE, speed_limit=0, control=None):
@@ -327,12 +330,13 @@ class TransferPolicy:
                 if self.cooldown_callback:
                     self.cooldown_callback(self.until)
                 self.log(f"[TG] {type(exc).__name__}，等待 {math.ceil(self.until-time.time())} 秒，恢复后继续按当前并发路数分块下载")
-            except (ConnectionError, asyncio.TimeoutError, errors.ServerError) as exc:
-                if failures >= 3:
+            except (ConnectionError, asyncio.TimeoutError,
+                    errors.ServerError, errors.TimedOutError) as exc:
+                if failures >= self.NETWORK_RETRIES:
                     raise
-                delay = 2 ** failures
+                delay = min(2 ** failures, 30)
                 failures += 1
-                self.log(f"[TG] {type(exc).__name__}，{delay} 秒后重试 ({failures}/3)")
+                self.log(f"[TG] {type(exc).__name__}，{delay} 秒后重试 ({failures}/{self.NETWORK_RETRIES})")
                 await asyncio.sleep(delay)
 
     @asynccontextmanager
@@ -356,6 +360,7 @@ class TransferPolicy:
 
 async def download_blocks(client, document, stream, size, progress, policy, block_size=BLOCK_SIZE):
     """Keep a bounded window in flight. Only commit contiguous, verified blocks."""
+    from telethon import errors
     from telethon.client import downloads as _downloads
     block_size = validate_block_size(block_size)
 
@@ -369,6 +374,9 @@ async def download_blocks(client, document, stream, size, progress, policy, bloc
         async with cdn_state["lock"]:
             if cdn_state["redirect"] is None:
                 cdn_client = await client._get_cdn_client(redirect)
+                # 超时交给分块级重试统一处理，避免 telethon 内层重复等待并反复打印告警。
+                cdn_client._request_retries = 2
+                cdn_client._raise_last_call_error = True
                 cdn_state["redirect"] = redirect
                 cdn_state["client"] = cdn_client
                 policy.log(f"[TG] 文件走 CDN 数据中心 {redirect.dc_id}，{policy.prefetch_width} 路并发下载")
@@ -417,6 +425,23 @@ async def download_blocks(client, document, stream, size, progress, policy, bloc
             raise ConnectionError(f"分块长度异常，偏移 {offset}")
         return chunk
 
+    async def read_block(offset):
+        """单个分块超时/中断时只重试该分块，不打断整个并发窗口。"""
+        failures = 0
+        while True:
+            try:
+                return await read(offset)
+            except (errors.TimedOutError, errors.ServerError, ConnectionError,
+                    asyncio.TimeoutError) as exc:
+                failures += 1
+                if failures > MAX_BLOCK_RETRIES:
+                    raise
+                delay = min(2 ** (failures - 1), 8)
+                policy.log(f"[TG] 分块偏移 {offset} 读取失败：{type(exc).__name__}，"
+                           f"{delay} 秒后重试 ({failures}/{MAX_BLOCK_RETRIES})")
+                await asyncio.sleep(delay)
+                await policy.wait_if_paused()
+
     pending = deque()
     offset = stream.tell()
     try:
@@ -428,7 +453,7 @@ async def download_blocks(client, document, stream, size, progress, policy, bloc
                 # Stop issuing new requests when a later block already failed.
                 if any(task.done() and task.exception() for task in pending):
                     break
-                pending.append(asyncio.create_task(read(offset)))
+                pending.append(asyncio.create_task(read_block(offset)))
                 offset += block_size
             block = await pending.popleft()
             stream.write(block)
@@ -663,7 +688,8 @@ class Downloads:
                                           progress, self.policy, block_size)
                 except (errors.FloodWaitError, errors.FloodPremiumWaitError,
                         errors.FileReferenceExpiredError, errors.FilerefUpgradeNeededError,
-                        errors.ServerError, ConnectionError, asyncio.TimeoutError):
+                        errors.ServerError, errors.TimedOutError,
+                        ConnectionError, asyncio.TimeoutError):
                     raise
                 except OSError:
                     raise
@@ -815,7 +841,8 @@ class TGClient:
                      f"{policy.prefetch_width} 路并发{speed_note}")
             await policy.wait()
             client = self.factory(str(self.session), self.api_id, self.api_hash,
-                                  flood_sleep_threshold=0)
+                                  flood_sleep_threshold=0, request_retries=2,
+                                  raise_last_call_error=True)
             try:
                 await policy.call(client.connect)
                 if not await policy.call(client.is_user_authorized):

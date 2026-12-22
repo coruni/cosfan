@@ -266,6 +266,28 @@ class TelegramTransferTests(unittest.IsolatedAsyncioTestCase):
         self.assertNotIn(0, self.offsets)
         self.assertEqual(list(self.path.parent.glob("*.part")), [])
 
+    async def test_telegram_timeout_retries_single_block_without_fallback(self):
+        self.policy.LARGE_FILE = 1
+        self.failure = errors.TimeoutError(request=None)
+        self.client.download_media = AsyncMock()
+        await self.fetch()
+        self.client.download_media.assert_not_called()
+        self.assertEqual(self.offsets.count(BLOCK_SIZE), 2)
+        self.assertEqual(self.peak, 8)
+
+    async def test_policy_call_retries_telegram_timeout(self):
+        calls = 0
+
+        async def action():
+            nonlocal calls
+            calls += 1
+            if calls == 1:
+                raise errors.TimeoutError(request=None)
+            return "ok"
+
+        self.assertEqual(await self.policy.call(action), "ok")
+        self.assertEqual(calls, 2)
+
     async def test_flood_wait_resumes_same_file_before_next_task(self):
         self.policy.LARGE_FILE = 1
         second = self.path.parent / "second.zip"
