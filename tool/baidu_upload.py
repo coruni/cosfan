@@ -8,13 +8,32 @@ import secrets
 import threading
 import time
 import unicodedata
+from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlencode
 
 
 _UPLOAD_LOCK = threading.Lock()
 BLOCK = 8 * 1024 * 1024
-DIRECT_LIMIT = 128 * 1024**2
+# Baidu accepts up to 32 MB per part (super members) and allows 4 concurrent
+# parts per file. Use the largest part for chunked uploads and saturate the
+# concurrency limit so large files finish in as few round trips as possible.
+MAX_BLOCK = 32 * 1024 * 1024
+MIN_BLOCK = 4 * 1024 * 1024
+PARALLEL = 4
+DEFAULT_TIMEOUT = 300
+MIN_TIMEOUT = 10
+MAX_TIMEOUT = 3600
+MAX_ATTEMPTS = 4
+# Files above this size are always uploaded as chunks so a dropped connection
+# only retries one part instead of restarting the whole transfer.
+DIRECT_LIMIT = 16 * 1024**2
 DIRECT_FALLBACK_LIMIT = 2_000_000_000
+
+
+def _block_size(size, preferred=None):
+    """Use Baidu's largest part size (or the configured one); keep >=2 parts."""
+    limit = MAX_BLOCK if preferred is None else min(MAX_BLOCK, preferred)
+    return max(1, min(limit, (size + 1) // 2))
 
 
 def remote_filename(filename, collision=""):
@@ -48,8 +67,17 @@ class RemoteConflict(UploadError):
     """PCS 31061 may refer to a temporary block or the final destination."""
 
 
+def _network_reason(exc):
+    """Explain a dropped upload connection without hiding the original error."""
+    if isinstance(exc, TimeoutError) or getattr(exc, "winerror", None) == 10060:
+        return "网络操作超时"
+    if isinstance(exc, ConnectionResetError) or getattr(exc, "winerror", None) in (10053, 10054, 10058):
+        return "连接被网盘或中间网络重置（Errno 10054）"
+    return "连接中断"
+
+
 class BaiduDrive:
-    def __init__(self, credential, directory):
+    def __init__(self, credential, directory, block_size=None, timeout=None, parallel=None):
         raw = credential.strip()
         if raw.lower().startswith("cookie:"):
             raw = raw[7:].strip()
@@ -68,6 +96,21 @@ class BaiduDrive:
         if not directory.startswith("/") or ".." in directory.split("/") or re.search(r'[\x00-\x1f:*?"<>|]', directory):
             raise ValueError("网盘目录须以 / 开头，不能包含 .. 或特殊字符")
         self.directory = PurePosixPath("/" + directory.lstrip("/"))
+        if block_size is not None and (
+                isinstance(block_size, bool) or not isinstance(block_size, int)
+                or not 1024**2 <= block_size <= MAX_BLOCK):
+            raise ValueError("分片大小需为 1-32 MB 之间的整数")
+        self.block_size = block_size
+        if timeout is not None and (
+                isinstance(timeout, bool) or not isinstance(timeout, (int, float))
+                or not MIN_TIMEOUT <= timeout <= MAX_TIMEOUT):
+            raise ValueError(f"超时时间需为 {MIN_TIMEOUT}-{MAX_TIMEOUT} 秒之间的数字")
+        self.timeout = DEFAULT_TIMEOUT if timeout is None else timeout
+        if parallel is not None and (
+                isinstance(parallel, bool) or not isinstance(parallel, int)
+                or not 1 <= parallel <= PARALLEL):
+            raise ValueError(f"并发连接数需为 1-{PARALLEL} 之间的整数")
+        self.parallel = PARALLEL if parallel is None else parallel
 
     def _request(self, method, *, data=None, chunk=None, source=None, **params):
         endpoint = "quota" if method == "info" else "file"
@@ -84,7 +127,14 @@ class BaiduDrive:
                       f'filename="{secrets.token_hex(12)}"\r\nContent-Type: application/octet-stream\r\n\r\n').encode()
             suffix = f"\r\n--{boundary}--\r\n".encode()
             if source is None:
-                body = prefix + chunk + suffix
+                headers["Content-Length"] = str(len(prefix) + len(chunk) + len(suffix))
+
+                def multipart():
+                    yield prefix
+                    yield chunk
+                    yield suffix
+
+                body = multipart()
             else:
                 size, blocks = source
                 headers["Content-Length"] = str(len(prefix) + size + len(suffix))
@@ -98,7 +148,7 @@ class BaiduDrive:
         elif data is not None:
             headers["Content-Type"] = "application/x-www-form-urlencoded"
             body = urlencode({"param": json.dumps(data)}).encode()
-        conn = http.client.HTTPSConnection("pcs.baidu.com", timeout=180)
+        conn = http.client.HTTPSConnection("pcs.baidu.com", timeout=self.timeout)
         try:
             conn.request("GET" if body is None else "POST", url, body, headers)
             response = conn.getresponse()
@@ -130,7 +180,7 @@ class BaiduDrive:
         if fields is not None:
             body = urlencode(fields).encode()
             headers["Content-Type"] = "application/x-www-form-urlencoded"
-        conn = http.client.HTTPSConnection("pan.baidu.com", timeout=45)
+        conn = http.client.HTTPSConnection("pan.baidu.com", timeout=self.timeout)
         try:
             conn.request("POST" if body else "GET", path, body, headers)
             response = conn.getresponse()
@@ -196,27 +246,78 @@ class BaiduDrive:
         return result
 
     def _parts(self, local, size, report):
-        hashes = []
-        with local.open("rb") as stream:
-            while block := stream.read(BLOCK):
-                digest = hashlib.md5(block, usedforsecurity=False).hexdigest()
-                for attempt in range(3):
-                    try:
-                        result = self._request("upload", chunk=block, type="tmpfile")
-                        break
-                    except RemoteConflict:
-                        if attempt:
-                            raise
-                        report(f"第 {len(hashes) + 1} 个临时分片冲突，换用新名称重试")
-                    except (OSError, http.client.HTTPException):
-                        if attempt == 2:
-                            raise
-                        time.sleep(2 ** attempt)
-                if str(result.get("md5", "")).lower() != digest:
-                    raise UploadError("上传分片校验失败")
-                hashes.append(digest)
-                report(f"{local.name}  {stream.tell() / size:.1%}")
-        return hashes
+        block = _block_size(size, self.block_size)
+        workers = min(self.parallel, max(1, (size + block - 1) // block))
+        while True:
+            try:
+                return self._upload_parts(local, size, report, block, workers)
+            except (OSError, http.client.HTTPException) as exc:
+                if workers > 1:
+                    # Concurrent connections competing for a slow uplink can make
+                    # each request long enough for Baidu to reset it; retry with
+                    # fewer streams before giving up.
+                    workers = max(1, workers // 2)
+                    report(f"{local.name}  {_network_reason(exc)}，降为 {workers} 路并发重试")
+                    time.sleep(2)
+                    continue
+                raise UploadError(
+                    f"分片上传失败：{_network_reason(exc)}（{exc}）。已自动拆片、重试并降为单连接仍未成功；"
+                    "请检查网络或代理是否拦截大文件上传，或在百度网盘面板调小分片大小、加大超时后重试"
+                ) from exc
+
+    def _upload_parts(self, local, size, report, block, workers):
+        split_floor = min(MIN_BLOCK, block)
+        ranges = [(offset, min(block, size - offset)) for offset in range(0, size, block)]
+        done = 0
+        lock = threading.Lock()
+        report(f"{local.name}  共 {len(ranges)} 片，每片最大 {block / 1024**2:.0f}MB，并发 {workers}")
+
+        def upload_range(offset, length):
+            with local.open("rb") as stream:
+                stream.seek(offset)
+                data = stream.read(length)
+            if len(data) != length:
+                raise UploadError("上传期间本地文件被截断")
+            digest = hashlib.md5(data, usedforsecurity=False).hexdigest()
+            attempt = 0
+            while True:
+                try:
+                    result = self._request("upload", chunk=data, type="tmpfile")
+                    break
+                except RemoteConflict:
+                    if attempt:
+                        raise
+                    report(f"{local.name}  临时分片冲突，换用新名称重试")
+                except (OSError, http.client.HTTPException):
+                    if length > split_floor and attempt >= 1:
+                        half = length // 2
+                        report(f"{local.name}  分片连接中断，拆成 {half}+{length - half} 字节重试")
+                        return (upload_range(offset, half) +
+                                upload_range(offset + half, length - half))
+                    if attempt >= MAX_ATTEMPTS - 1:
+                        raise
+                    time.sleep(min(2 ** attempt, 8))
+                attempt += 1
+            if str(result.get("md5", "")).lower() != digest:
+                raise UploadError("上传分片校验失败")
+            nonlocal done
+            with lock:
+                done += length
+                report(f"{local.name}  {done / size:.1%}")
+            return [digest]
+
+        with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="baidu-part") as pool:
+            futures = {pool.submit(upload_range, offset, length): index
+                       for index, (offset, length) in enumerate(ranges)}
+            groups = [None] * len(ranges)
+            try:
+                for future in as_completed(futures):
+                    groups[futures[future]] = future.result()
+            except Exception:
+                for future in futures:
+                    future.cancel()
+                raise
+        return [digest for group in groups for digest in group]
 
     def _matching_file(self, remote, local, size):
         rows = self._request("meta", data={"list": [{"path": remote}]}).get("list") or []

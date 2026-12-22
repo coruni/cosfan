@@ -71,6 +71,14 @@ def config_path():
     return base / "Cosfan" / "pack_tool.json"
 
 
+_UPLOAD_PERCENT = re.compile(r"(\d+(?:\.\d+)?)%\s*$")
+
+
+def upload_percent(message):
+    match = _UPLOAD_PERCENT.search(message)
+    return min(100.0, float(match.group(1))) if match else None
+
+
 def _fmt_size(n):
     """字节数转人类可读体积, 用于下载进度显示。"""
     try:
@@ -771,8 +779,13 @@ class App:
         variables = {
             "auto_publish": self.var_publish,
             "site_url": self.var_site_url,
+            "site_token": self.var_site_token,
             "baidu_enabled": self.var_baidu_enabled,
             "baidu_dir": self.var_baidu_dir,
+            "bduss": self.var_bduss,
+            "upload_block_mb": self.var_upload_block,
+            "upload_timeout": self.var_upload_timeout,
+            "upload_parallel": self.var_upload_parallel,
             "tg_id": self.var_tg_id,
             "tg_hash": self.var_tg_hash,
             "tg_phone": self.var_tg_phone,
@@ -812,7 +825,9 @@ class App:
 
     def _bind_config_persistence(self):
         for variable in (
-            self.var_publish, self.var_site_url, self.var_baidu_enabled, self.var_baidu_dir,
+            self.var_publish, self.var_site_url, self.var_site_token,
+            self.var_baidu_enabled, self.var_baidu_dir, self.var_bduss, self.var_upload_block,
+            self.var_upload_timeout, self.var_upload_parallel,
             self.var_tg_id, self.var_tg_hash, self.var_tg_phone,
             self.var_tg_save, self.var_tg_type, self.var_tg_limit,
             self.var_tg_auto_pack, self.var_tg_prefetch, self.var_pwd, self.var_unzip_pwd,
@@ -847,8 +862,13 @@ class App:
             "values": {
                 "auto_publish": self.var_publish.get(),
                 "site_url": self.var_site_url.get(),
+                "site_token": self.var_site_token.get(),
                 "baidu_enabled": self.var_baidu_enabled.get(),
                 "baidu_dir": self.var_baidu_dir.get(),
+                "bduss": self.var_bduss.get(),
+                "upload_block_mb": self.var_upload_block.get(),
+                "upload_timeout": self.var_upload_timeout.get(),
+                "upload_parallel": self.var_upload_parallel.get(),
                 "tg_id": self.var_tg_id.get(),
                 "tg_hash": self.var_tg_hash.get(),
                 "tg_phone": self.var_tg_phone.get(),
@@ -881,6 +901,10 @@ class App:
             temporary = self.config_file.with_suffix(".json.tmp")
             temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding="utf-8")
             os.replace(temporary, self.config_file)
+            try:
+                os.chmod(self.config_file, 0o600)
+            except OSError:
+                pass
         except OSError as exc:
             self._log(f"[配置] 保存失败: {exc}")
 
@@ -951,6 +975,16 @@ class App:
         ttk.Button(btns, text="重试失败步骤", command=self._retry_selected).pack(side="left")
         ttk.Button(btns, text="清空待处理", command=self._clear_entries).pack(side="right")
         ttk.Button(btns, text="移除选中", command=self._remove_selected).pack(side="right", padx=6)
+
+        upload_row = ttk.Frame(f_in)
+        upload_row.pack(fill="x", padx=8, pady=(0, 6))
+        ttk.Label(upload_row, text="上传进度").pack(side="left")
+        self.queue_upload_prog = ttk.Progressbar(upload_row, mode="determinate",
+                                                maximum=100, value=0, length=240)
+        self.queue_upload_prog.pack(side="left", fill="x", expand=True, padx=6)
+        ttk.Label(upload_row, textvariable=self.var_upload_pct, width=7,
+                  anchor="e").pack(side="left")
+        self.upload_bars.append(self.queue_upload_prog)
 
         # ---- Telegram 下载 ----
         f_tg = ttk.LabelFrame(self.queue_tab, text="Telegram")
@@ -1138,7 +1172,12 @@ class App:
         self.var_baidu_enabled = tk.BooleanVar(value=False)
         self.var_baidu_dir = tk.StringVar(value="/Cosfan")
         self.var_bduss = tk.StringVar(value=os.environ.get("COSFAN_BDUSS", ""))
+        self.var_upload_block = tk.StringVar(value="32")
+        self.var_upload_timeout = tk.StringVar(value="300")
+        self.var_upload_parallel = tk.StringVar(value="4")
         self.var_upload_status = tk.StringVar(value="等待上传")
+        self.var_upload_pct = tk.StringVar(value="空闲")
+        self.upload_bars = []
         self.baidu_busy = False
         ttk.Checkbutton(tab, text="本地和 Telegram 打包成功后自动上传 .7z.lz4",
                         variable=self.var_baidu_enabled).pack(anchor="w")
@@ -1146,7 +1185,7 @@ class App:
         ttk.Entry(tab, textvariable=self.var_baidu_dir).pack(fill="x")
         ttk.Label(tab, text="BDUSS 或包含 BDUSS 的百度网盘 Cookie").pack(anchor="w", pady=(14, 4))
         ttk.Entry(tab, textvariable=self.var_bduss, show="*").pack(fill="x")
-        ttk.Label(tab, text="凭证仅本次使用。启动时可从环境变量 COSFAN_BDUSS 读取。").pack(anchor="w")
+        ttk.Label(tab, text="凭证保存在本机配置文件（仅当前用户可读），也可用环境变量 COSFAN_BDUSS 提供。").pack(anchor="w")
         ttk.Label(tab, text="同名文件另存。失败时保留原件和本地成品，可在统一队列重试失败步骤。").pack(anchor="w", pady=8)
         ttk.Checkbutton(tab, text="上传后自动投稿到网站（永久分享、随机提取码、人工待审）",
                         variable=self.var_publish).pack(anchor="w")
@@ -1157,15 +1196,61 @@ class App:
         ttk.Entry(site, textvariable=self.var_site_url).pack(side="left", fill="x", expand=True, padx=5)
         ttk.Label(site, text="采集密钥").pack(side="left")
         ttk.Entry(site, textvariable=self.var_site_token, show="*").pack(side="left", fill="x", expand=True, padx=5)
-        ttk.Label(tab, text="密钥仅本次使用，也可设置环境变量 COSFAN_INGEST_TOKEN。").pack(anchor="w")
+        ttk.Label(tab, text="采集密钥保存在本机配置文件，也可用环境变量 COSFAN_INGEST_TOKEN 提供。").pack(anchor="w")
+        chunk_row = ttk.Frame(tab)
+        chunk_row.pack(fill="x", pady=(6, 0))
+        ttk.Label(chunk_row, text="分片大小 (MB)").pack(side="left")
+        ttk.Combobox(chunk_row, textvariable=self.var_upload_block, width=6,
+                     values=("32", "16", "8", "4")).pack(side="left", padx=5)
+        ttk.Label(chunk_row, text="百度上限：超级会员 32 / 会员 16 / 普通 4；文件至少切成 2 片。",
+                  foreground="#666").pack(side="left", padx=4)
+        net_row = ttk.Frame(tab)
+        net_row.pack(fill="x", pady=(4, 0))
+        ttk.Label(net_row, text="超时 (秒)").pack(side="left")
+        ttk.Spinbox(net_row, textvariable=self.var_upload_timeout, from_=10, to=3600,
+                    increment=30, width=6).pack(side="left", padx=5)
+        ttk.Label(net_row, text="并发连接").pack(side="left", padx=(10, 0))
+        ttk.Combobox(net_row, textvariable=self.var_upload_parallel, width=4,
+                     values=("4", "3", "2", "1"), state="readonly").pack(side="left", padx=5)
+        ttk.Label(net_row, text="连接被重置（10054）会自动拆片并降低并发重试。",
+                  foreground="#666").pack(side="left", padx=4)
         row = ttk.Frame(tab)
         row.pack(fill="x", pady=8)
         ttk.Button(row, text="检查授权", command=self._baidu_action).pack(side="left")
         ttk.Button(row, text="选择成品补传 / 补交", command=lambda: self._baidu_action(True)).pack(side="left", padx=8)
-        ttk.Label(tab, textvariable=self.var_upload_status, wraplength=650).pack(anchor="w")
+        prog_row = ttk.Frame(tab)
+        prog_row.pack(fill="x")
+        ttk.Label(prog_row, textvariable=self.var_upload_status, wraplength=520, anchor="w").pack(
+            side="left", fill="x", expand=True)
+        self.upload_prog = ttk.Progressbar(prog_row, mode="determinate", maximum=100, value=0, length=200)
+        self.upload_prog.pack(side="right", padx=(8, 0))
+        ttk.Label(prog_row, textvariable=self.var_upload_pct, width=7, anchor="e").pack(side="right", padx=(8, 0))
+        self.upload_bars.append(self.upload_prog)
 
     def _drive(self):
-        return BaiduDrive(self.var_bduss.get(), self.var_baidu_dir.get())
+        raw = self.var_upload_block.get().strip() or "32"
+        try:
+            megabytes = int(raw)
+        except ValueError:
+            raise ValueError("分片大小需为 1-32 之间的整数（MB）") from None
+        if not 1 <= megabytes <= 32:
+            raise ValueError("分片大小需在 1-32 MB 之间")
+        timeout_raw = self.var_upload_timeout.get().strip()
+        try:
+            timeout = float(timeout_raw) if timeout_raw else None
+        except ValueError:
+            raise ValueError("超时时间需为 10-3600 之间的数字（秒）") from None
+        if timeout is not None and not 10 <= timeout <= 3600:
+            raise ValueError("超时时间需在 10-3600 秒之间")
+        parallel_raw = self.var_upload_parallel.get().strip()
+        try:
+            parallel = int(parallel_raw) if parallel_raw else None
+        except ValueError:
+            raise ValueError("并发连接需为 1-4 之间的整数") from None
+        if parallel is not None and not 1 <= parallel <= 4:
+            raise ValueError("并发连接需在 1-4 之间")
+        return BaiduDrive(self.var_bduss.get(), self.var_baidu_dir.get(),
+                          block_size=megabytes * 1024**2, timeout=timeout, parallel=parallel)
 
     def _delivery(self, manual=False):
         if not manual and not self.var_baidu_enabled.get():
@@ -1180,8 +1265,14 @@ class App:
             site = ReviewSite(self.var_site_url.get(), self.var_site_token.get())
         return Delivery(drive, site, self.config_file.parent)
 
-    def _upload_progress(self, message):
-        self.q.put(("upload_status", message))
+    def _show_upload_progress(self, pct):
+        pct = max(0.0, min(100.0, pct))
+        for bar in self.upload_bars:
+            bar["value"] = pct
+        self.var_upload_pct.set(f"{pct:.0f}%")
+
+    def _upload_progress(self, message, entry=None):
+        self.q.put(("upload_progress", (message, upload_percent(message), entry)))
 
     def _baidu_action(self, retry=False):
         if self.baidu_busy:
@@ -1199,6 +1290,8 @@ class App:
                 return
         self.baidu_busy = True
         self.var_upload_status.set("等待上传…" if retry else "检查授权中…")
+        if retry:
+            self._show_upload_progress(0)
 
         def work():
             try:
@@ -1341,7 +1434,7 @@ class App:
                 output = deliveries[entry]
 
                 def report(message):
-                    self._upload_progress(message)
+                    self._upload_progress(message, entry)
                     if message.startswith(("正在", "上传待审")):
                         self.q.put(("pack_state", (entry, message[:24])))
 
@@ -1914,7 +2007,7 @@ class App:
     def _process_entry(self, entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
                        delete, do_avif, avif_q, avif_speed, avif_edge, drive):
         def report(message):
-            self._upload_progress(message)
+            self._upload_progress(message, entry)
             if message.startswith(("正在", "上传待审")):
                 self.q.put(("pack_state", (entry, message[:24])))
 
@@ -2032,8 +2125,22 @@ class App:
                     else:
                         size = _fmt_size(received)
                     self.var_tg_prog_text.set(f"已下载 {done_count} 个 · {short} · {size}")
-                elif kind == "upload_status":
-                    self.var_upload_status.set(payload)
+                elif kind == "upload_progress":
+                    message, pct, entry = payload
+                    self.var_upload_status.set(message)
+                    if pct is not None:
+                        self._show_upload_progress(pct)
+                        if entry and self.lst.exists(entry):
+                            self.lst.set(entry, "status", f"上传中 {pct:.0f}%")
+                    elif message.startswith(("开始分片上传", "开始整包直传", "正在上传百度网盘")):
+                        self._show_upload_progress(0)
+                    elif message.startswith("补传成功") and "失败 0 个" in message:
+                        self._show_upload_progress(100)
+                    elif message.startswith(("上传完成", "已提交待审")) or "已提交待审" in message:
+                        self._show_upload_progress(100)
+                    elif message.startswith("补传失败") or (
+                            message.startswith("补传成功") and "失败 0 个" not in message):
+                        self.var_upload_pct.set("失败")
                 elif kind == "baidu_idle":
                     self.baidu_busy = False
                 elif kind == "delivery_done":
@@ -2044,6 +2151,7 @@ class App:
                             self.pack_states.pop(entry, None)
                             if entry in self.entries:
                                 self.entries.remove(entry)
+                    self._show_upload_progress(100)
                     self.var_status.set("重试完成")
                     self._sync_list()
                 elif kind == "delivery_failed":
@@ -2053,6 +2161,7 @@ class App:
                     self.pending[entry] = output
                     self.pack_states[entry] = self._delivery_failure(output)
                     self.var_status.set(self.pack_states[entry] + "，可选中重试")
+                    self.var_upload_pct.set("失败")
                     if entry not in self.entries:
                         self.entries.append(entry)
                     self._sync_list()
