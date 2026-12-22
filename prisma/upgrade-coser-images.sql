@@ -27,4 +27,27 @@ CREATE TABLE IF NOT EXISTS moderation_jobs (
 );
 CREATE INDEX IF NOT EXISTS moderation_jobs_status_run_at_idx ON moderation_jobs(status, run_at);
 CREATE INDEX IF NOT EXISTS moderation_jobs_article_id_idx ON moderation_jobs(article_id);
+CREATE TABLE IF NOT EXISTS media_assets (
+  id bigserial PRIMARY KEY,
+  url text NOT NULL UNIQUE,
+  content_hash varchar(64) UNIQUE,
+  filename varchar(200),
+  mime varchar(80),
+  size integer,
+  width integer,
+  height integer,
+  role varchar(20) NOT NULL DEFAULT 'GALLERY',
+  article_id bigint REFERENCES articles(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  is_baked boolean NOT NULL DEFAULT false,
+  baked_from_id bigint REFERENCES media_assets(id) ON DELETE SET NULL ON UPDATE CASCADE,
+  exposure varchar(20) NOT NULL DEFAULT 'UNREVIEWED',
+  exposure_score double precision,
+  moderation_status varchar(20) NOT NULL DEFAULT 'NONE',
+  violations text,
+  created_at timestamp(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  updated_at timestamp(3) NOT NULL
+);
+CREATE INDEX IF NOT EXISTS media_assets_article_id_idx ON media_assets(article_id);
+CREATE INDEX IF NOT EXISTS media_assets_exposure_idx ON media_assets(exposure);
+CREATE INDEX IF NOT EXISTS media_assets_is_baked_idx ON media_assets(is_baked);
 COMMIT;

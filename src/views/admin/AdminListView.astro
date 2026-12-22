@@ -144,7 +144,7 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
           variant="outline"
           data-fill-coser-images
           data-locale={locale}
-          title={locale === 'zh' ? '从公开文章补齐所有 Coser 缺失的头像和封面，保留已有图片' : 'Fill missing images for all Cosers from public articles. Existing images are preserved.'}
+          title={locale === 'zh' ? '只补缺失的头像和封面。NSFW 文章也可使用已审核的非 NSFW 图片。' : 'Fill only missing avatars and covers. Reviewed non-NSFW images in NSFW articles are eligible.'}
         >
           {locale === 'zh' ? '一键补齐头像和封面' : 'Fill missing avatars and covers'}
         </Button>

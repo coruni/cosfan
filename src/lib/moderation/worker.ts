@@ -244,7 +244,8 @@ async function finishJob(
     });
     return {
       visibilityChanged: updateNsfw && (isPublicArticle(article) !== isPublicArticle({ ...article, isNsfw: mark })),
-      coserId: safe && article.status === 'PUBLISHED' ? article.coserId : null,
+      coserId: article.status === 'PUBLISHED' && images.some(image => image.ok && image.isSafe)
+        ? article.coserId : null,
     };
   });
   await autoFillCoserImages(db, coserId);

@@ -217,7 +217,7 @@ function initRows(root: ParentNode = document): void {
         window.setTimeout(() => window.location.reload(), 1200);
         return;
       }
-      window.toast?.(zh ? '没有可从公开文章补充的图片' : 'No missing images could be filled from public articles.', 'success');
+      window.toast?.(zh ? '没有可用于补图的图片' : 'No eligible images found for missing avatars or covers.', 'success');
     } catch {
       window.toast?.(zh ? '补图失败，请重试' : 'Failed to fill images. Please retry.', 'error');
     }
