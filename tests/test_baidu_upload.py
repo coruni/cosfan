@@ -32,9 +32,14 @@ class DriveTests(unittest.TestCase):
         self.active = 0
         self.max_active = 0
         self.lock = threading.Lock()
-        self.existing = self.meta
+        self.existing = None
         self.committed = None
+        self.hide_upload_md5 = False
+        self.hide_meta_md5 = False
+        self.mask_meta_md5 = False
+        self.meta_missing_error = False
         self.timeouts = []
+        self.hosts = []
         connection = patch.object(baidu.http.client, "HTTPSConnection", side_effect=self.connect)
         connection.start()
         self.addCleanup(connection.stop)
@@ -45,10 +50,12 @@ class DriveTests(unittest.TestCase):
 
     def connect(self, host, timeout):
         self.timeouts.append(timeout)
+        self.hosts.append(host)
         conn = Mock()
 
         def request(method, url, body, headers):
             query = {k: v[0] for k, v in parse_qs(urlsplit(url).query).items()}
+            query["_host"] = host
             action = query["method"]
             self.calls.append(query)
             result = {}
@@ -58,7 +65,15 @@ class DriveTests(unittest.TestCase):
             elif action == "mkdir":
                 status, result = 400, dict(error_code=31061)
             elif action == "meta":
-                result = {"list": [self.committed or self.existing]}
+                row = self.committed or self.existing
+                if row is None and self.meta_missing_error:
+                    status, result = 404, dict(error_code=31066)
+                else:
+                    if row and self.hide_meta_md5:
+                        row = {k: v for k, v in row.items() if k != "md5"}
+                    elif row and self.mask_meta_md5:
+                        row = dict(row, md5="fd15c5fe9md0f6101f4fe8913fd074d9")
+                    result = {"list": [row] if row else []}
             elif action == "upload" and "type" in query:
                 data = b"".join(body) if not isinstance(body, bytes) else body
                 self.assertEqual(len(data), int(headers["Content-Length"]))
@@ -96,10 +111,14 @@ class DriveTests(unittest.TestCase):
                     with self.lock:
                         self.merges.append(blocks)
                 error = self.take_error(self.post_errors)
+                if isinstance(error, BaseException):
+                    raise error
                 if error:
                     status, result = 400, dict(error_code=error)
                 elif action == "upload":
                     self.committed = result = dict(self.meta, path=query["path"])
+                    if self.hide_upload_md5:
+                        result = {k: v for k, v in result.items() if k != "md5"}
                 else:
                     self.committed = result = dict(self.meta, path=query["path"])
             conn.getresponse.return_value = Mock(status=status)
@@ -110,9 +129,58 @@ class DriveTests(unittest.TestCase):
 
     def test_direct_path_and_streaming_body(self):
         self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
-        self.assertEqual(self.calls[2]["path"], self.remote)
+        uploads = [c for c in self.calls if c["method"] == "upload"]
+        self.assertEqual(len(uploads), 1)
+        self.assertEqual(uploads[0]["path"], self.remote)
+
+    def test_existing_identical_file_is_reused_without_upload(self):
+        self.existing = self.meta
+        self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
+        self.assertEqual([c for c in self.calls if c["method"] == "upload"], [])
+        self.assertIsNone(self.committed)
+
+    def test_direct_upload_succeeds_when_response_has_no_md5(self):
+        self.hide_upload_md5 = True
+        self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
+        self.assertEqual(self.committed["path"], self.remote)
+
+    def test_verification_accepts_missing_cloud_md5(self):
+        self.hide_meta_md5 = True
+        self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
+        self.assertEqual(self.committed["path"], self.remote)
+
+    def test_same_size_file_without_cloud_md5_is_reused(self):
+        self.existing = self.meta
+        self.hide_meta_md5 = True
+        self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
+        self.assertEqual([c for c in self.calls if c["method"] == "upload"], [])
+        self.assertIsNone(self.committed)
+
+    def test_missing_file_meta_31066_is_treated_as_absent(self):
+        self.meta_missing_error = True
+        self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
+        self.assertTrue([c for c in self.calls if c["method"] == "upload"])
+        self.assertEqual(self.committed["path"], self.remote)
+
+    def test_masked_cloud_md5_is_ignored_during_verification(self):
+        self.mask_meta_md5 = True
+        self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
+        self.assertEqual(self.committed["path"], self.remote)
+
+    def test_masked_cloud_md5_falls_back_to_size_match(self):
+        self.existing = self.meta
+        self.mask_meta_md5 = True
+        self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
+        self.assertEqual([c for c in self.calls if c["method"] == "upload"], [])
+        self.assertIsNone(self.committed)
+
+    def test_hex_md5_rejects_masked_values(self):
+        self.assertEqual(baidu._hex_md5("ABC" * 10 + "AB"), "abc" * 10 + "ab")
+        self.assertEqual(baidu._hex_md5("fd15c5fe9md0f6101f4fe8913fd074d9"), "")
+        self.assertEqual(baidu._hex_md5(None), "")
 
     def test_conflict_matching_content_reuses_existing(self):
+        self.existing = self.meta
         self.post_errors = [31061]
         self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
         self.assertIsNone(self.committed)
@@ -125,12 +193,24 @@ class DriveTests(unittest.TestCase):
         self.assertTrue(actual.endswith(".7z.lz4"))
 
     @patch.object(baidu, "DIRECT_LIMIT", 100)
-    def test_block_conflict_is_not_treated_as_success(self):
-        self.tmp_errors = [31061] * 4
+    def test_block_conflict_reuses_existing_parts(self):
+        self.tmp_errors = [31061] * 2
         self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
-        self.assertEqual([c.get("type") for c in self.calls if c["method"] == "upload"],
-                         ["tmpfile", "tmpfile", "tmpfile", "tmpfile", None])
-        self.assertIsNotNone(self.committed)
+        uploads = [c for c in self.calls if c["method"] == "upload"]
+        self.assertEqual([c.get("type") for c in uploads], ["tmpfile"] * 2)
+        self.assertEqual(self.parts, [])
+        data = self.local.read_bytes()
+        expected = [hashlib.md5(data[i:i + 500], usedforsecurity=False).hexdigest()
+                    for i in range(0, len(data), 500)]
+        self.assertEqual(self.merges, [expected])
+        self.assertEqual(self.committed["path"], self.remote)
+
+    @patch.object(baidu, "DIRECT_LIMIT", 100)
+    def test_missing_temp_parts_mentions_stoken(self):
+        self.tmp_errors = [31061] * 2
+        self.post_errors = [31079]
+        with self.assertRaisesRegex(baidu.UploadError, "31079.*STOKEN"):
+            self.drive.upload(self.local, self.report)
 
     @patch.object(baidu, "DIRECT_LIMIT", 100)
     def test_merge_conflict_reuses_blocks(self):
@@ -191,14 +271,14 @@ class DriveTests(unittest.TestCase):
     def test_timeout_and_parallel_validation(self):
         self.assertEqual(self.drive.timeout, baidu.DEFAULT_TIMEOUT)
         self.assertEqual(self.drive.parallel, 4)
-        for value in (5, 3601, True, "300"):
+        for value in (5, 86401, True, "300"):
             with self.assertRaisesRegex(ValueError, "超时时间"):
                 baidu.BaiduDrive("test", "/test file", timeout=value)
         for value in (0, 5, True, "2"):
             with self.assertRaisesRegex(ValueError, "并发"):
                 baidu.BaiduDrive("test", "/test file", parallel=value)
-        drive = baidu.BaiduDrive("test", "/test file", timeout=600, parallel=1)
-        self.assertEqual((drive.timeout, drive.parallel), (600, 1))
+        drive = baidu.BaiduDrive("test", "/test file", timeout=86400, parallel=1)
+        self.assertEqual((drive.timeout, drive.parallel), (86400, 1))
 
     def test_configured_timeout_is_passed_to_connections(self):
         drive = baidu.BaiduDrive("test", "/test file", timeout=600)
@@ -239,6 +319,57 @@ class DriveTests(unittest.TestCase):
     def test_non_conflict_error_propagates(self):
         self.post_errors = [31062]
         with self.assertRaisesRegex(baidu.UploadError, "31062"):
+            self.drive.upload(self.local, self.report)
+
+    @patch.object(baidu, "DIRECT_LIMIT", 100)
+    def test_upload_posts_use_dedicated_upload_host(self):
+        self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
+        uploads = [c for c in self.calls if c["method"] == "upload"]
+        self.assertTrue(uploads)
+        self.assertEqual({c["_host"] for c in uploads}, {"c.pcs.baidu.com"})
+        others = [c for c in self.calls if c["method"] != "upload"]
+        self.assertTrue(others)
+        self.assertEqual({c["_host"] for c in others}, {"pcs.baidu.com"})
+
+    @patch.object(baidu.time, "sleep", lambda *_: None)
+    def test_control_call_retries_and_recovers(self):
+        outcomes = [ConnectionResetError(10054, "远程主机强迫关闭了一个现有的连接"),
+                    {"quota": 10, "used": 4}]
+
+        def flaky(method, **kwargs):
+            item = outcomes.pop(0)
+            if isinstance(item, BaseException):
+                raise item
+            return item
+
+        with patch.object(self.drive, "_request", side_effect=flaky):
+            self.assertEqual(self.drive.check(), 6)
+
+    @patch.object(baidu.time, "sleep", lambda *_: None)
+    def test_control_call_reports_stage_after_retries(self):
+        seen = []
+
+        def fail(method, **kwargs):
+            seen.append(method)
+            raise ConnectionResetError(10054, "远程主机强迫关闭了一个现有的连接")
+
+        with patch.object(self.drive, "_request", side_effect=fail):
+            with self.assertRaisesRegex(baidu.UploadError, "读取网盘容量失败.*10054"):
+                self.drive.check()
+        self.assertEqual(seen, ["info"] * 3)
+
+    @patch.object(baidu.time, "sleep", lambda *_: None)
+    @patch.object(baidu, "DIRECT_LIMIT", 100)
+    def test_merge_reset_recovers_on_retry(self):
+        self.post_errors = [ConnectionResetError(10054, "reset")]
+        self.assertEqual(self.drive.upload(self.local, self.report), self.remote)
+        self.assertIsNotNone(self.committed)
+
+    @patch.object(baidu.time, "sleep", lambda *_: None)
+    @patch.object(baidu, "DIRECT_LIMIT", 100)
+    def test_merge_reset_is_wrapped_after_retries(self):
+        self.post_errors = [ConnectionResetError(10054, "reset")] * 3
+        with self.assertRaisesRegex(baidu.UploadError, "合并网盘分片失败.*10054"):
             self.drive.upload(self.local, self.report)
 
     def test_remote_name_preserves_extension_and_does_not_rename_local(self):

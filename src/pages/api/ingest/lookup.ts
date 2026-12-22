@@ -8,7 +8,7 @@ export const prerender = false;
 /**
  * 采集工具的站点资料查询：GET /api/ingest/lookup?q=关键词
  *
- * 鉴权与入库端点一致（`x-ingest-token`，fail-closed）。
+ * 鉴权与入库端点一致（Bearer / X-API-Key / X-Ingest-Token，fail-closed）。
  * 返回现有的 Coser / 作品 / 角色，供工具侧下拉建议与去重填写。
  */
 export async function GET(context: APIContext): Promise<Response> {

@@ -45,7 +45,13 @@ class ReviewSite:
             except ValueError:
                 raise RuntimeError(f"网站 {action} 接口响应异常（HTTP {response.status}）") from None
             if response.status != 200 or not result.get("ok"):
-                raise RuntimeError(result.get("message") or f"网站响应 HTTP {response.status}")
+                message = result.get("message") or f"网站响应 HTTP {response.status}"
+                if response.status == 401 or message == "未授权":
+                    raise RuntimeError(
+                        "网站拒绝访问（未授权）：请核对「采集密钥」与网站后台配置的 ingest_token 是否一致；"
+                        "网站端未配置采集密钥时也会一律返回未授权"
+                    )
+                raise RuntimeError(message)
             return result
         finally:
             conn.close()

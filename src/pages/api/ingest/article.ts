@@ -9,7 +9,7 @@ export const prerender = false;
 /**
  * 采集工具入库端点：POST /api/ingest/article
  *
- * 鉴权：请求头 `x-ingest-token`（或 body.token），与 configs 表里的 ingest_token 比对。
+ * 鉴权：请求头 `Authorization: Bearer <key>`、`X-API-Key` 或 `X-Ingest-Token`（也兼容 body.token），与 configs 表里的 ingest_token 比对。
  * 未配置密钥时一律拒绝。
  *
  * 幂等：分类 / 作品 / 角色已存在则复用；同标题同分类的文章已存在则更新。

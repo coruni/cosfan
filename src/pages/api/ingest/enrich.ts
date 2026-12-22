@@ -10,7 +10,7 @@ export const prerender = false;
  *   ?type=character&work=原神&name=甘雨  → Bangumi 百科（动画/游戏/书籍/三次元）+ AniList 兜底
  *   ?type=coser&name=@handle | 名字 | 微博/X 主页链接  → X / 微博
  *
- * 鉴权与入库端点一致（x-ingest-token）。
+ * 鉴权与入库端点一致（Bearer / X-API-Key / X-Ingest-Token 任选其一）。
  */
 export async function GET(context: APIContext): Promise<Response> {
   if (!(await isIngestAuthorized(context.request))) {

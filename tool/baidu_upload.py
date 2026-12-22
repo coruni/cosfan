@@ -14,6 +14,10 @@ from urllib.parse import urlencode
 
 _UPLOAD_LOCK = threading.Lock()
 BLOCK = 8 * 1024 * 1024
+API_HOST = "pcs.baidu.com"
+# Baidu's dedicated upload frontend; large POSTs through the general API host
+# are more likely to be reset by the gateway.
+UPLOAD_HOST = "c.pcs.baidu.com"
 # Baidu accepts up to 32 MB per part (super members) and allows 4 concurrent
 # parts per file. Use the largest part for chunked uploads and saturate the
 # concurrency limit so large files finish in as few round trips as possible.
@@ -22,7 +26,7 @@ MIN_BLOCK = 4 * 1024 * 1024
 PARALLEL = 4
 DEFAULT_TIMEOUT = 300
 MIN_TIMEOUT = 10
-MAX_TIMEOUT = 3600
+MAX_TIMEOUT = 86400
 MAX_ATTEMPTS = 4
 # Files above this size are always uploaded as chunks so a dropped connection
 # only retries one part instead of restarting the whole transfer.
@@ -63,8 +67,28 @@ class UploadError(RuntimeError):
     pass
 
 
+class RemoteMissing(UploadError):
+    """PCS 31066: the queried path does not exist on the drive."""
+
+
 class RemoteConflict(UploadError):
-    """PCS 31061 may refer to a temporary block or the final destination."""
+    """PCS 31061 ("file already exists").
+
+    For ``type=tmpfile`` uploads the temp store is content-addressed: the same
+    bytes always map to the same block MD5, so re-uploading a part left over
+    from an earlier (interrupted) attempt always reports 31061.  For
+    ``createsuperfile``/direct uploads it means the destination path exists.
+    """
+
+
+def _hex_md5(value):
+    """Return a usable 32-char hex MD5, or '' for empty/masked values.
+
+    Baidu PCS sometimes returns a non-hex placeholder for whole-file md5 (e.g.
+    ``fd15c5fe9md0f6...``), which must not be compared with the local digest.
+    """
+    value = str(value or "").lower()
+    return value if re.fullmatch(r"[0-9a-f]{32}", value) else ""
 
 
 def _network_reason(exc):
@@ -148,7 +172,8 @@ class BaiduDrive:
         elif data is not None:
             headers["Content-Type"] = "application/x-www-form-urlencoded"
             body = urlencode({"param": json.dumps(data)}).encode()
-        conn = http.client.HTTPSConnection("pcs.baidu.com", timeout=self.timeout)
+        conn = http.client.HTTPSConnection(
+            UPLOAD_HOST if method == "upload" else API_HOST, timeout=self.timeout)
         try:
             conn.request("GET" if body is None else "POST", url, body, headers)
             response = conn.getresponse()
@@ -167,13 +192,37 @@ class BaiduDrive:
             if code == 31061:
                 stage = "临时分片" if params.get("type") == "tmpfile" else "目标文件"
                 raise RemoteConflict(f"网盘 {method} {stage}已存在（HTTP {response.status}，错误码 31061）")
+            if code == 31079:
+                raise UploadError(
+                    "合并网盘分片失败：网盘未找到对应的临时分片（错误码 31079）。"
+                    "常见原因是 Cookie 缺少或已过期的 STOKEN，请重新获取包含 BDUSS 和 STOKEN 的 Cookie 后重试"
+                )
+            if code == 31066:
+                raise RemoteMissing(f"网盘 {method} 未找到文件（错误码 31066）")
+            if code in (31041, 31042, 31045):
+                raise UploadError(
+                    f"百度网盘登录状态无效（错误码 {code}），请重新获取包含 BDUSS 和 STOKEN 的 Cookie"
+                )
             if code or response.status != 200:
                 raise UploadError(f"网盘 {method} 失败（HTTP {response.status}，错误码 {code}），请检查授权、空间和目录")
             return result
         finally:
             conn.close()
 
-    def _web(self, path, fields=None):
+    def _control(self, label, method, **kwargs):
+        """Run a small idempotent API call with retries and a stage label."""
+        for attempt in range(3):
+            try:
+                return self._request(method, **kwargs)
+            except (OSError, http.client.HTTPException) as exc:
+                if attempt == 2:
+                    raise UploadError(
+                        f"{label}失败：{_network_reason(exc)}（{exc}）。"
+                        "已自动重试 3 次；请检查代理/VPN、防火墙或网络能否正常访问百度网盘"
+                    ) from exc
+                time.sleep(2 ** attempt)
+
+    def _web_once(self, path, fields=None):
         headers = {"Cookie": self._cookie, "Referer": "https://pan.baidu.com/disk/main",
                    "User-Agent": "Mozilla/5.0", "Accept": "application/json"}
         body = None
@@ -195,9 +244,19 @@ class BaiduDrive:
         finally:
             conn.close()
 
+    def _web(self, path, fields=None):
+        for attempt in range(3):
+            try:
+                return self._web_once(path, fields)
+            except (OSError, http.client.HTTPException) as exc:
+                if attempt == 2:
+                    raise UploadError(f"百度分享请求失败：{_network_reason(exc)}（{exc}）") from exc
+                time.sleep(2 ** attempt)
+
     def share(self, remote, size):
         with _UPLOAD_LOCK:
-            rows = self._request("meta", data={"list": [{"path": remote}]}).get("list") or []
+            rows = self._control("读取分享文件信息", "meta",
+                                 data={"list": [{"path": remote}]}).get("list") or []
             if not rows or rows[0].get("path") != remote or int(rows[0].get("size", -1)) != size:
                 raise UploadError("未找到匹配的网盘成品")
             info = self._web("/api/gettemplatevariable?" + urlencode({
@@ -220,14 +279,12 @@ class BaiduDrive:
                     "extractionCode": code}
 
     def check(self):
-        info = self._request("info")
-        if not info.get("quota"):
+        result = self._control("读取网盘容量", "info")
+        if not result.get("quota"):
             raise UploadError("无法读取百度网盘容量，请更新授权")
-        return max(0, int(info["quota"]) - int(info["used"]))
+        return max(0, int(result["quota"]) - int(result["used"]))
 
     def _direct(self, local, size, remote, report):
-        digest = hashlib.md5(usedforsecurity=False)
-
         def blocks():
             with local.open("rb") as stream:
                 remaining = size
@@ -235,15 +292,14 @@ class BaiduDrive:
                     block = stream.read(min(1024**2, remaining))
                     if not block:
                         raise UploadError("上传期间本地文件被截断")
-                    digest.update(block)
                     remaining -= len(block)
                     yield block
                     report(f"{local.name}  {1 - remaining / size:.1%}")
 
-        result = self._request("upload", path=remote, ondup="newcopy", source=(size, blocks()))
-        if str(result.get("md5", "")).lower() != digest.hexdigest():
-            raise UploadError("上传数据校验失败")
-        return result
+        try:
+            return self._request("upload", path=remote, ondup="newcopy", source=(size, blocks()))
+        except (OSError, http.client.HTTPException) as exc:
+            raise UploadError(f"整包直传失败：{_network_reason(exc)}（{exc}）") from exc
 
     def _parts(self, local, size, report):
         block = _block_size(size, self.block_size)
@@ -280,14 +336,18 @@ class BaiduDrive:
                 raise UploadError("上传期间本地文件被截断")
             digest = hashlib.md5(data, usedforsecurity=False).hexdigest()
             attempt = 0
+            result = None
             while True:
                 try:
                     result = self._request("upload", chunk=data, type="tmpfile")
                     break
                 except RemoteConflict:
-                    if attempt:
-                        raise
-                    report(f"{local.name}  临时分片冲突，换用新名称重试")
+                    # Temp blocks are addressed by their content MD5, not by a
+                    # client supplied name: 31061 means this exact part is
+                    # already stored (e.g. left over from an interrupted run),
+                    # so reuse it instead of re-uploading the same bytes.
+                    report(f"{local.name}  分片已存在于网盘，直接复用")
+                    break
                 except (OSError, http.client.HTTPException):
                     if length > split_floor and attempt >= 1:
                         half = length // 2
@@ -298,7 +358,7 @@ class BaiduDrive:
                         raise
                     time.sleep(min(2 ** attempt, 8))
                 attempt += 1
-            if str(result.get("md5", "")).lower() != digest:
+            if result is not None and str(result.get("md5", "")).lower() != digest:
                 raise UploadError("上传分片校验失败")
             nonlocal done
             with lock:
@@ -319,19 +379,36 @@ class BaiduDrive:
                 raise
         return [digest for group in groups for digest in group]
 
-    def _matching_file(self, remote, local, size):
-        rows = self._request("meta", data={"list": [{"path": remote}]}).get("list") or []
-        if not rows:
-            return None
-        row = rows[0]
-        if (row.get("path") != remote or row.get("isdir") or
-                int(row.get("size", -1)) != size or not row.get("md5")):
-            return None
+    def _local_md5(self, local):
         digest = hashlib.md5(usedforsecurity=False)
         with local.open("rb") as stream:
             while block := stream.read(BLOCK):
                 digest.update(block)
-        return row if row["md5"].lower() == digest.hexdigest() else None
+        return digest.hexdigest()
+
+    def _matching_file(self, remote, local, size, digest=None, report=None):
+        try:
+            rows = self._control("核对云端文件", "meta",
+                                 data={"list": [{"path": remote}]}).get("list") or []
+        except RemoteMissing:
+            return None
+        if not rows or not rows[0]:
+            return None
+        row = rows[0]
+        if (row.get("path") != remote or row.get("isdir") or
+                int(row.get("size", -1)) != size):
+            return None
+        cloud_md5 = _hex_md5(row.get("md5"))
+        if not cloud_md5:
+            # Baidu sometimes omits md5 (or returns a masked placeholder) in
+            # meta responses; same name + same size is the best signal
+            # available, otherwise every retry re-uploads and creates another
+            # timestamped copy.
+            if report:
+                report("云端未返回有效 MD5，按文件名和大小确认已有文件")
+            return row
+        digest = digest or self._local_md5(local)
+        return row if cloud_md5 == digest else None
 
     def upload(self, local, report):
         local = Path(local)
@@ -344,64 +421,87 @@ class BaiduDrive:
                 raise UploadError("网盘剩余空间不足")
             for folder in [*reversed(self.directory.parents), self.directory]:
                 if folder != PurePosixPath("/"):
-                    self._request("mkdir", path=str(folder))
+                    self._control("创建网盘目录", "mkdir", path=str(folder))
             name = remote_filename(local.name)
             remote = str(self.directory / name)
             if name != local.name:
                 report(f"网盘文件名已规范为 {name}")
-            hashes = None
-            if size > DIRECT_LIMIT:
-                report(f"开始分片上传 {local.name}")
-                try:
-                    hashes = self._parts(local, size, report)
-                except RemoteConflict:
-                    if size > DIRECT_FALLBACK_LIMIT:
-                        raise RemoteConflict("网盘临时分片冲突（31061），文件过大无法改用整包直传，已保留本地成品")
-                    report("临时分片冲突（31061），切换为整包直传")
 
             def check_local():
                 after = local.stat()
                 if (after.st_size, after.st_mtime_ns) != (size, before.st_mtime_ns):
                     raise UploadError("上传期间本地文件发生变化")
 
-            def finish(target):
-                check_local()
-                if hashes is None:
-                    report(f"开始整包直传 {target}")
-                    return self._direct(local, size, target, report)
-                return self._request("createsuperfile", path=target, ondup="newcopy",
-                                     data={"block_list": hashes})
+            digest = self._local_md5(local)
+            hashes = None
+            # A retry after a transfer/verification failure often finds the file
+            # already in place; reuse it instead of uploading the same bytes again.
+            result = self._matching_file(remote, local, size, digest, report)
+            if result:
+                report("云端已有同名且内容一致的文件，直接复用")
+            else:
+                if size > DIRECT_LIMIT:
+                    report(f"开始分片上传 {local.name}")
+                    try:
+                        hashes = self._parts(local, size, report)
+                    except RemoteConflict:
+                        if size > DIRECT_FALLBACK_LIMIT:
+                            raise RemoteConflict("网盘临时分片冲突（31061），文件过大无法改用整包直传，已保留本地成品")
+                        report("临时分片冲突（31061），切换为整包直传")
 
-            try:
-                result = finish(remote)
-            except RemoteConflict:
-                report("网盘存在同名文件，正在核对大小和 MD5")
-                result = self._matching_file(remote, local, size)
-                if result:
-                    report("云端文件与本地一致，复用已有文件")
-                else:
-                    target = str(self.directory / remote_filename(local.name, secrets.token_hex(4)))
-                    report(f"同名文件内容不一致或无法确认，另存为 {target}")
-                    result = finish(target)
+                def finish(target):
+                    check_local()
+                    if hashes is None:
+                        report(f"开始整包直传 {target}")
+                        return self._direct(local, size, target, report)
+                    return self._control("合并网盘分片", "createsuperfile", path=target, ondup="newcopy",
+                                         data={"block_list": hashes})
+
+                try:
+                    result = finish(remote)
+                except RemoteConflict:
+                    report("网盘存在同名文件，正在核对大小和 MD5")
+                    result = self._matching_file(remote, local, size, digest, report)
+                    if result:
+                        report("云端文件与本地一致，复用已有文件")
+                    else:
+                        target = str(self.directory / remote_filename(local.name, secrets.token_hex(4)))
+                        report(f"同名文件内容不一致或无法确认，另存为 {target}")
+                        result = finish(target)
             check_local()
             actual = result.get("path")
             if not actual or PurePosixPath(actual).parent != self.directory:
                 raise UploadError("未能确认网盘目标路径")
             report(f"正在校验 {actual}")
-            for delay in (0, 1, 2):
+            problem = "未能获取云端元数据"
+            for delay in (0, 1, 2, 4):
                 if delay:
                     time.sleep(delay)
                 try:
                     meta = self._request("meta", data={"list": [{"path": actual}]}).get("list") or []
-                except (UploadError, OSError, http.client.HTTPException):
-                    if delay == 2:
-                        raise
+                except (UploadError, OSError, http.client.HTTPException) as exc:
+                    problem = f"读取云端信息失败：{_network_reason(exc) if not isinstance(exc, UploadError) else exc}"
                     continue
-                if not meta or meta[0].get("path") != actual or int(meta[0].get("size", -1)) != size:
+                row = meta[0] if meta else None
+                if not row:
+                    problem = f"云端未找到 {actual}"
                     continue
-                if result.get("fs_id") and str(meta[0].get("fs_id")) != str(result["fs_id"]):
+                if row.get("path") != actual:
+                    problem = f"云端路径不一致（返回 {row.get('path')}）"
                     continue
-                if result.get("md5") and meta[0].get("md5") and result["md5"].lower() != meta[0]["md5"].lower():
+                if int(row.get("size", -1)) != size:
+                    problem = f"云端大小不一致（云端 {row.get('size')}，本地 {size}）"
                     continue
+                cloud_md5 = _hex_md5(row.get("md5"))
+                if cloud_md5 and cloud_md5 != digest:
+                    # The cloud metadata is authoritative, but an absent md5 is
+                    # common on current PCS responses and must not fail the upload.
+                    problem = f"云端 MD5 不一致（云端 {cloud_md5}，本地 {digest}）"
+                    continue
+                if result.get("fs_id") and row.get("fs_id") and str(row["fs_id"]) != str(result["fs_id"]):
+                    problem = "云端 fs_id 与上传结果不一致"
+                    continue
+                if not cloud_md5:
+                    report("云端未返回有效 MD5，已按路径和大小完成校验")
                 return actual
-            raise UploadError("网盘文件信息校验失败，请检查云端文件")
+            raise UploadError(f"网盘文件信息校验失败（{problem}），请检查云端文件")

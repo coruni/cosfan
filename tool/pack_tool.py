@@ -37,12 +37,12 @@ from pathlib import Path, PurePosixPath
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 if __package__:
-    from .baidu_upload import BaiduDrive
+    from .baidu_upload import BaiduDrive, MAX_TIMEOUT, MIN_TIMEOUT
     from .site_publish import Delivery, ReviewSite
     from .processing_history import PendingUpload, history, packable, pending_outputs, run_once, uploaded
     from .archive_volumes import discover_volumes, input_key, volume_member
 else:
-    from baidu_upload import BaiduDrive
+    from baidu_upload import BaiduDrive, MAX_TIMEOUT, MIN_TIMEOUT
     from site_publish import Delivery, ReviewSite
     from processing_history import PendingUpload, history, packable, pending_outputs, run_once, uploaded
     from archive_volumes import discover_volumes, input_key, volume_member
@@ -1207,8 +1207,8 @@ class App:
         net_row = ttk.Frame(tab)
         net_row.pack(fill="x", pady=(4, 0))
         ttk.Label(net_row, text="超时 (秒)").pack(side="left")
-        ttk.Spinbox(net_row, textvariable=self.var_upload_timeout, from_=10, to=3600,
-                    increment=30, width=6).pack(side="left", padx=5)
+        ttk.Spinbox(net_row, textvariable=self.var_upload_timeout, from_=MIN_TIMEOUT, to=MAX_TIMEOUT,
+                    increment=300, width=7).pack(side="left", padx=5)
         ttk.Label(net_row, text="并发连接").pack(side="left", padx=(10, 0))
         ttk.Combobox(net_row, textvariable=self.var_upload_parallel, width=4,
                      values=("4", "3", "2", "1"), state="readonly").pack(side="left", padx=5)
@@ -1239,9 +1239,9 @@ class App:
         try:
             timeout = float(timeout_raw) if timeout_raw else None
         except ValueError:
-            raise ValueError("超时时间需为 10-3600 之间的数字（秒）") from None
-        if timeout is not None and not 10 <= timeout <= 3600:
-            raise ValueError("超时时间需在 10-3600 秒之间")
+            raise ValueError(f"超时时间需为 {MIN_TIMEOUT}-{MAX_TIMEOUT} 之间的数字（秒）") from None
+        if timeout is not None and not MIN_TIMEOUT <= timeout <= MAX_TIMEOUT:
+            raise ValueError(f"超时时间需在 {MIN_TIMEOUT}-{MAX_TIMEOUT} 秒之间")
         parallel_raw = self.var_upload_parallel.get().strip()
         try:
             parallel = int(parallel_raw) if parallel_raw else None
@@ -1272,7 +1272,10 @@ class App:
         self.var_upload_pct.set(f"{pct:.0f}%")
 
     def _upload_progress(self, message, entry=None):
-        self.q.put(("upload_progress", (message, upload_percent(message), entry)))
+        pct = upload_percent(message)
+        if pct is None and message:
+            self._log(message)
+        self.q.put(("upload_progress", (message, pct, entry)))
 
     def _baidu_action(self, retry=False):
         if self.baidu_busy:

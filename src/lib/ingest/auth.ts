@@ -39,6 +39,16 @@ export function invalidateIngestToken(): void {
  * 故意 fail-closed：站点没配置密钥时一律拒绝，
  * 否则任何知道路径的人都能往站里灌文章。
  */
+/** 支持三种常见的 key 携带方式，任选其一即可。 */
+function requestToken(request: Request, body?: Record<string, unknown>): string {
+  const authorization = (request.headers.get('authorization') ?? '').trim();
+  const bearer = /^Bearer\s+(.+)$/i.exec(authorization);
+  if (bearer) return bearer[1].trim();
+  const fromHeader = request.headers.get('x-api-key') ?? request.headers.get('x-ingest-token') ?? '';
+  if (fromHeader.trim()) return fromHeader.trim();
+  return typeof body?.token === 'string' ? body.token.trim() : '';
+}
+
 export async function isIngestAuthorized(
   request: Request,
   body?: Record<string, unknown>,
@@ -46,9 +56,9 @@ export async function isIngestAuthorized(
   const configured = await readIngestToken();
   if (!configured) return false;
 
-  const header = request.headers.get('x-ingest-token') ?? '';
-  const fromBody = typeof body?.token === 'string' ? body.token : '';
-  const provided = (header || fromBody).trim();
+  // 依次接受 Authorization: Bearer <key>、X-API-Key: <key>、
+  // X-Ingest-Token: <key>（文章接口兼容 body.token），任选其一。
+  const provided = requestToken(request, body);
   if (!provided) return false;
 
   const a = Buffer.from(provided);
