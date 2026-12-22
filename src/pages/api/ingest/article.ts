@@ -40,6 +40,8 @@ export async function POST(context: APIContext): Promise<Response> {
       status: result.status,
       coserName: result.coserName,
       coserFallback: result.coserFallback,
+      workName: result.workName,
+      characterName: result.characterName,
       entities: result.entities,
     });
   } catch (error) {

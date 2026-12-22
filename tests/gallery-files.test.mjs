@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { matchTitleName, matchTitleRelations } from '../src/lib/article-title.ts';
+import { findTitleMatches } from '../src/lib/db/article-title.ts';
+import { matchTitleName, matchTitleRelations, normalizeNewArticleTitle } from '../src/lib/article-title.ts';
 import { captureGalleryDrop, galleryUploadBatches, orderGalleryFiles } from '../src/scripts/gallery-files.ts';
 
 const image = name => new File(['image'], name, { type: 'image/png' });
@@ -69,4 +70,20 @@ test('upload batches maintain the supplied order', () => {
   const batches = [...galleryUploadBatches(files)];
   assert.deepEqual(batches.map(batch => batch.length), [36, 36, 1]);
   assert.deepEqual(batches.flat(), files);
+});
+
+test('tool titles normalize separators and select the character within the matched work', async () => {
+  const title = normalizeNewArticleTitle('___小雨_  _星空＿白__雪__');
+  assert.equal(title, '小雨 星空 白 雪');
+  const rows = [
+    { kind: 'work', id: '10', name: '星空' },
+    { kind: 'character', id: '11', name: '白_雪', workId: '10', workName: '星空' },
+    { kind: 'character', id: '12', name: '白 雪', workId: '20', workName: '海洋' },
+  ];
+  const db = { $queryRaw: async () => rows };
+  const match = await findTitleMatches(db, title, '', true);
+  assert.equal(match.work.id, '10');
+  assert.equal(match.character.id, '11');
+  assert.equal((await findTitleMatches(db, '白 雪', '', true)).character, undefined);
+  assert.equal((await findTitleMatches(db, '星空', '', true)).character, undefined);
 });

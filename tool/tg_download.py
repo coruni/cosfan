@@ -607,7 +607,18 @@ class TGClient:
         cache = {}
         folders = {}
         sources = {}
+        def retry_target(path):
+            row = batch.db.execute("SELECT chat, message FROM downloads WHERE path=?", (str(path),)).fetchone()
+            if not row:
+                raise ValueError(f"找不到下载记录 {path}")
+            return row
+
         for link in links:
+            if isinstance(link, Path):
+                chat, mid = retry_target(link)
+                folders[chat] = link.parent
+                sources[chat, mid] = chat
+                continue
             info = parse_tg_link(link)
             target = info["entity"]
             if isinstance(target, str):
@@ -645,6 +656,16 @@ class TGClient:
             listed = {}
 
             async def handle_request(action, selection):
+                if action == "retry":
+                    for path in selection:
+                        chat, mid = retry_target(path)
+                        if chat not in folders:
+                            raise ValueError("文件不属于当前监听频道，请停止监听后重试")
+                        msg = await call(lambda: client.get_messages(chat, ids=mid))
+                        if not msg:
+                            raise ValueError(f"原消息已删除 {mid}")
+                        await enqueue(chat, msg)
+                    return
                 if action == "download":
                     pending = {}
                     for chat, mid in selection:

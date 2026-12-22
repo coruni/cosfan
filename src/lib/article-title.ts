@@ -1,5 +1,5 @@
 export function normalizeNewArticleTitle(title: string): string {
-  return title.replace(/_+/g, ' ').trim();
+  return title.replace(/[\s_＿]+/gu, ' ').trim();
 }
 
 /** 同一位置的长名字优先，多人或重名时交给用户选择。 */

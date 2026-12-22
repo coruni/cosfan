@@ -3,12 +3,21 @@ import hashlib
 import http.client
 import json
 import os
+import re
 from pathlib import Path
 import secrets
 import threading
 from urllib.parse import urlsplit
 
 _SUBMIT = threading.Lock()
+_RECEIPT_LOCKS = [threading.Lock() for _ in range(32)]
+
+
+def article_title(value):
+    title = re.sub(r"[\s_＿]+", " ", value).strip()[:200].rstrip()
+    if not title:
+        raise ValueError("去除下划线后标题为空，请检查文件名")
+    return title
 
 
 class ReviewSite:
@@ -41,10 +50,14 @@ class ReviewSite:
         finally:
             conn.close()
 
-    def submit(self, title, images, share, report):
+    def submit(self, title, images, share, report, *, urls=None, checkpoint=None):
+        original = title[:200]
+        title = article_title(title)
         images = [p for p in images if Path(p).suffix.lower() != ".gif"]
-        urls = []
+        urls = [] if urls is None else urls
         for index, filename in enumerate(images, 1):
+            if index <= len(urls):
+                continue
             report(f"上传待审图集 {index}/{len(images)}")
             boundary = secrets.token_hex(16)
             body = (f'--{boundary}\r\nContent-Disposition: form-data; name="file"; '
@@ -52,27 +65,55 @@ class ReviewSite:
             body += Path(filename).read_bytes() + f"\r\n--{boundary}--\r\n".encode()
             result = self.post("upload", body, f"multipart/form-data; boundary={boundary}")
             urls.append(result["url"])
+            if checkpoint:
+                checkpoint()
         payload = {"title": title, "status": "PENDING", "downloads": [share], "images": urls}
+        if original != title:
+            payload["sourceTitle"] = original
+        report("正在提交待审文章")
         result = self.post("article", json.dumps(payload).encode(), "application/json")
         if result.get("status") != "PENDING" or not result.get("id"):
             raise RuntimeError("网站未确认待审状态，请核对网站版本与后台记录")
         fallback = "（未识别，使用首位）" if result.get("coserFallback") else ""
-        return f"文章 #{result['id']} 已提交待审，Coser {result.get('coserName', '')}{fallback}"
+        work = result.get("workName") or "未匹配"
+        character = result.get("characterName") or "待人工核对"
+        return (f"文章 #{result['id']} 已提交待审，Coser {result.get('coserName', '')}{fallback}，"
+                f"作品 {work}，角色 {character}")
 
 
 class Delivery:
-    def __init__(self, drive, site, state_dir):
+    def __init__(self, drive, site, state_dir, *, directory=None):
         self.drive = drive
         self.site = site
-        self.directory = drive.directory
+        self.directory = drive.directory if drive else directory
         self.state_dir = state_dir / "deliveries"
 
-    def send(self, archive, title, images, report, retry=False):
+    @staticmethod
+    def receipt_name(archive, directory):
         archive = Path(archive).resolve()
         stat = archive.stat()
-        identity = [str(archive), stat.st_size, stat.st_mtime_ns, str(self.directory)]
-        key = hashlib.sha256(json.dumps(identity).encode()).hexdigest()
-        receipt = self.state_dir / (key + ".json")
+        identity = [str(archive), stat.st_size, stat.st_mtime_ns, str(directory)]
+        return hashlib.sha256(json.dumps(identity).encode()).hexdigest() + ".json"
+
+    @staticmethod
+    def next_stage(record):
+        if not record.get("remote"):
+            return "网盘上传"
+        if not record.get("share"):
+            return "创建分享" if record.get("site", True) else "确认上传"
+        if len(record.get("urls", [])) < len(record.get("images", [])):
+            return "图集上传"
+        return "文章投稿" if not record.get("submitted") else "确认投稿"
+
+    def send(self, archive, title, images, report, retry=False, require_receipt=False):
+        archive = Path(archive).resolve()
+        receipt = self.state_dir / self.receipt_name(archive, self.directory)
+        with _RECEIPT_LOCKS[int(receipt.name[:2], 16) % len(_RECEIPT_LOCKS)]:
+            return self._send(receipt, archive, title, images, report, retry, require_receipt)
+
+    def _send(self, receipt, archive, title, images, report, retry, require_receipt):
+        site = self.site.endpoint.geturl().rstrip("/") if self.site else ""
+        stat = archive.stat()
 
         def save():
             tmp = receipt.with_suffix(".tmp")
@@ -83,21 +124,35 @@ class Delivery:
         self.state_dir.mkdir(mode=0o700, parents=True, exist_ok=True)
         if retry and receipt.exists():
             record = json.loads(receipt.read_text(encoding="utf8"))
+            if record.get("site") and record["site"] != site:
+                raise RuntimeError("请启用自动投稿并恢复此任务原来的网站地址")
+            if record.get("share") and not self.site:
+                raise RuntimeError("此任务尚需投稿，请启用自动投稿")
+            if "site" not in record:
+                record["site"] = site
+                save()
+        elif require_receipt:
+            raise RuntimeError("找不到原上传记录，请检查成品是否被修改、网盘目录是否与原任务一致")
         else:
-            record = {"title": title[:200], "images": [str(p) for p in images[:300]]}
+            record = {"title": title, "images": [str(p) for p in images[:300]], "site": site}
             save()
+        if not self.drive and not record.get("share"):
+            raise RuntimeError("需要网盘授权才能继续上传或分享")
         if not record.get("remote"):
+            report("正在上传百度网盘")
             record["remote"] = self.drive.upload(archive, report)
             save()
         report(f"百度网盘已校验 {record['remote']}")
-        if self.site:
+        if self.site and (record.get("site") or not require_receipt):
             with _SUBMIT:
                 if not record.get("share"):
                     report("正在创建百度网盘永久分享")
                     record["share"] = self.drive.share(record["remote"], stat.st_size)
                     save()
                 if not record.get("submitted"):
-                    record["submitted"] = self.site.submit(record["title"], record["images"], record["share"], report)
+                    record["submitted"] = self.site.submit(
+                        record["title"], record["images"], record["share"], report,
+                        urls=record.setdefault("urls", []), checkpoint=save)
                     save()
                 return record["submitted"]
         return f"上传完成 {record['remote']}"

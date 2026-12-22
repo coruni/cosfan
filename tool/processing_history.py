@@ -70,7 +70,7 @@ def run_once(directory, paths, operation, log, heavy_lock, strip):
             db.executemany("INSERT OR REPLACE INTO sources VALUES (?,?,?,?)", sources)
         previous = db.execute("SELECT status, output FROM jobs WHERE digest=?", (key,)).fetchone()
         if previous and previous[0] == "待重试上传":
-            raise PendingUpload(f"已有成品，请在百度网盘页重试 {previous[1]}", previous[1])
+            raise PendingUpload(f"已有成品，请在队列中重试 {previous[1]}", previous[1])
         if previous and previous[0] == "已处理":
             log(f"[跳过] 内容相同，已处理 {previous[1]}")
             return Path(previous[1])
@@ -108,3 +108,10 @@ def uploaded(directory, output):
     with history(directory) as db, db:
         db.execute("""UPDATE jobs SET status='已处理', updated=datetime('now','localtime')
                       WHERE output=? AND status='待重试上传'""", (str(output),))
+
+
+def pending_outputs(directory):
+    """One queue item per failed archive, including jobs made before queue retries."""
+    with history(directory) as db:
+        return db.execute("""SELECT MIN(path), output FROM sources JOIN jobs USING(digest)
+                             WHERE status='待重试上传' GROUP BY output""").fetchall()

@@ -25,25 +25,26 @@ import os
 import re
 import json
 import queue
+import sqlite3
 import shutil
 import tempfile
 import subprocess
 import threading
 import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
-from pathlib import Path
+from pathlib import Path, PurePosixPath
 
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 if __package__:
     from .baidu_upload import BaiduDrive
     from .site_publish import Delivery, ReviewSite
-    from .processing_history import PendingUpload, history, packable, run_once, uploaded
+    from .processing_history import PendingUpload, history, packable, pending_outputs, run_once, uploaded
     from .archive_volumes import discover_volumes, input_key, volume_member
 else:
     from baidu_upload import BaiduDrive
     from site_publish import Delivery, ReviewSite
-    from processing_history import PendingUpload, history, packable, run_once, uploaded
+    from processing_history import PendingUpload, history, packable, pending_outputs, run_once, uploaded
     from archive_volumes import discover_volumes, input_key, volume_member
 
 try:
@@ -691,7 +692,7 @@ def _process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
             title = volumes.name if volumes else (Path(entry).name if Path(entry).is_dir() else Path(entry).stem)
             result = drive.send(out, title, previews, upload_progress)
         except Exception as exc:
-            detail = f"上传或投稿失败，保留原件和成品 {out}。可在百度网盘页重试。{exc}"
+            detail = f"上传或投稿失败，保留原件和成品 {out}。请在队列中重试失败步骤。{exc}"
             upload_progress(detail)
             raise PendingUpload(detail, out) from exc
         log(result)
@@ -737,6 +738,9 @@ class App:
         self.tg_entries = set()
         self.transfers = {}
         self.pack_states = {}
+        self.pending = {}
+        self.retrying = set()
+        self.dismissed = set()
         self.config_file = config_path()
         self._config_after = None
         self._config_ready = False
@@ -802,7 +806,8 @@ class App:
             if isinstance(data.get("tg_entries"), list):
                 self.tg_entries = {item for item in data["tg_entries"] if isinstance(item, str)}
             self.entries = [str(item) for item in entries if isinstance(item, str)]
-            self._sync_list()
+        self._restore_failures(data)
+        self._sync_list()
         self._config_ready = True
 
     def _bind_config_persistence(self):
@@ -864,6 +869,11 @@ class App:
             },
             "tg_links": self.txt_tg_links.get("1.0", "end-1c"),
             "entries": list(self.entries),
+            "pending": self.pending,
+            "dismissed": sorted(self.dismissed),
+            "failed": [entry for entry in self.entries if self.pack_states.get(entry) == "处理失败"],
+            "failed_downloads": [e for e, state in self.transfers.items()
+                                 if state in ("下载失败", "下载中断")],
             "tg_entries": sorted(self.tg_entries.intersection(self.entries)),
         }
         try:
@@ -938,6 +948,7 @@ class App:
         ttk.Button(btns, text="添加文件", command=self._add_files).pack(side="left", padx=(0, 6))
         ttk.Button(btns, text="添加文件夹", command=self._add_folder).pack(side="left")
         ttk.Button(btns, text="处理记录", command=self._show_records).pack(side="left", padx=6)
+        ttk.Button(btns, text="重试失败步骤", command=self._retry_selected).pack(side="left")
         ttk.Button(btns, text="清空待处理", command=self._clear_entries).pack(side="right")
         ttk.Button(btns, text="移除选中", command=self._remove_selected).pack(side="right", padx=6)
 
@@ -1136,7 +1147,7 @@ class App:
         ttk.Label(tab, text="BDUSS 或包含 BDUSS 的百度网盘 Cookie").pack(anchor="w", pady=(14, 4))
         ttk.Entry(tab, textvariable=self.var_bduss, show="*").pack(fill="x")
         ttk.Label(tab, text="凭证仅本次使用。启动时可从环境变量 COSFAN_BDUSS 读取。").pack(anchor="w")
-        ttk.Label(tab, text="同名文件另存。上传失败会保留原件和本地成品，可选择成品补传。").pack(anchor="w", pady=8)
+        ttk.Label(tab, text="同名文件另存。失败时保留原件和本地成品，可在统一队列重试失败步骤。").pack(anchor="w", pady=8)
         ttk.Checkbutton(tab, text="上传后自动投稿到网站（永久分享、随机提取码、人工待审）",
                         variable=self.var_publish).pack(anchor="w")
         ttk.Label(tab, text="投稿需含 STOKEN 的网盘 Cookie。开启 AVIF 后附带本次图集，最多 300 张。").pack(anchor="w")
@@ -1200,6 +1211,7 @@ class App:
                         title = Path(path).name.removesuffix(".7z.lz4")
                         result = drive.send(path, title, [], self._upload_progress, retry=True)
                         uploaded(config_path().parent, path)
+                        self.q.put(("delivery_done", str(Path(path).resolve())))
                         self._log(result)
                     except Exception as exc:
                         failed += 1
@@ -1209,6 +1221,141 @@ class App:
                 self._upload_progress(f"授权检查失败，{exc}")
             finally:
                 self.q.put(("baidu_idle", None))
+
+        threading.Thread(target=work, daemon=True).start()
+
+    def _remote_directory(self):
+        return PurePosixPath("/" + self.var_baidu_dir.get().strip().replace("\\", "/").lstrip("/"))
+
+    def _read_receipt(self, output):
+        name = Delivery.receipt_name(output, self._remote_directory())
+        return json.loads((self.config_file.parent / "deliveries" / name).read_text(encoding="utf8"))
+
+    def _delivery_failure(self, output):
+        try:
+            return Delivery.next_stage(self._read_receipt(output)) + "失败"
+        except (ValueError, OSError, TypeError, AttributeError):
+            return "上传或投稿失败"
+
+    def _restore_failures(self, data):
+        self.dismissed = set(data.get("dismissed", []))
+        for entry in data.get("failed", []):
+            if entry in self.entries:
+                self.pack_states[entry] = "处理失败"
+        for entry in data.get("failed_downloads", []):
+            self._transfer_state(entry, "下载失败")
+        saved = dict(data["pending"]) if isinstance(data.get("pending"), dict) else {}
+        try:
+            pending = pending_outputs(self.config_file.parent)
+        except (OSError, sqlite3.Error) as exc:
+            self._log(f"无法读取处理记录 {exc}")
+            pending = []
+        for entry, output in pending:
+            if output in self.dismissed or output in saved.values():
+                continue
+            # Older versions removed all failed deliveries from the queue.
+            existing = next((e for e in self.entries if input_key(e) == input_key(entry)), entry)
+            saved.setdefault(existing, output)
+        for entry, output in saved.items():
+            if entry not in self.entries:
+                self.entries.append(entry)
+            self.pending[entry] = output
+            self.pack_states[entry] = self._delivery_failure(output)
+
+    def _retryable(self, entry):
+        if entry in self.retrying:
+            return False
+        if entry in self.pending:
+            return True
+        if self.transfers.get(entry) in ("下载失败", "下载中断"):
+            return self.tg_monitoring or not self.tg_busy
+        return self.pack_states.get(entry) == "处理失败" and (not self.running or self.tg_monitoring)
+
+    def _retry_selected(self):
+        selected = self.lst.selection() or self.lst.get_children()
+        failed = [e for e in selected if self._retryable(e)]
+        if not failed:
+            self._log("没有可重试的失败任务。可取消选择后重试全部失败项。")
+            return
+        deliveries = {e: self.pending[e] for e in failed if e in self.pending}
+        downloads = [e for e in failed if e in self.transfers]
+        local = [e for e in failed if e not in deliveries and e not in downloads]
+        if deliveries:
+            self._retry_deliveries(deliveries)
+        if downloads:
+            if self.tg_monitoring:
+                self.history_requests.put(("retry", downloads))
+            else:
+                self._tg_download(retry_paths=downloads, extra_entries=local)
+                return
+        if local:
+            if self.tg_monitoring:
+                for entry in local:
+                    self.pack_states[entry] = "等待重试"
+                    self.tg_stream_queue.put(entry)
+                self._sync_list()
+            else:
+                self._start_pack(local, source="失败重试", clear_log=False)
+
+    def _retry_deliveries(self, deliveries):
+        # Read each original destination before starting any external operation.
+        tasks = {}
+        for entry, output in deliveries.items():
+            try:
+                record = self._read_receipt(output)
+                needs_site = bool(record.get("site", self.var_publish.get()) or record.get("share"))
+                site = None
+                cloud = None
+                if not record.get("share"):
+                    if not self.var_bduss.get().strip() or (needs_site and not self._drive().can_share):
+                        value = simpledialog.askstring("继续上传", "请输入网盘 Cookie（投稿需含 BDUSS 和 STOKEN）",
+                                                       show="*", parent=self.root)
+                        if not value:
+                            return
+                        self.var_bduss.set(value)
+                    cloud = self._drive()
+                    if needs_site and not cloud.can_share:
+                        raise ValueError("创建分享需要 BDUSS 和 STOKEN")
+                if needs_site:
+                    endpoint = record.get("site") or self.var_site_url.get()
+                    if endpoint.rstrip("/") != self.var_site_url.get().strip().rstrip("/"):
+                        raise ValueError("网站地址已变化，请恢复任务原来的网站地址")
+                    if not self.var_site_token.get().strip():
+                        token = simpledialog.askstring("继续投稿", "请输入网站采集密钥", show="*", parent=self.root)
+                        if not token:
+                            return
+                        self.var_site_token.set(token)
+                    site = ReviewSite(endpoint, self.var_site_token.get())
+                tasks[entry] = Delivery(cloud, site, self.config_file.parent, directory=self._remote_directory())
+            except (ValueError, OSError) as exc:
+                self._log(f"[无法重试] {output} · 请检查成品、网盘目录和原任务记录。{exc}")
+        if not tasks:
+            return
+        self.retrying.update(tasks)
+        for entry in tasks:
+            self.pack_states[entry] = "等待重试"
+        self._sync_list()
+
+        def work():
+            for entry, drive in tasks.items():
+                output = deliveries[entry]
+
+                def report(message):
+                    self._upload_progress(message)
+                    if message.startswith(("正在", "上传待审")):
+                        self.q.put(("pack_state", (entry, message[:24])))
+
+                try:
+                    self.q.put(("pack_state", (entry, "继续上传或投稿")))
+                    self._log(f"[继续] {output}")
+                    result = drive.send(output, "", [], report, retry=True, require_receipt=True)
+                    uploaded(self.config_file.parent, output)
+                    self.q.put(("delivery_done", str(Path(output).resolve())))
+                    self._log(f"[完成] {result}")
+                    report(result)
+                except Exception as exc:
+                    self.q.put(("delivery_failed", (entry, output)))
+                    self._log(f"[重试失败] {output} · {exc}")
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -1232,7 +1379,10 @@ class App:
             path = Path(entry)
             name = path.name
             status = self.pack_states.get(entry, "待处理")
-            if not path.exists():
+            if entry in self.pending:
+                if not Path(self.pending[entry]).is_file():
+                    status = "成品不存在"
+            elif not path.exists():
                 status = "文件不存在"
             else:
                 try:
@@ -1246,7 +1396,10 @@ class App:
         self._schedule_config_save()
 
     def _queue_count(self):
-        self.var_count.set(f"下载区 {len(self.transfers)} · 处理区 {len(self.entries)}")
+        failed = sum(state in ("下载中断", "下载失败") for state in self.transfers.values())
+        failed += sum(state.endswith("失败") for state in self.pack_states.values())
+        suffix = f" · 失败 {failed}" if failed else ""
+        self.var_count.set(f"下载 {len(self.transfers)} · 处理 {len(self.entries)}{suffix}")
 
     def _transfer_state(self, entry, status):
         if status is None:
@@ -1257,6 +1410,8 @@ class App:
             self.transfers[entry] = status
             self._queue_row(entry, "Telegram", status)
         self._queue_count()
+        if status in (None, "下载失败", "下载中断"):
+            self._schedule_config_save()
 
     def _copy_paths(self):
         paths = self.lst.selection()
@@ -1283,10 +1438,12 @@ class App:
             self.lst.selection_remove(*self.lst.selection())
         selected = self.lst.selection()
         ready = bool(selected) and not self.running and all(
-            item in self.entries and item not in self.transfers and Path(item).exists()
+            item in self.entries and item not in self.transfers and item not in self.pending and Path(item).exists()
             for item in selected)
         menu = self.queue_popup
         menu.delete(0, "end")
+        menu.add_command(label="重试失败步骤", command=self._retry_selected,
+                         state="normal" if any(self._retryable(p) for p in selected) else "disabled")
         menu.add_command(label="处理选中项", state="normal" if ready else "disabled",
                          command=lambda: self._start_pack(list(selected), clear_log=False))
         menu.add_command(label="打开所在目录", state="normal" if row else "disabled",
@@ -1384,6 +1541,8 @@ class App:
             self._add_paths([d])
 
     def _removable(self, entry):
+        if entry in self.retrying:
+            return False
         if entry in self.transfers:
             return self.transfers[entry] in ("下载失败", "下载中断") or not self.tg_busy
         return not self.running
@@ -1392,6 +1551,8 @@ class App:
         remove = {e for e in self.lst.selection() if self._removable(e)}
         self.entries[:] = [e for e in self.entries if e not in remove]
         for entry in remove:
+            if entry in self.pending:
+                self.dismissed.add(self.pending.pop(entry))
             self.transfers.pop(entry, None)
             self.pack_states.pop(entry, None)
         self._sync_list()
@@ -1400,8 +1561,8 @@ class App:
         if self.running:
             self._log("正在处理，暂不能清空队列。")
             return
-        self.entries.clear()
-        self.pack_states.clear()
+        self.entries[:] = [e for e in self.entries if e in self.pending or self.pack_states.get(e) == "处理失败"]
+        self.pack_states = {e: state for e, state in self.pack_states.items() if e in self.entries}
         self._sync_list()
 
     def _toggle_pwd(self):
@@ -1622,11 +1783,11 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _tg_download(self):
+    def _tg_download(self, retry_paths=None, extra_entries=None):
         if self.tg_busy or self.tg_stream_active:
             return
         raw = self.txt_tg_links.get("1.0", "end")
-        links = [ln.strip() for ln in raw.splitlines() if ln.strip()]
+        links = [Path(p) for p in retry_paths] if retry_paths else [ln.strip() for ln in raw.splitlines() if ln.strip()]
         if not links:
             messagebox.showerror("错误", "请填写至少一个 Telegram 链接。")
             return
@@ -1649,8 +1810,8 @@ class App:
             messagebox.showerror("错误", "数量上限需为整数(0=不限)。")
             return
 
-        auto_pack = bool(self.var_tg_auto_pack.get())
-        if auto_pack and not self._start_tg_stream():
+        auto_pack = bool(self.var_tg_auto_pack.get() or extra_entries)
+        if auto_pack and not self._start_tg_stream((extra_entries or []) if retry_paths else None):
             return
         self.tg_busy = True
         self.btn_tg_dl.configure(state="disabled", text="下载中...")
@@ -1682,7 +1843,7 @@ class App:
         def work():
             try:
                 got = client.download(
-                    links, save_dir, type_filter=type_filter, limit=limit,
+                    links, save_dir, type_filter=None if retry_paths else type_filter, limit=limit,
                     code_callback=code_cb, password_callback=pwd_cb,
                     progress_callback=dl_progress,
                     file_callback=lambda path: self.q.put(("tg_file_ready", path)),
@@ -1693,7 +1854,7 @@ class App:
 
         threading.Thread(target=work, daemon=True).start()
 
-    def _start_tg_stream(self):
+    def _start_tg_stream(self, selected=None):
         """Start a pack worker that consumes completed Telegram files as they arrive."""
         if self.running:
             messagebox.showerror("Telegram", "当前已有打包任务运行，请完成后再开始 Telegram 自动处理。")
@@ -1713,7 +1874,7 @@ class App:
         except ValueError as exc:
             messagebox.showerror("百度网盘", str(exc))
             return False
-        local_entries = [e for e in dict.fromkeys(self.entries) if not self._waiting_for_download(Path(e))]
+        local_entries = [e for e in dict.fromkeys(self.entries if selected is None else selected) if e not in self.pending and not self._waiting_for_download(Path(e))]
         if not messagebox.askyesno(
             "确认",
             "开始 Telegram 下载并边下载边处理？\n\n"
@@ -1750,6 +1911,31 @@ class App:
         t.start()
         return True
 
+    def _process_entry(self, entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
+                       delete, do_avif, avif_q, avif_speed, avif_edge, drive):
+        def report(message):
+            self._upload_progress(message)
+            if message.startswith(("正在", "上传待审")):
+                self.q.put(("pack_state", (entry, message[:24])))
+
+        try:
+            self.q.put(("pack_state", (entry, "处理中")))
+            process_one(entry, password, unzip_pwd, ffmpeg, sevenzip,
+                        do_strip, delete, self._log,
+                        do_avif=do_avif, avif_quality=avif_q,
+                        avif_speed=avif_speed, avif_max_edge=avif_edge,
+                        drive=drive, upload_progress=report)
+            self.q.put(("packed", entry))
+            return True
+        except PendingUpload as exc:
+            self.q.put(("delivery_failed", (entry, str(exc.output))))
+            self._log(f"[百度网盘] {exc}")
+            return False
+        except Exception as exc:  # noqa: BLE001
+            self.q.put(("pack_state", (entry, "处理失败")))
+            self._log(f"[失败] {entry} -> {exc}")
+            return False
+
     def _tg_stream_worker(self, local_entries, password, unzip_pwd, ffmpeg,
                           sevenzip, do_strip, delete, do_avif, avif_q,
                           avif_speed, avif_edge, stream_queue, drive):
@@ -1759,23 +1945,8 @@ class App:
         def process(entry, index):
             entry = str(entry)
             self._log(f"\n===== [本地+TG {index}] {entry} =====")
-            try:
-                self.q.put(("pack_state", (entry, "处理中")))
-                process_one(entry, password, unzip_pwd, ffmpeg, sevenzip,
-                            do_strip, delete, self._log,
-                            do_avif=do_avif, avif_quality=avif_q,
-                            avif_speed=avif_speed, avif_max_edge=avif_edge,
-                            drive=drive, upload_progress=self._upload_progress)
-                self.q.put(("packed", entry))
-                return True
-            except PendingUpload as exc:
-                self.q.put(("packed", entry))
-                self._log(f"[百度网盘] {exc}")
-                return False
-            except Exception as exc:  # noqa: BLE001
-                self.q.put(("pack_state", (entry, "处理失败")))
-                self._log(f"[失败] {entry} -> {exc}")
-                return False
+            return self._process_entry(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
+                                       delete, do_avif, avif_q, avif_speed, avif_edge, drive)
 
         index = 0
         ok = fail = 0
@@ -1847,6 +2018,8 @@ class App:
                 elif kind == "pack_state":
                     entry, state = payload
                     self.pack_states[entry] = state
+                    self._queue_count()
+                    self._schedule_config_save()
                     if self.lst.exists(entry) and entry not in self.transfers:
                         self.lst.set(entry, "status", state)
                 elif kind == "tg_progress":
@@ -1863,7 +2036,29 @@ class App:
                     self.var_upload_status.set(payload)
                 elif kind == "baidu_idle":
                     self.baidu_busy = False
+                elif kind == "delivery_done":
+                    for entry, output in list(self.pending.items()):
+                        if Path(output).resolve() == Path(payload):
+                            self.retrying.discard(entry)
+                            self.pending.pop(entry)
+                            self.pack_states.pop(entry, None)
+                            if entry in self.entries:
+                                self.entries.remove(entry)
+                    self.var_status.set("重试完成")
+                    self._sync_list()
+                elif kind == "delivery_failed":
+                    entry, output = payload
+                    self.retrying.discard(entry)
+                    self.dismissed.discard(output)
+                    self.pending[entry] = output
+                    self.pack_states[entry] = self._delivery_failure(output)
+                    self.var_status.set(self.pack_states[entry] + "，可选中重试")
+                    if entry not in self.entries:
+                        self.entries.append(entry)
+                    self._sync_list()
                 elif kind == "packed":
+                    self.retrying.discard(payload)
+                    self.pending.pop(payload, None)
                     self.pack_states.pop(payload, None)
                     key = input_key(payload)
                     self.entries[:] = [item for item in self.entries if input_key(item) != key]
@@ -1940,7 +2135,11 @@ class App:
 
     # ---- 运行 ----
     def _run(self):
-        self._start_pack(list(self.entries), source="手动", clear_log=True)
+        ready = [e for e in self.entries if e not in self.pending]
+        if not ready and self.pending:
+            self.var_status.set("成品已打包，请点击「重试失败步骤」")
+            return
+        self._start_pack(ready, source="手动", clear_log=True)
 
     def _start_pack(self, entries, source="手动", clear_log=True):
         if self.running:
@@ -2037,23 +2236,8 @@ class App:
                 delete, do_avif, avif_q, avif_speed, avif_edge, drive):
         def process(index, entry):
             self._log(f"\n===== [{index}/{len(entries)}] {entry} =====")
-            try:
-                self.q.put(("pack_state", (entry, "处理中")))
-                process_one(entry, password, unzip_pwd, ffmpeg, sevenzip,
-                            do_strip, delete, self._log,
-                            do_avif=do_avif, avif_quality=avif_q,
-                            avif_speed=avif_speed, avif_max_edge=avif_edge,
-                            drive=drive, upload_progress=self._upload_progress)
-                self.q.put(("packed", entry))
-                return True
-            except PendingUpload as exc:
-                self.q.put(("packed", entry))
-                self._log(f"[百度网盘] {exc}")
-                return False
-            except Exception as exc:  # noqa: BLE001
-                self.q.put(("pack_state", (entry, "处理失败")))
-                self._log(f"[失败] {entry} -> {exc}")
-                return False
+            return self._process_entry(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
+                                       delete, do_avif, avif_q, avif_speed, avif_edge, drive)
 
         try:
             with ThreadPoolExecutor(max_workers=PROCESS_WORKERS, thread_name_prefix="pack-item") as pool:

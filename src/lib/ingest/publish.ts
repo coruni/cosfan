@@ -1,3 +1,5 @@
+import { normalizeNewArticleTitle } from '../article-title';
+import { findTitleMatches } from '../db/article-title';
 import { getPublicConfig } from '../api/endpoints';
 import { articleIndexabilitySelect, isPublicArticle } from '../article-visibility';
 import { cacheDel, cacheInvalidate, cacheKey } from '../cache';
@@ -31,6 +33,7 @@ export interface IngestDownload {
 
 export interface IngestArticleInput {
   title?: string;
+  sourceTitle?: string;
   summary?: string;
   content?: string;
   /** coser / 分类名（两者同表） */
@@ -66,6 +69,8 @@ export interface IngestResult {
   status?: string;
   coserName?: string;
   coserFallback?: boolean;
+  workName?: string;
+  characterName?: string;
   /** 各实体是新建还是复用，便于工具端展示「没有重复建」 */
   entities?: Record<string, 'created' | 'reused'>;
 }
@@ -130,16 +135,16 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   const db = getDb();
   if (!db) return { ok: false, message: '数据库不可用' };
 
-  const title = clean(input.title);
+  const review = clean(input.status) === 'PENDING';
+  const title = review ? normalizeNewArticleTitle(clean(input.title)) : clean(input.title);
   if (!title) return { ok: false, message: '标题不能为空' };
 
   const entities: Record<string, 'created' | 'reused'> = {};
 
-  const review = clean(input.status) === 'PENDING';
   let coserName = clean(input.coser).slice(0, 80);
   let coserFallback = false;
-  const workName = clean(input.work).slice(0, 120);
-  const characterName = clean(input.character).slice(0, 120);
+  let workName = clean(input.work).slice(0, 120);
+  let characterName = clean(input.character).slice(0, 120);
 
   let coserId: bigint | null = null;
   let workId: bigint | null = null;
@@ -153,7 +158,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     });
     const first = rows[0];
     if (!first) return { ok: false, message: '请先在后台启用至少一个 Coser' };
-    const normalize = (value: string) => value.normalize('NFKC').trim().toLowerCase();
+    const normalize = (value: string) => normalizeNewArticleTitle(value.normalize('NFKC')).toLowerCase();
     const text = normalize(title);
     const match = rows.find(row => coserName && normalize(row.name) === normalize(coserName))
       ?? rows.filter(row => {
@@ -178,13 +183,47 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     entities.coser = result.state;
   }
 
-  if (workName) {
+  // 判重命中「最新」的那一条，而不是最早的那一条。
+  // 早先取 id asc：同一 coser 有两篇同名文章时，重复采集会去改写最老的
+  // 一篇，把它的图片/下载/标签换成新内容——看起来就是「旧的覆盖了新的」。
+  // 旧版工具保留下划线。仅当原名规范化后完全一致，才将其纳入判重。
+  const original = clean(input.sourceTitle) || clean(input.title);
+  const titles = review && original !== title && normalizeNewArticleTitle(original) === title
+    ? [title, original] : [title];
+  const existing = await db.article.findFirst({
+    where: {
+      title: { in: titles, mode: 'insensitive' },
+      ...(coserId ? { coserId } : {}),
+    },
+    orderBy: { id: 'desc' },
+    include: {
+      coser: articleIndexabilitySelect.coser,
+      work: { select: { name: true } },
+      character: { select: { name: true } },
+    },
+  });
+
+  if (review && existing && existing.status !== 'PENDING') {
+    return { ok: false, message: '同名文章已存在且不在待审队列，请在后台人工核对' };
+  }
+
+  // 重投待审稿时保留已有的人工选择，只推断缺失的关联。
+  if (review && existing && !workName && !characterName) {
+    workId = existing.workId;
+    characterId = existing.characterId;
+    workName = existing.work?.name ?? '';
+    characterName = existing.character?.name ?? '';
+    if (workId) entities.work = 'reused';
+    if (characterId) entities.character = 'reused';
+  }
+
+  if (workName && !workId) {
     const result = await ensureWork(db, workName);
     workId = result.row.id;
     entities.work = result.state;
   }
 
-  if (characterName) {
+  if (characterName && !characterId) {
     const result = await ensureCharacter(db, characterName, workId, {
       description: input.characterDescription,
       avatar: input.characterAvatar,
@@ -192,6 +231,18 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     });
     characterId = result.row.id;
     entities.character = result.state;
+  } else if (review && !characterId) {
+    const match = await findTitleMatches(db, title, workId?.toString(), true);
+    if (!workId && match.work) {
+      workId = BigInt(match.work.id);
+      workName = match.work.name;
+      entities.work = 'reused';
+    }
+    if (match.character) {
+      characterId = BigInt(match.character.id);
+      characterName = match.character.name;
+      entities.character = 'reused';
+    }
   }
 
   const images = cleanImages(input.images);
@@ -214,21 +265,6 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     imageCount: images.length,
   };
 
-  // 判重命中「最新」的那一条，而不是最早的那一条。
-  // 早先取 id asc：同一 coser 有两篇同名文章时，重复采集会去改写最老的
-  // 一篇，把它的图片/下载/标签换成新内容——看起来就是「旧的覆盖了新的」。
-  const existing = await db.article.findFirst({
-    where: {
-      title: { equals: title, mode: 'insensitive' },
-      ...(coserId ? { coserId } : {}),
-    },
-    orderBy: { id: 'desc' },
-    include: { coser: articleIndexabilitySelect.coser },
-  });
-
-  if (review && existing && existing.status !== 'PENDING') {
-    return { ok: false, message: '同名文章已存在且不在待审队列，请在后台人工核对' };
-  }
   const relImages = images.map((url, index) => ({ url, sort: index }));
   const relDownloads = downloads.map((item) => ({
     type: item.type ?? 'other',
@@ -294,6 +330,8 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
     status: saved.status,
     coserName,
     coserFallback,
+    workName,
+    characterName,
     entities,
   };
 }
