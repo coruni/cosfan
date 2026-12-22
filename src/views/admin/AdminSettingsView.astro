@@ -50,6 +50,27 @@ const activeGroup = GROUPS.find((g) => g.value === Astro.url.searchParams.get('g
 const items: ConfigItem[] = await getConfigGroup(activeGroup, session.auth);
 
 const basePath = localizePath('/dashboard/settings', locale);
+const notifyUrl = new URL('/api/pay/notify', Astro.url).href;
+const paymentReferences = new Map([
+  ['payment_notify_url', {
+    url: notifyUrl,
+    hint: locale === 'zh'
+      ? '支付宝、微信和易支付共用。留空时使用下单域名，请确保支付平台可从公网访问。'
+      : 'Shared by Alipay, WeChat Pay and Epay. If blank, the checkout origin is used. The gateway must be able to reach this URL.',
+  }],
+  ['payment_return_url', {
+    url: new URL('/api/pay/return', Astro.url).href,
+    hint: locale === 'zh'
+      ? '会员支付完成后，浏览器会返回下单域名的此路径，优先于本项配置。'
+      : 'Membership checkout sends the browser back to this path on the checkout origin, overriding this setting.',
+  }],
+  ['payment_epay_notify_url', {
+    url: notifyUrl,
+    hint: locale === 'zh'
+      ? '易支付下单使用上方的全局支付回调 URL，单独填写本项不会生效。'
+      : 'Epay uses the global payment notification URL above. This separate setting has no effect.',
+  }],
+]);
 const seo = ctx.seo({
   title: t('admin.settings.title'),
   description: t('admin.settings.description'),
@@ -496,6 +517,14 @@ const blurMinExposure = (() => {
                         data-config-value={item.key}
                         value={item.value}
                       />
+                    )}
+                    {paymentReferences.has(item.key) && (
+                      <p class="text-muted-foreground text-xs leading-relaxed">
+                        {locale === 'zh' ? '当前站点默认地址 ' : 'Default for this site '}
+                        <code class="text-foreground select-all break-all">{paymentReferences.get(item.key)?.url}</code>
+                        <br />
+                        {paymentReferences.get(item.key)?.hint}
+                      </p>
                     )}
                   </div>
                 ))}
