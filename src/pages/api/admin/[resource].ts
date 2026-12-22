@@ -7,6 +7,8 @@ import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
 import { cacheInvalidate } from '@/lib/cache';
 import { invalidateStorageConfig } from '@/lib/storage/config';
+import { getDb } from '@/lib/db/client';
+import { fillCoserImages } from '@/lib/db/coser-images';
 
 export const prerender = false;
 
@@ -51,6 +53,17 @@ export async function POST(context: APIContext): Promise<Response> {
   }
 
   const action = String(body._action ?? 'create');
+  if (key === 'categories' && action === 'fillImages') {
+    const db = getDb();
+    if (!db) return json({ ok: false, message: t('admin.operationFailed') }, 503);
+    try {
+      const count = await fillCoserImages(db, null);
+      return json({ ok: true, count });
+    } catch (error) {
+      console.error('[coser] 批量补图失败', error);
+      return json({ ok: false, message: t('admin.operationFailed') }, 500);
+    }
+  }
   const id = body.id === undefined || body.id === null ? '' : String(body.id);
 
   if ((action === 'update' || action === 'delete') && !id) {

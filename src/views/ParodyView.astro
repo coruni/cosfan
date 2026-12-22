@@ -81,13 +81,13 @@ const crumbs = [
     <Breadcrumbs items={crumbs} class="mb-0" />
 
     <div class="flex items-center gap-3">
-      <div class="bg-muted flex size-12 items-center justify-center overflow-hidden rounded-lg">
+      <div class="bg-muted flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">
         {
           work?.avatar || work?.cover ? (
             <img
               src={work?.avatar || work?.cover || ''}
               alt={work?.name ?? ''}
-              class="size-12 object-cover"
+              class="size-full object-cover"
               loading="eager"
             />
           ) : (
@@ -95,7 +95,7 @@ const crumbs = [
           )
         }
       </div>
-      <div>
+      <div class="min-w-0 flex-1 wrap-anywhere">
         <h1 class="text-2xl font-bold md:text-3xl">{work?.name ?? `#${id}`} Cosplay</h1>
         {work?.description && <p class="text-muted-foreground text-sm">{work.description}</p>}
       </div>
@@ -140,8 +140,8 @@ const crumbs = [
                 aria-current={characterId === character.id ? 'page' : undefined}
                 class={characterTagClass}
               >
-                <span aria-hidden="true" class="shrink-0">
-                  <Avatar src={character.avatar?.trim()} fallback={character.name} size="sm" class="size-7" />
+                <span aria-hidden="true" class="size-7 shrink-0">
+                  <Avatar src={character.avatar?.trim()} fallback={character.name} size="sm" class="size-full" />
                 </span>
                 <span class="min-w-0 wrap-anywhere">{character.name}</span>
               </a>

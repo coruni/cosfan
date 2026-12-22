@@ -16,6 +16,7 @@ import { createHash } from 'node:crypto';
 import { cached, cacheKey, cacheDel, cacheInvalidate } from '../cache';
 import { getChannel, loadPaymentConfig } from '../payment';
 import { enqueueArticleModeration } from '../moderation';
+import { autoFillCoserImages } from '../db/coser-images';
 import {
   isNsfwLevel,
   findMediaByHash,
@@ -2543,7 +2544,8 @@ export async function adminRequest<T>(
         await registerSavedArticleMedia(id, row.cover, images).catch(() => {});
         // 入队写入完成后再返回，模型识别由后台任务异步执行。
         if (row.status === 'PUBLISHED' || row.status === 'PENDING') {
-          await enqueueArticleModeration(id);
+          const job = await enqueueArticleModeration(id);
+          if (job.skipped && row.status === 'PUBLISHED') await autoFillCoserImages(db, row.coserId);
         }
         if (settings.seo_indexnow_enabled && (isPublicArticle(current) || isPublicArticle(row))) {
           void submitIndexNowArticle(row.id);
@@ -2572,7 +2574,8 @@ export async function adminRequest<T>(
       await cacheDel(cacheKey.articleList(''));
       await registerSavedArticleMedia(Number(row.id), row.cover, images).catch(() => {});
       if (row.status === 'PUBLISHED' || row.status === 'PENDING') {
-        await enqueueArticleModeration(Number(row.id));
+        const job = await enqueueArticleModeration(Number(row.id));
+        if (job.skipped && row.status === 'PUBLISHED') await autoFillCoserImages(db, row.coserId);
       }
       if (settings.seo_indexnow_enabled && isPublicArticle(row)) void submitIndexNowArticle(row.id);
       return toJson(row);

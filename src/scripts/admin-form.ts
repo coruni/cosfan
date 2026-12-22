@@ -198,6 +198,33 @@ function initEnrich(form: HTMLFormElement, button: HTMLElement): void {
 }
 
 function initRows(root: ParentNode = document): void {
+  const fill = root.querySelector<HTMLButtonElement>('[data-fill-coser-images]');
+  fill?.addEventListener('click', async () => {
+    const zh = fill.dataset.locale === 'zh';
+    const label = fill.textContent;
+    fill.disabled = true;
+    fill.textContent = zh ? '正在补图…' : 'Filling images…';
+    try {
+      const response = await fetch('/api/admin/categories', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ _action: 'fillImages', locale: fill.dataset.locale }),
+      });
+      const result = await response.json();
+      if (!response.ok || !result.ok) throw new Error('Failed to fill images');
+      if (result.count) {
+        window.toast?.(zh ? `已为 ${result.count} 位 Coser 补图` : `Updated ${result.count} Cosers`, 'success');
+        window.setTimeout(() => window.location.reload(), 1200);
+        return;
+      }
+      window.toast?.(zh ? '没有可从公开文章补充的图片' : 'No missing images could be filled from public articles.', 'success');
+    } catch {
+      window.toast?.(zh ? '补图失败，请重试' : 'Failed to fill images. Please retry.', 'error');
+    }
+    fill.disabled = false;
+    fill.textContent = label;
+  });
+
   // 自动获取资料：按钮在各自表单内，按 form 逐个绑定
   root.querySelectorAll<HTMLElement>('[data-enrich]').forEach((button) => {
     const form = button.closest('form');

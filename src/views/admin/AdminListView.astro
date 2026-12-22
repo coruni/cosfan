@@ -133,11 +133,22 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
 
 <AdminLayout {seo} {locale} {t} {session} {config} {pathname} active={route}>
   <div class="space-y-6">
-    <div class="flex items-center justify-between">
-      <div>
+    <div class="flex flex-wrap items-center gap-3">
+      <div class="mr-auto">
         <h1 class="text-3xl font-bold">{title}</h1>
         <p class="text-muted-foreground">{resource.description}</p>
       </div>
+      {resourceKey === 'categories' && (
+        <Button
+          type="button"
+          variant="outline"
+          data-fill-coser-images
+          data-locale={locale}
+          title={locale === 'zh' ? '从公开文章补齐所有 Coser 缺失的头像和封面，保留已有图片' : 'Fill missing images for all Cosers from public articles. Existing images are preserved.'}
+        >
+          {locale === 'zh' ? '一键补齐头像和封面' : 'Fill missing avatars and covers'}
+        </Button>
+      )}
       {
         resource.canCreate && (resource.createFields || resource.createHref) && (
           <Button

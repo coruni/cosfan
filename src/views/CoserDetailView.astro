@@ -145,14 +145,14 @@ const jsonLd = personJsonLd({
     <section class="px-1">
       <div class="flex items-end gap-5">
         <div
-          class="bg-muted border-background relative -mt-14 h-24 w-24 shrink-0 overflow-hidden rounded-md border-4 shadow-sm"
+          class="bg-muted border-background relative -mt-14 size-24 shrink-0 overflow-hidden rounded-md border-4 shadow-sm"
         >
           {
             coser.avatar || coser.cover ? (
               <img
                 src={coser.avatar || coser.cover || ''}
                 alt={coser.name}
-                class="h-full w-full object-cover"
+                class="size-full object-cover"
                 sizes="96px"
               />
             ) : (
@@ -162,7 +162,7 @@ const jsonLd = personJsonLd({
             )
           }
         </div>
-        <div class="min-w-0 pb-1">
+        <div class="min-w-0 flex-1 wrap-anywhere pb-1">
           <h1 class="truncate text-2xl font-bold tracking-tight">{coser.name}</h1>
           <p class="text-muted-foreground mt-1 text-sm">
             {t('coser.worksTotal', { count: coser.articleCount ?? allArticles.length })}

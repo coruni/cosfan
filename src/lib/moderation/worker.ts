@@ -27,6 +27,7 @@ import {
   type ModerationViolation,
 } from './client';
 import { cacheInvalidate } from '../cache';
+import { autoFillCoserImages } from '../db/coser-images';
 import {
   applyModerationToMedia,
   isNsfwLevel,
@@ -169,14 +170,14 @@ async function finishJob(
   const db = getDb();
   if (!db) return;
 
-  const visibilityChanged = await db.$transaction(async (tx) => {
+  const { visibilityChanged, coserId } = await db.$transaction(async (tx) => {
     // 与文章编辑及人工标记串行，使用提交时的图片集合与锁定状态。
     await tx.$queryRaw`SELECT id FROM articles WHERE id = ${articleId} FOR UPDATE`;
     const article = await tx.article.findUniqueOrThrow({
       where: { id: articleId },
       select: {
         ...articleIndexabilitySelect,
-        cover: true, nsfwManual: true, updatedAt: true,
+        coserId: true, cover: true, nsfwManual: true, updatedAt: true,
         images: { select: { url: true }, orderBy: [{ sort: 'asc' }, { id: 'asc' }] },
       },
     });
@@ -241,8 +242,12 @@ async function finishJob(
         finishedAt: now,
       },
     });
-    return updateNsfw && (isPublicArticle(article) !== isPublicArticle({ ...article, isNsfw: mark }));
+    return {
+      visibilityChanged: updateNsfw && (isPublicArticle(article) !== isPublicArticle({ ...article, isNsfw: mark })),
+      coserId: safe && article.status === 'PUBLISHED' ? article.coserId : null,
+    };
   });
+  await autoFillCoserImages(db, coserId);
   await cacheInvalidate('article:');
   if (visibilityChanged) void submitIndexNowArticle(articleId);
 }

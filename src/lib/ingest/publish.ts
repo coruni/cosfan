@@ -4,6 +4,7 @@ import { cacheDel, cacheInvalidate, cacheKey } from '../cache';
 import { getDb } from '../db/client';
 import { clean, ensureCategory, ensureCharacter, ensureWork, type Db } from '../db/entities';
 import { enqueueArticleModeration } from '../moderation';
+import { autoFillCoserImages } from '../db/coser-images';
 import { submitIndexNowArticle } from '../indexnow';
 
 /**
@@ -248,7 +249,8 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   await cacheDel(cacheKey.article(Number(saved.id)));
   await cacheInvalidate('article:');
   if (saved.status === 'PUBLISHED') {
-    void enqueueArticleModeration(Number(saved.id)).catch(() => {});
+    const job = await enqueueArticleModeration(saved.id);
+    if (job.skipped) await autoFillCoserImages(db, saved.coserId);
   }
   if (cfg.seo_indexnow_enabled && (isPublicArticle(existing) || isPublicArticle(saved))) {
     void submitIndexNowArticle(saved.id);
