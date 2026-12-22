@@ -29,6 +29,7 @@ import shutil
 import tempfile
 import subprocess
 import threading
+import time
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 
@@ -562,6 +563,8 @@ def prepare_workspace(entry, sevenzip, unzip_pwd, log, volumes=None):
                 if len(archives) > 1:
                     log(f"解压第 {index}/{len(archives)} 个: {archive.name}")
                 cmd = [sevenzip, "x", str(archive), "-o" + str(dest), "-y", "-bso0", "-bsp0"]
+                if len(archives) > 1:
+                    cmd.append("-aou")  # 不覆盖前一个包里的同名视频
                 if unzip_pwd:
                     cmd.append("-p" + unzip_pwd)
                 with HEAVY_STAGE_LOCK:
@@ -585,7 +588,8 @@ def prepare_workspace(entry, sevenzip, unzip_pwd, log, volumes=None):
         tmp = tempfile.TemporaryDirectory(prefix="packtool_file_")
         dest = Path(tmp.name)
         log(f"[散文件] {entry.name}")
-        shutil.copy2(entry, dest / entry.name)
+        with HEAVY_STAGE_LOCK:
+            shutil.copy2(entry, dest / entry.name)
         out = entry.parent / f"{entry.stem}.7z.lz4"
         return dest, out, tmp, "file"
 
@@ -701,9 +705,9 @@ class App:
         self.q = queue.Queue()
         self.code_answer = queue.Queue()  # 验证码/密码回调: 线程等待, 主线程填入
         self.tg_busy = False
+        self.tg_wait_until = 0
         self.tg_stream_queue = None
         self.tg_stream_active = False
-        self.tg_monitor_client = None
         self.tg_monitor_stop = None
         self.tg_monitoring = False
         self.running = False
@@ -718,6 +722,7 @@ class App:
 
         self._build_ui()
         self._load_config()
+        self._refresh_tg_dl_btn()
         self._bind_config_persistence()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._drop_ok = enable_file_drop(root, self._on_drop)
@@ -833,8 +838,6 @@ class App:
     def _on_close(self):
         if self.tg_monitoring and self.tg_monitor_stop is not None:
             self.tg_monitor_stop.set()
-            if self.tg_monitor_client is not None:
-                self.tg_monitor_client.request_monitor_stop()
         if self._config_after is not None:
             try:
                 self.root.after_cancel(self._config_after)
@@ -1137,7 +1140,8 @@ class App:
             self.var_tg_hash.get().strip(),
             self.var_tg_phone.get().strip(),
             tg.DEFAULT_SESSION_DIR / "session",
-            self._log,
+            self._log, state_dir=config_path().parent,
+            cooldown_callback=lambda until: self.q.put(("tg_wait", until)),
         )
 
     def _ask_code_on_main(self, kind):
@@ -1177,19 +1181,10 @@ class App:
 
         def work():
             try:
-                if client.is_authorized():
-                    self.q.put(("tg_login_ok", "已登录 (session 复用)"))
-                    return
-                # login 内部统一发码, 再通过回调取验证码/密码
                 client.login(code_cb, pwd_cb)
                 self.q.put(("tg_login_ok", "登录成功"))
             except Exception as exc:  # noqa: BLE001
                 self.q.put(("tg_login_fail", str(exc)[:200]))
-            finally:
-                try:
-                    client.client.disconnect()
-                except Exception:  # noqa: BLE001
-                    pass
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -1203,8 +1198,8 @@ class App:
         if self.tg_monitoring:
             self.btn_tg_monitor.configure(state="disabled", text="正在停止...")
             self.tg_monitor_stop.set()
-            if self.tg_monitor_client is not None:
-                self.tg_monitor_client.request_monitor_stop()
+            return
+        if self.tg_busy or self.tg_stream_active:
             return
         raw = self.txt_tg_links.get("1.0", "end")
         links = [line.strip() for line in raw.splitlines() if line.strip()]
@@ -1223,7 +1218,6 @@ class App:
         if not self._start_tg_stream():
             return
 
-        self.tg_monitor_client = client
         self.tg_monitor_stop = threading.Event()
         self.tg_monitoring = True
         self.tg_busy = True
@@ -1257,7 +1251,7 @@ class App:
         threading.Thread(target=work, daemon=True).start()
 
     def _tg_download(self):
-        if self.tg_busy:
+        if self.tg_busy or self.tg_stream_active:
             return
         raw = self.txt_tg_links.get("1.0", "end")
         links = [ln.strip() for ln in raw.splitlines() if ln.strip()]
@@ -1277,6 +1271,8 @@ class App:
             typ = self.var_tg_type.get()
             type_filter = tg.TYPE_FILTERS.get(typ)
             limit = int(self.var_tg_limit.get().strip() or "0")
+            if limit < 0:
+                raise ValueError
         except Exception:  # noqa: BLE001
             messagebox.showerror("错误", "数量上限需为整数(0=不限)。")
             return
@@ -1317,10 +1313,7 @@ class App:
                     links, save_dir, type_filter=type_filter, limit=limit,
                     code_callback=code_cb, password_callback=pwd_cb,
                     progress_callback=dl_progress,
-                    file_callback=(
-                        (lambda path: self.q.put(("tg_file_ready", path)))
-                        if auto_pack else None
-                    ),
+                    file_callback=lambda path: self.q.put(("tg_file_ready", path)),
                 )
                 self.q.put(("tg_dl_done", got))
             except Exception as exc:  # noqa: BLE001
@@ -1348,7 +1341,8 @@ class App:
             "确认",
             "开始 Telegram 下载并边下载边处理？\n\n"
             f"本地队列：{len(local_entries)} 个任务\n"
-            "普通文件下载完成后立即处理；编号压缩包等本批下载完成、同组卷齐备后再处理。",
+            "普通文件下载完成后处理，编号包等待同组分卷。"
+            + ("\n打包成功后会删除原件，包括同组分卷。" if self.var_delete.get() else ""),
         ):
             return False
 
@@ -1390,13 +1384,25 @@ class App:
                             do_strip, delete, self._log,
                             do_avif=do_avif, avif_quality=avif_q,
                             avif_speed=avif_speed, avif_max_edge=avif_edge)
+                self.q.put(("packed", entry))
                 return True
             except Exception as exc:  # noqa: BLE001
                 self._log(f"[失败] {entry} -> {exc}")
                 return False
 
         index = 0
-        futures = []
+        ok = fail = 0
+
+        results_lock = threading.Lock()
+
+        def record(future):
+            nonlocal ok, fail
+            with results_lock:
+                if future.result():
+                    ok += 1
+                else:
+                    fail += 1
+
         try:
             with ThreadPoolExecutor(max_workers=PROCESS_WORKERS, thread_name_prefix="pack-item") as pool:
                 for entry in local_entries:
@@ -1405,7 +1411,7 @@ class App:
                         continue
                     seen.add(key)
                     index += 1
-                    futures.append(pool.submit(process, entry, index))
+                    pool.submit(process, entry, index).add_done_callback(record)
                 while True:
                     entry = stream_queue.get()
                     if entry is None:
@@ -1415,10 +1421,7 @@ class App:
                         continue
                     seen.add(key)
                     index += 1
-                    futures.append(pool.submit(process, entry, index))
-            outcomes = [future.result() for future in futures]
-            ok = sum(outcomes)
-            fail = len(outcomes) - ok
+                    pool.submit(process, entry, index).add_done_callback(record)
             self.q.put(("status", f"完成: 成功 {ok}, 失败 {fail}"))
             self._log(f"=== 本地 + Telegram 处理结束: 成功 {ok}, 失败 {fail} ===")
         finally:
@@ -1443,6 +1446,8 @@ class App:
                     self._add_paths(payload)
                 elif kind == "ask_code":
                     self._ask_code_on_main(payload)
+                elif kind == "tg_wait":
+                    self.tg_wait_until = payload
                 elif kind == "tg_progress":
                     received, total, fname, done_count = payload
                     short = (fname or "?")[-42:]
@@ -1453,6 +1458,10 @@ class App:
                     else:
                         size = _fmt_size(received)
                     self.var_tg_prog_text.set(f"已下载 {done_count} 个 · {short} · {size}")
+                elif kind == "packed":
+                    if payload in self.entries:
+                        self.entries.remove(payload)
+                        self._sync_list()
                 elif kind == "tg_file_ready":
                     self._add_paths([payload])
                     if self.tg_stream_active and self.tg_stream_queue is not None:
@@ -1475,9 +1484,6 @@ class App:
                     self.tg_prog["value"] = 100
                     self.var_tg_prog_text.set(f"下载完成 · 共 {len(payload or [])} 个文件")
                     files = payload or []
-                    entries = archive_or_folder_entries(files)
-                    if not self.tg_stream_active:
-                        self._add_paths(entries)
                     self._refresh_tg_dl_btn()
                     self._log(f"[TG] 下载完成，共 {len(files)} 个文件。")
                     if self.tg_stream_active and self.tg_stream_queue is not None:
@@ -1498,7 +1504,6 @@ class App:
                 elif kind == "tg_monitor_done":
                     self.tg_monitoring = False
                     self.tg_busy = False
-                    self.tg_monitor_client = None
                     self.tg_monitor_stop = None
                     self.btn_tg_monitor.configure(state="normal", text="开始监听新文件")
                     self.btn_tg_dl.configure(state="normal")
@@ -1513,6 +1518,13 @@ class App:
                     self.btn_run.configure(state="normal", text="开始打包")
         except queue.Empty:
             pass
+        if self.tg_wait_until:
+            remaining = self.tg_wait_until - time.time()
+            if remaining > 0:
+                self.var_tg_prog_text.set(f"Telegram 限流，剩余 {int(remaining) + 1} 秒")
+            else:
+                self.tg_wait_until = 0
+                self.var_tg_prog_text.set("限流等待结束，恢复单文件下载" if self.tg_busy else "空闲")
         self.root.after(120, self._drain_queue)
 
     # ---- 运行 ----
@@ -1607,6 +1619,7 @@ class App:
                             do_strip, delete, self._log,
                             do_avif=do_avif, avif_quality=avif_q,
                             avif_speed=avif_speed, avif_max_edge=avif_edge)
+                self.q.put(("packed", entry))
                 return True
             except Exception as exc:  # noqa: BLE001
                 self._log(f"[失败] {entry} -> {exc}")

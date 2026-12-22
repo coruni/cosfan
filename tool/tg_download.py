@@ -7,18 +7,25 @@ Telegram 下载封装 (基于 telethon)
   - 凭证: api_id + api_hash + 手机号; 首次登录发验证码, 之后复用 session 免登录
   - 链接: 支持频道/对话链接批量下, 也支持单条消息链接
   - 类型过滤: 图片 / 视频 / 压缩包 / 全部
-  - 下载到「保存目录/频道名/」下, 完成后把路径交给打包流程
+  - 下载到「保存目录/频道名_ID/」下, 完成后把路径交给打包流程
 
 本模块只依赖 telethon (Python315 已装 1.46)。纯解析函数不联网, 便于测试。
 """
 
+import asyncio
+from contextlib import asynccontextmanager, closing, suppress
+import json
+import math
 import os
+import sqlite3
+import tempfile
+import time
 import re
 from pathlib import Path
 if __package__:
-    from .archive_volumes import input_key, volume_member
+    from .archive_volumes import discover_volumes, input_key, volume_member
 else:
-    from archive_volumes import input_key, volume_member
+    from archive_volumes import discover_volumes, input_key, volume_member
 
 # 默认 session 存放位置(登录态复用)
 DEFAULT_SESSION_DIR = Path(__file__).resolve().parent / "bin" / "telethon"
@@ -155,328 +162,392 @@ def crypto_backend():
         return "纯Python(慢, 建议 pip install cryptg)"
 
 
-class TGClient:
-    """封装 telethon 客户端的登录与下载。回调均由调用方提供。"""
+class TransferPolicy:
+    """同一 Telegram 会话共用等待期限和下载配额。"""
 
-    def __init__(self, api_id, api_hash, phone, session_path, log):
-        # 必须用同步版: 异步版(telethon.TelegramClient)的 get_entity/connect/
-        # download_media 等都是 coroutine, 同步调用会返回未 await 的 coroutine,
-        # 导致 "coroutine was never awaited" 且下载根本不执行。sync 版会把这些
-        # 方法用 loop.run_until_complete 包成同步调用并返回实际结果。
-        from telethon.sync import TelegramClient
-        self.phone = (phone or "").strip()
+    LARGE_FILE = 500 * 1024**2
+    RECOVERY_SECONDS = 120
+
+    def __init__(self, db, log, cooldown_callback=None):
+        self.cooldown_callback = cooldown_callback
+        self.db = db
         self.log = log
-        self.session_path = str(session_path)
-        # 确保 session 父目录存在
-        Path(self.session_path).parent.mkdir(parents=True, exist_ok=True)
+        db.execute("CREATE TABLE IF NOT EXISTS cooldown (id INTEGER PRIMARY KEY, until REAL)")
+        row = db.execute("SELECT until FROM cooldown WHERE id=1").fetchone()
+        self.until = row[0] if row else 0
+        self.slots = asyncio.Semaphore(2)
+        self.admission = asyncio.Lock()
+        if self.until > time.time():
+            if self.cooldown_callback:
+                self.cooldown_callback(self.until)
+            log(f"[TG] 恢复限流等待，剩余 {math.ceil(self.until - time.time())} 秒")
+
+    async def wait(self):
+        while (delay := self.until - time.time()) > 0:
+            await asyncio.sleep(delay)
+
+    async def call(self, action):
+        from telethon import errors
+        failures = 0
+        while True:
+            await self.wait()
+            try:
+                return await action()
+            except (errors.FloodWaitError, errors.FloodPremiumWaitError) as exc:
+                self.until = max(self.until, time.time() + max(1, exc.seconds) + 1)
+                with self.db:
+                    self.db.execute("INSERT OR REPLACE INTO cooldown VALUES (1, ?)", (self.until,))
+                if self.cooldown_callback:
+                    self.cooldown_callback(self.until)
+                self.log(f"[TG] {type(exc).__name__}，等待 {math.ceil(self.until-time.time())} 秒，恢复后单文件下载 {self.RECOVERY_SECONDS} 秒")
+            except (ConnectionError, asyncio.TimeoutError, errors.ServerError) as exc:
+                if failures >= 3:
+                    raise
+                delay = 2 ** failures
+                failures += 1
+                self.log(f"[TG] {type(exc).__name__}，{delay} 秒后重试 ({failures}/3)")
+                await asyncio.sleep(delay)
+
+    @asynccontextmanager
+    async def transfer(self, size):
+        # 大文件独占两个名额。等待名额时可能收到新的 FloodWait，必须重新判断。
+        acquired = 0
         try:
-            self.api_id = int(api_id)
-        except (TypeError, ValueError):
-            raise ValueError("api_id 必须是数字")
-        self.api_hash = (api_hash or "").strip()
+            async with self.admission:
+                while True:
+                    await self.wait()
+                    required = 2 if size > self.LARGE_FILE or time.time() < self.until + self.RECOVERY_SECONDS else 1
+                    if acquired >= required:
+                        break
+                    await self.slots.acquire()
+                    acquired += 1
+            yield
+        finally:
+            for _ in range(acquired):
+                self.slots.release()
+
+
+class Downloads:
+    """批量和监听共用下载记录。分卷在排队前登记，完成后按组提交。"""
+
+    def __init__(self, client, policy, file_callback, progress, monitoring):
+        self.monitoring = monitoring
+        self.client = client
+        self.policy = policy
+        self.log = policy.log
+        self.callback = file_callback
+        self.progress = progress
+        self.queue = asyncio.Queue(maxsize=32)
+        self.groups = {}
+        self.active = set()
+        self.files = []
+        self.count = self.failed = self.skipped = 0
+        self.db = policy.db
+        self.db.execute("""CREATE TABLE IF NOT EXISTS downloads (
+            chat INTEGER, message INTEGER, path TEXT COLLATE NOCASE UNIQUE, family TEXT, complete INTEGER, queued INTEGER,
+            PRIMARY KEY(chat, message))""")
+
+        self.db.execute("CREATE INDEX IF NOT EXISTS pending ON downloads(family, complete)")
+
+    def register(self, chat, folder, msg):
+        key = (chat, msg.id)
+        if key in self.active:
+            return
+        row = self.db.execute("SELECT path, complete, queued FROM downloads WHERE chat=? AND message=?", key).fetchone()
+        if row and row[1] and row[2]:
+            self.skipped += 1
+            return
+        if row:
+            path = Path(row[0])
+        else:
+            ext = getattr(msg.file, "ext", None) or (".jpg" if msg.photo else ".bin")
+            name = safe_dirname(message_filename(msg) or f"msg_{msg.id}{ext}", f"msg_{msg.id}.bin")
+            if name.split(".")[0].upper() in {"CON", "PRN", "AUX", "NUL"}:
+                name = "_" + name
+            path = folder / name
+            member = volume_member(name)
+            if path.exists() or self.db.execute("SELECT 1 FROM downloads WHERE path=?", (str(path),)).fetchone():
+                if member and not (member[0].endswith("-legacy") and member[2] == 0):
+                    self.log(f"[TG] 压缩包重名，保留原文件并跳过 {name}，消息 {msg.id}")
+                    self.failed += 1
+                    return
+                path = folder / f"{msg.id}_{name}"
+                if path.exists():
+                    raise FileExistsError(path)
+            family = json.dumps(input_key(path)) if volume_member(path.name) else None
+            with self.db:
+                self.db.execute("INSERT INTO downloads VALUES (?,?,?,?,0,0)",
+                                (*key, str(path), family))
+        group = None
+        if volume_member(path.name):
+            group = input_key(path)
+            self.groups[group] = (path, time.monotonic())
+        if row and row[1] and not path.is_file():
+            with self.db:
+                self.db.execute("UPDATE downloads SET complete=0 WHERE chat=? AND message=?", key)
+        if row and row[1] and path.is_file():
+            if not group:
+                self.emit(path)
+            return
+        self.active.add(key)
+        return key, path, group, msg
+
+    def emit(self, path, members=None):
+        if self.callback:
+            self.callback(str(path))
+
+        with self.db:
+            self.db.executemany("UPDATE downloads SET queued=1 WHERE path=?",
+                                [(str(p),) for p in (members or (path,))])
+
+    def flush(self, quiet=0):
+        for group, (path, touched) in list(self.groups.items()):
+            if time.monotonic() - touched < quiet:
+                continue
+            if self.db.execute("SELECT 1 FROM downloads WHERE family=? AND complete=0", (json.dumps(group),)).fetchone():
+                self.log(f"[TG] {path.name} 同组仍有未完成的文件，保留待补齐")
+                del self.groups[group]  # 下一卷下载结束时会再次登记
+                continue
+            try:
+                volumes = discover_volumes(path)
+                member = volume_member(path.name)
+                if not volumes and member[0].endswith("-numbered-archives") and member[2] < 1000:
+                    raise ValueError("只有单个编号包")
+                paths = volumes.files if volumes else (path,)
+                expected = {Path(row[0]) for row in self.db.execute(
+                    "SELECT path FROM downloads WHERE family=?", (json.dumps(group),))}
+                if set(paths) != expected:
+                    raise ValueError("同目录分卷与本次下载记录不一致")
+                if not all(p.is_file() for p in paths):
+                    raise ValueError("文件尚未就绪")
+                self.emit(paths[0], paths)
+            except (OSError, ValueError) as exc:
+                self.log(f"[TG] 暂不处理 {path.name}，{exc}")
+            del self.groups[group]
+
+    async def worker(self):
+        while True:
+            key, path, group, msg = await self.queue.get()
+            try:
+                await self.fetch(key, path, msg)
+                with self.db:
+                    self.db.execute("UPDATE downloads SET complete=1 WHERE chat=? AND message=?", key)
+                self.count += 1
+                if not self.monitoring:
+                    self.files.append(str(path))
+                if not group:
+                    self.emit(path)
+                self.log(f"[TG] 已下载 {path.name}")
+            except Exception as exc:
+                self.failed += 1
+                self.log(f"[TG] 下载失败 {path.name}，{exc}")
+            finally:
+                self.active.discard(key)
+                if group:
+                    self.groups[group] = (path, time.monotonic())
+                self.queue.task_done()
+
+    async def fetch(self, key, path, msg):
+        from telethon import errors
+        path.parent.mkdir(parents=True, exist_ok=True)
+        size = getattr(msg.file, "size", 0) or 0
+
+        async def progress(done, total):
+            if self.progress:
+                self.progress(done, total, path.name, self.count)
+            await self.policy.wait()
+
+        async def attempt():
+            async with self.policy.transfer(size):
+                with tempfile.NamedTemporaryFile(dir=path.parent, prefix=".tg-", suffix=".part", delete=False) as stream:
+                    temp = Path(stream.name)
+                    try:
+                        await self.client.download_media(msg, file=stream, progress_callback=progress)
+                        actual = stream.tell()
+                        if not actual or (size and actual != size):
+                            raise ConnectionError(f"文件不完整 {actual}/{size}")
+                        stream.close()
+                        if path.exists():
+                            raise FileExistsError(path)
+                        os.replace(temp, path)
+                    finally:
+                        stream.close()
+                        temp.unlink(missing_ok=True)
+
+        try:
+            await self.policy.call(attempt)
+        except errors.FileReferenceExpiredError:
+            msg = await self.policy.call(lambda: self.client.get_messages(key[0], ids=key[1]))
+            if not msg:
+                raise ValueError("原消息已删除")
+            await self.policy.call(attempt)
+
+
+class TGClient:
+    """每次操作在工作线程内创建连接，整个操作只使用一个事件循环。"""
+
+    def __init__(self, api_id, api_hash, phone, session_path, log, state_dir=None, cooldown_callback=None):
+        self.cooldown_callback = cooldown_callback
+        from telethon import TelegramClient
+        self.factory = TelegramClient
+        self.api_id = int(api_id)
+        self.api_hash = api_hash.strip()
         if not self.api_hash:
             raise ValueError("api_hash 不能为空")
-        # flood_sleep_threshold: 让 telethon 自动等待较长的 flood wait, 而不是
-        # 一遇限流就抛异常中断整个下载(免费账号下载大文件时常见)。设 5 分钟。
-        self.client = TelegramClient(
-            self.session_path, self.api_id, self.api_hash,
-            flood_sleep_threshold=300,
-        )
-        self.log(f"[TG] 加密后端: {crypto_backend()}")
-
-    # -- 登录 ---------------------------------------------------------------
-    def is_authorized(self):
-        """连接并检查是否已授权(session 复用)。返回 bool。"""
-        self.client.connect()
-        try:
-            return self.client.is_user_authorized()
-        finally:
-            self.client.disconnect()
+        self.phone = phone.strip()
+        self.session = Path(session_path)
+        self.state_dir = Path(state_dir or self.session.parent)
+        self.log = log
 
     def login(self, code_callback, password_callback=None):
-        """
-        手机号登录。code_callback() -> 验证码字符串。
-        两步验证时 password_callback() -> 密码。
-        登录成功后 session 自动保存, 下次 is_authorized() 可为 True。
-        """
-        if not self.phone:
-            raise ValueError("手机号不能为空(首次登录需要)")
-        self.client.connect()
-        if self.client.is_user_authorized():
-            self.log("[TG] session 已登录, 无需验证码。")
-            return
-        sent = self.client.send_code_request(self.phone)
-        code = (code_callback() or "").strip()
-        if not code:
-            raise ValueError("验证码为空")
-        try:
-            self.client.sign_in(self.phone, code,
-                                phone_code_hash=getattr(sent, "phone_code_hash", None))
-        except Exception as exc:  # noqa: BLE001
-            # 两步验证: 需要密码
-            if exc.__class__.__name__ == "SessionPasswordNeededError":
-                if not password_callback:
-                    raise ValueError("账号开启了两步验证, 需要提供密码回调")
-                pwd = (password_callback() or "").strip()
-                self.client.sign_in(password=pwd)
-            else:
-                raise
-        self.log("[TG] 登录成功, 已保存 session。")
+        return asyncio.run(self._run(code_callback, password_callback))
 
-    # -- 下载 ---------------------------------------------------------------
-    def resolve_entity(self, link_info):
-        """把 parse_tg_link 的结果解析成 telethon entity。"""
-        self.client.connect()
-        return self.client.get_entity(link_info["entity"])
-
-    def download(self, links, save_dir, type_filter=None, limit=0,
-                 code_callback=None, password_callback=None, progress_callback=None,
-                 file_callback=None):
-        """
-        下载多个链接里的文件。
-          links: 链接字符串列表
-          save_dir: 保存根目录
-          type_filter: None 或扩展名集合(type_allowed)
-          limit: 每个链接最多处理多少条消息(0=不限)
-          progress_callback(received, total, fname, done_count):
-              单文件字节级进度。received/total 为当前文件已收/总字节,
-              fname 为当前文件名, done_count 为开始本文件前已完成的文件数。
-              total 为 0 表示大小未知。可为 None。
-          file_callback(path): 文件完整写入后触发。分卷压缩包会等本批下载结束，
-              再按组仅通知一次，避免首卷到达时提前开始解压。
-        返回下载到的文件路径列表。
-        """
-        self.client.connect()
-        if not self.client.is_user_authorized():
-            if not code_callback:
-                raise ValueError("未登录, 需要验证码回调")
-            self.login(code_callback, password_callback)
-            self.client.connect()
-
-        save_dir = Path(save_dir)
-        save_dir.mkdir(parents=True, exist_ok=True)
-        downloaded = []
-        volume_groups = {}
-        # 已完成文件计数(跨链接累加), 供进度回调显示"已下载 N 个"
-        done_count = [0]
-
-        # 把 telethon 的 (received, total) 字节回调包装成带文件名/计数的回调。
-        # 注意用默认参数锁定当前值, 避免循环变量后期变化导致进度串到别的文件。
-        def make_progress(fname):
-            if progress_callback is None:
-                return None
-            def cb(received, total):
-                progress_callback(received, total, fname, done_count[0])
-            return cb
-
-        for raw_link in links:
-            info = parse_tg_link(raw_link)
-            entity = self.client.get_entity(info["entity"])
-            title = getattr(entity, "title", None) or getattr(entity, "username", None) \
-                or getattr(entity, "first_name", None) or str(info["entity"])
-            folder = save_dir / safe_dirname(title)
-            folder.mkdir(parents=True, exist_ok=True)
-            self.log(f"[TG] 开始下载: {title} -> {folder}")
-
-            if info["msg_id"] is not None:
-                # 单条消息
-                msgs = self.client.get_messages(entity, ids=info["msg_id"])
-                if msgs is None:
-                    self.log(f"[TG] 消息不存在: {raw_link}")
-                    continue
-                msgs = [msgs]
-            else:
-                # 频道批量
-                kwargs = {}
-                if limit and limit > 0:
-                    kwargs["limit"] = limit
-                msgs = self.client.iter_messages(entity, **kwargs)
-
-            count = 0
-            for msg in msgs:
-                # 只下载带文件的消息(图片/文档)
-                has_media = getattr(msg, "photo", None) or getattr(msg, "document", None)
-                if not has_media:
-                    continue
-                fname = message_filename(msg)
-                # 让 telethon 自己决定扩展名; 类型过滤靠 mime/文件名
-                if type_filter is not None:
-                    mime = getattr(getattr(msg, "file", None), "mime_type", "") or ""
-                    ok = (bool(fname) and type_allowed(fname, type_filter)) or self._mime_allowed(mime, type_filter)
-                    if not ok:
-                        continue
-                path = self._download_one(msg, folder, fname, make_progress(fname))
-                if path:
-                    path = str(path)
-                    downloaded.append(path)
-                    member = volume_member(Path(path).name)
-                    if member:
-                        volume_groups.setdefault(input_key(path), []).append(path)
-                    elif file_callback is not None:
-                        file_callback(path)
-                    count += 1
-                    done_count[0] += 1
-            self.log(f"[TG] {title} 完成, 下载 {count} 个文件。")
-
-        if file_callback is not None:
-            for paths in volume_groups.values():
-                # 7-Zip discovers sibling volumes from any member. Notify only
-                # after the download loop has finished, when every volume is ready.
-                file_callback(paths[0])
-        self.client.disconnect()
-        return downloaded
+    def download(self, links, save_dir, type_filter=None, limit=0, code_callback=None,
+                 password_callback=None, progress_callback=None, file_callback=None):
+        return asyncio.run(self._run(code_callback, password_callback, links, save_dir,
+                                     type_filter, limit, progress_callback, file_callback))
 
     def monitor(self, links, save_dir, type_filter=None, *, stop_event,
                 code_callback=None, password_callback=None, file_callback=None,
                 volume_quiet_seconds=45):
-        """Listen for new channel files and report each completed download.
+        async def listen():
+            task = asyncio.create_task(self._run(code_callback, password_callback, links,
+                save_dir, type_filter, 0, None, file_callback, volume_quiet_seconds))
+            while not task.done():
+                if stop_event.is_set():
+                    task.cancel()
+                    break
+                await asyncio.wait([task], timeout=0.25)
+            with suppress(asyncio.CancelledError):
+                await task
+        asyncio.run(listen())
 
-        Numbered archive sets are held until their names have been quiet for a
-        while, so a first volume cannot start extraction while later volumes
-        are still being posted. Other files are reported immediately.
-        """
-        import asyncio
-        from telethon import events
-
-        self.client.connect()
-        try:
-            if not self.client.is_user_authorized():
-                if not code_callback:
-                    raise ValueError("未登录, 需要验证码回调")
-                self.login(code_callback, password_callback)
-                self.client.connect()
-
-            entities = []
-            for raw_link in links:
-                info = parse_tg_link(raw_link)
-                entity = self.client.get_entity(info["entity"])
-                if entity not in entities:
-                    entities.append(entity)
-            if not entities:
-                raise ValueError("没有可监听的频道")
-        except Exception:
-            self.client.disconnect()
-            raise
-
-        save_dir = Path(save_dir)
-        save_dir.mkdir(parents=True, exist_ok=True)
-        pending_volumes = {}
-        volume_times = {}
-        loop = self.client.loop
-        semaphore = asyncio.Semaphore(2)
-
-        async def handle_new_message(event):
-            message = event.message
-            if not (getattr(message, "photo", None) or getattr(message, "document", None)):
-                return
-            fname = message_filename(message)
-            if type_filter is not None:
-                mime = getattr(getattr(message, "file", None), "mime_type", "") or ""
-                allowed = (bool(fname) and type_allowed(fname, type_filter)) or self._mime_allowed(mime, type_filter)
-                if not allowed:
-                    return
-            chat = event.chat
-            title = getattr(chat, "title", None) or getattr(chat, "username", None) or str(event.chat_id)
-            folder = save_dir / safe_dirname(title)
-            folder.mkdir(parents=True, exist_ok=True)
-            async with semaphore:
-                path = await self.client.download_media(message, file=str(folder / (fname or "")))
-            if not path:
-                return
-            path = str(path)
-            member = volume_member(Path(path).name)
-            if member:
-                key = input_key(path)
-                pending_volumes.setdefault(key, []).append(path)
-                volume_times[key] = loop.time()
-                self.log(f"[TG监听] 已下载分卷 {Path(path).name}，等待同组文件完成。")
-            elif file_callback is not None:
-                self.log(f"[TG监听] 新文件已下载: {Path(path).name}")
-                file_callback(path)
-
-        async def flush_quiet_volumes():
-            while not stop_event.is_set():
-                await asyncio.sleep(2)
-                now = loop.time()
-                ready = [key for key, touched in volume_times.items()
-                         if now - touched >= max(5, volume_quiet_seconds)]
-                for key in ready:
-                    paths = pending_volumes.pop(key, [])
-                    volume_times.pop(key, None)
-                    if paths and file_callback is not None:
-                        self.log(f"[TG监听] 分卷组下载完成: {Path(paths[0]).stem}")
-                        file_callback(paths[0])
-
-        self.client.add_event_handler(handle_new_message, events.NewMessage(chats=entities))
-
-        async def stop_when_requested():
-            while not stop_event.is_set():
-                await asyncio.sleep(0.25)
-            await self.client.disconnect()
-
-        stop_task = loop.create_task(stop_when_requested())
-        volume_task = loop.create_task(flush_quiet_volumes())
-        self.log(f"[TG监听] 正在监听 {len(entities)} 个频道的新文件。")
-        try:
-            self.client.run_until_disconnected()
-        finally:
-            stop_task.cancel()
-            volume_task.cancel()
-            for paths in pending_volumes.values():
-                if paths and file_callback is not None:
-                    file_callback(paths[0])
-            self.client.remove_event_handler(handle_new_message)
-            self.client.disconnect()
-
-    def request_monitor_stop(self):
-        """Ask the monitor's event loop to disconnect from another thread."""
-        import asyncio
-
-        loop = getattr(self.client, "loop", None)
-        if loop is None or not loop.is_running():
-            return
-        asyncio.run_coroutine_threadsafe(self.client.disconnect(), loop)
-
-    def _download_one(self, msg, folder, fname, progress_callback, retries=3):
-        """下载单条消息的文件; 处理 flood wait 与文件引用过期, 失败记日志返回 None。"""
+    async def _run(self, code, password, links=None, save_dir=None, file_filter=None,
+                   limit=0, progress=None, callback=None, quiet=None):
         from telethon import errors
-        msg_id = getattr(msg, "id", "?")
-        for attempt in range(1, retries + 1):
+        self.session.parent.mkdir(parents=True, exist_ok=True)
+        self.state_dir.mkdir(parents=True, exist_ok=True)
+        self.log(f"[TG] 加密后端 {crypto_backend()}")
+        with closing(sqlite3.connect(self.state_dir / (self.session.name + "-downloads.sqlite3"))) as db:
+            policy = TransferPolicy(db, self.log, self.cooldown_callback)
+            await policy.wait()
+            client = self.factory(str(self.session), self.api_id, self.api_hash,
+                                  flood_sleep_threshold=0)
             try:
-                path = self.client.download_media(
-                    msg, file=str(folder / (fname or "")),
-                    progress_callback=progress_callback,
-                )
-                return path or None
-            except errors.FloodWaitError as exc:
-                # telethon 对超过阈值的等待会抛这里; 遵守服务端指定秒数后重试
-                wait = getattr(exc, "seconds", 0) or 0
-                self.log(f"[TG] 遇到限流, 等待 {wait}s 后重试 (消息 {msg_id}) ...")
-                if hasattr(exc, "sleep"):
-                    exc.sleep()  # telethon 提供的合规等待
-                else:
-                    import time
-                    time.sleep(wait)
-            except errors.FileReferenceExpiredError:
-                # 文件引用过期: 按消息 ID 重新拉取以刷新 file_reference
-                self.log(f"[TG] 文件引用过期, 刷新后重试 (消息 {msg_id}) ...")
+                await policy.call(client.connect)
+                if not await policy.call(client.is_user_authorized):
+                    if not self.phone or not code:
+                        raise ValueError("首次登录需要手机号和验证码")
+                    sent = await policy.call(lambda: client.send_code_request(self.phone))
+                    value = code().strip()
+                    if not value:
+                        raise ValueError("验证码为空")
+                    try:
+                        await policy.call(lambda: client.sign_in(self.phone, value,
+                                                               phone_code_hash=sent.phone_code_hash))
+                    except errors.SessionPasswordNeededError:
+                        if not password:
+                            raise ValueError("需要两步验证密码")
+                        secret = password().strip()
+                        await policy.call(lambda: client.sign_in(password=secret))
+                if links is None:
+                    return
+                batch = Downloads(client, policy, callback, progress, quiet is not None)
+                workers = [asyncio.create_task(batch.worker()) for _ in range(2)]
                 try:
-                    fresh = self.client.get_messages(msg.chat_id, ids=int(msg_id))
-                    if fresh is None:
-                        self.log(f"[TG] 刷新失败, 跳过消息 {msg_id}")
-                        return None
-                    msg = fresh
-                except Exception as exc2:  # noqa: BLE001
-                    self.log(f"[TG] 刷新引用失败: {str(exc2)[:100]}")
-                    return None
-            except Exception as exc:  # noqa: BLE001
-                self.log(f"[TG] 下载失败(消息 {msg_id}, 第{attempt}次): {str(exc)[:120]}")
-                if attempt >= retries:
-                    return None
-                import time
-                time.sleep(1.5 * attempt)
-        self.log(f"[TG] 重试 {retries} 次仍失败, 跳过消息 {msg_id}")
-        return None
+                    await self._collect(batch, links, Path(save_dir).resolve(), file_filter, limit, quiet)
+                finally:
+                    for task in workers:
+                        task.cancel()
+                    await asyncio.gather(*workers, return_exceptions=True)
+                    self.log(f"[TG] 下载 {batch.count}，已跳过 {batch.skipped}，失败 {batch.failed}")
+                return batch.files
+            finally:
+                await client.disconnect()
+
+    async def _collect(self, batch, links, root, file_filter, limit, quiet):
+        from telethon import events, utils
+        client = batch.client
+        call = batch.policy.call
+        cache = {}
+        folders = {}
+        sources = {}
+        for link in links:
+            info = parse_tg_link(link)
+            target = info["entity"]
+            if isinstance(target, str):
+                target = target.lower()
+            if target not in cache:
+                cache[target] = await call(lambda: client.get_entity(target))
+            entity = cache[target]
+            chat = utils.get_peer_id(entity)
+            title = getattr(entity, "title", None) or getattr(entity, "username", None)
+            folders[chat] = root / f"{safe_dirname(title)}_{chat}"
+            sources[chat, info["msg_id"]] = entity
+
+        async def enqueue(chat, msg):
+            if not msg or not (getattr(msg, "photo", None) or getattr(msg, "document", None)):
+                return
+            name = message_filename(msg) or ""
+            if not (type_allowed(name, file_filter) or self._mime_allowed(getattr(msg.file, "mime_type", ""), file_filter)):
+                return
+            try:
+                job = batch.register(chat, folders[chat], msg)
+                if job:
+                    await batch.queue.put(job)
+            except (OSError, sqlite3.IntegrityError) as exc:
+                batch.failed += 1
+                self.log(f"[TG] 无法保存消息 {msg.id}，{exc}")
+
+        if quiet is not None:
+            async def receive(event):
+                await enqueue(event.chat_id, event.message)
+
+            client.add_event_handler(receive, events.NewMessage(chats=list(folders)))
+            self.log(f"[TG] 正在监听 {len(folders)} 个频道")
+            try:
+                # 只恢复曾经登记过的消息，不扫描频道历史。
+                for chat in folders:
+                    pending = batch.db.execute(
+                        "SELECT message, path, complete FROM downloads WHERE chat=? AND queued=0",
+                        (chat,)).fetchall()
+                    for mid, raw_path, complete in pending:
+                        path = Path(raw_path)
+                        if path.parent != folders[chat] or not type_allowed(path.name, file_filter):
+                            continue
+                        if complete and path.is_file():
+                            if volume_member(path.name):
+                                batch.groups[input_key(path)] = (path, time.monotonic())
+                            else:
+                                batch.emit(path)
+                        else:
+                            await enqueue(chat, await call(lambda: client.get_messages(chat, ids=mid)))
+                while client.is_connected():
+                    await asyncio.sleep(1)
+                    batch.flush(max(5, quiet))
+                raise ConnectionError("Telegram 连接已断开")
+            finally:
+                client.remove_event_handler(receive)
+
+        for (chat, message_id), entity in sources.items():
+            if message_id is not None:
+                await enqueue(chat, await call(lambda: client.get_messages(entity, ids=message_id)))
+                continue
+            offset = scanned = 0
+            while not limit or scanned < limit:
+                count = min(100, limit - scanned) if limit else 100
+                page = await call(lambda: client.get_messages(entity, limit=count, offset_id=offset))
+                if not page:
+                    break
+                for msg in page:
+                    await enqueue(chat, msg)
+                scanned += len(page)
+                if len(page) < count or page[-1].id == offset:
+                    break
+                offset = page[-1].id
+                await asyncio.sleep(1)
+        await batch.queue.join()
+        batch.flush()
 
     @staticmethod
     def _mime_allowed(mime, type_filter):
