@@ -1,4 +1,4 @@
-import { activeMember, galleryEvent } from '../membership';
+import { activeMember, galleryEvent, previewLimit, redeemable } from '../membership';
 import { mergeAliases } from '../aliases';
 import { articleSearch, characterSearch, workSearch } from '../db/search';
 /**
@@ -323,7 +323,11 @@ export async function getArticle(
     if (isArticleNsfw(row) && !auth?.token) return null;
     const flags = await personalFlags(auth, [row.id]);
     const access = adminPreview ? 'admin' : row.requireMembership ? await galleryAccess(row.id, auth) : 'preview';
-    const article = M.mapArticle(row, flags.get(articleId), access) as Article;
+    // Only the detail view may expose previews. Respect additional access restrictions.
+    const previewCount = access === 'preview' && redeemable(row) && (!row.requireLogin || auth?.token)
+      ? previewLimit((await getPublicConfig()).membership_preview_images)
+      : 0;
+    const article = M.mapArticle(row, flags.get(articleId), access, previewCount) as Article;
     if (adminPreview) article.isNsfw = row.isNsfw;
     // 按用户「显示敏感内容」偏好决定详情页原图 / 烘焙模糊图
     const originalImages = article.images;
@@ -1179,6 +1183,7 @@ const BOOL_CONFIG_KEYS = new Set([
 ]);
 
 const NUM_CONFIG_KEYS = new Set([
+  'membership_preview_images',
   'membership_gallery_points',
   'membership_price_1m',
   'membership_price_3m',
@@ -1331,6 +1336,9 @@ export async function saveConfigGroup(
       ),
     );
     await cacheDel(cacheKey.siteConfig(), 'config:advertisement');
+    if (items.some(item => item.key === 'membership_preview_images')) {
+      await cacheInvalidate('article:detail:');
+    }
     return true;
   } catch (error) {
     console.warn('[config] 保存失败', error);

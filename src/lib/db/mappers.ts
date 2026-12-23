@@ -66,7 +66,12 @@ function brief(row: Row | null | undefined) {
 }
 
 /** 文章（含 Coser / 作品 / 角色 / 作者 / 图集 / 下载资源） */
-export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: boolean }, access: 'preview' | 'member' | 'redeemed' | 'admin' = 'preview') {
+export function mapArticle(
+  row: Row,
+  flags?: { isLiked?: boolean; isFavorited?: boolean },
+  access: 'preview' | 'member' | 'redeemed' | 'admin' = 'preview',
+  previewCount = 0,
+) {
   const images: string[] = Array.isArray(row.images)
     ? row.images
         .slice()
@@ -77,6 +82,7 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
 
   const locked = !!row.requireMembership &&
     (access === 'preview' || (access === 'redeemed' && !redeemable(row)));
+  const visibleImages = locked ? images.slice(0, previewCount) : images;
   // 封面兜底：后台表单/采集没有显式填封面时 cover 为 null，
   // 但图集第一张天然就是封面。统一在这里补上，
   // 免得每个页面各自写 `cover || images[0]`（列表卡片写了、详情/下载/Coser 页漏写 → 空图位）。
@@ -88,7 +94,7 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
     summary: row.summary ?? null,
     content: locked ? null : row.content ?? null,
     cover,
-    images: locked ? [] : images,
+    images: visibleImages,
     imageCount: images.length,
     views: toNum(row.views),
     likes: toNum(row.likes),
@@ -102,7 +108,7 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
     requireFollow: Boolean(row.requireFollow),
     requirePayment: Boolean(row.requirePayment),
     requireMembership: Boolean(row.requireMembership),
-    membershipLocked: locked,
+    membershipLocked: locked && Boolean(images.length > visibleImages.length || row.downloads?.length || row.content),
     listRequireLogin: Boolean(row.listRequireLogin),
     viewPrice: toMoney(row.viewPrice),
     author: brief(row.author),

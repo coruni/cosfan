@@ -84,7 +84,9 @@ const pageContentLabels = new Map([
   ['site_home_announcement', t('home.announcement')],
   ['site_download_page_content', t('admin.settings.downloadPageContent')],
 ]);
-const indexNowLabels = new Map([
+const settingLabels = new Map([
+  ['membership_preview_images', t('settings.key.membership_preview_images')],
+  ['membership_gallery_points', t('settings.key.membership_gallery_points')],
   ['seo_indexnow_enabled', t('admin.settings.indexNow.enabled')],
   ['seo_indexnow_key', t('admin.settings.indexNow.key')],
 ]);
@@ -101,6 +103,7 @@ const indexNowLabels = new Map([
  */
 /** 数值型配置：后台用数字输入框渲染 */
 const NUMERIC_CONFIG_KEYS = new Set([
+  'membership_preview_images',
   'content_blur_sigma',
   'content_blur_pixelate',
   'content_blur_quality',
@@ -305,7 +308,7 @@ const blurMinExposure = (() => {
                   <div class="space-y-2" data-config-row data-key={item.key}>
                     <div class="flex flex-wrap items-center justify-between gap-2">
                       <Label for={`cfg-${item.key}`}>
-                        {pageContentLabels.get(item.key) || indexNowLabels.get(item.key) || item.description || item.key}
+                        {pageContentLabels.get(item.key) || settingLabels.get(item.key) || item.description || item.key}
                         <code class="bg-muted break-all rounded px-1 py-0.5 font-mono text-[11px] font-normal">
                           {item.key}
                         </code>
@@ -469,6 +472,7 @@ const blurMinExposure = (() => {
                         id={`cfg-${item.key}`}
                         type="number"
                         step="1"
+                        min={item.key === 'membership_preview_images' ? 0 : undefined}
                         data-config-value={item.key}
                         value={item.value}
                       />

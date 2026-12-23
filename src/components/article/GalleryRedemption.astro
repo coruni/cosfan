@@ -14,7 +14,7 @@ interface Props {
 const { article, locale, cost, points } = Astro.props;
 const zh = locale === 'zh';
 const available = article.membershipLocked && redeemable(article)
-  && Boolean(article.imageCount || article.downloadCount);
+  && Boolean((article.imageCount ?? 0) > article.images.length || article.downloadCount);
 ---
 
 {available && cost != null && cost > 0 && points != null && (

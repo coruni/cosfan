@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { award, inviteCutoff, notify, notifyComment } from '../src/lib/community.ts';
 import { validateConfigItem } from '../src/lib/config/validate.ts';
 import { commentCreateSchema } from '../src/lib/validation/forms.ts';
-import { activeMember, redeemGallery } from '../src/lib/membership.ts';
+import { activeMember, previewLimit, redeemGallery } from '../src/lib/membership.ts';
 import { mapArticle } from '../src/lib/db/mappers.ts';
 
 test('membership respects expiry, disabled accounts and lifetime plans', () => {
@@ -34,6 +34,29 @@ test('VIP preview keeps the cover and count but hides body, gallery and download
   assert.equal(mapArticle({ ...row, requirePayment: true }, undefined, 'redeemed').membershipLocked, true);
 });
 
+test('VIP detail preview is ordered, bounded and independent of download access', () => {
+  const row = {
+    requireMembership: true,
+    images: [6, 3, 2, 4, 1, 5].map(sort => ({ sort, url: String(sort) })),
+  };
+  const preview = count => mapArticle(row, undefined, 'preview', previewLimit(count));
+  assert.deepEqual(preview(undefined).images, ['1', '2', '3', '4', '5']);
+  assert.equal(preview(5).imageCount, 6);
+  assert.equal(preview(5).membershipLocked, true);
+  assert.equal(preview(0).cover, '1');
+  assert.deepEqual(preview('0').images, []);
+  assert.deepEqual(preview('2').images, ['1', '2']);
+  assert.equal(preview(10).membershipLocked, false);
+  const withDownload = mapArticle({ ...row, downloads: [{ url: 'secret' }] }, undefined, 'preview', 6);
+  assert.equal(withDownload.membershipLocked, true);
+  assert.equal(withDownload.downloads[0].url, '');
+  for (const role of ['admin', 'member', 'redeemed']) {
+    assert.equal(mapArticle(row, undefined, role, 2).images.length, 6);
+  }
+  for (const value of ['-1', '1.5', 'NaN', '']) assert.ok(validateConfigItem('membership_preview_images', value));
+  assert.equal(validateConfigItem('membership_preview_images', '0'), null);
+});
+
 test('single-gallery redemption validates price and eligibility and debits once', async () => {
   const user = { points: 30, isMember: false, membershipEnd: null };
   const article = { status: 'PUBLISHED', requireMembership: true, _count: { images: 4 } };
@@ -45,7 +68,7 @@ test('single-gallery redemption validates price and eligibility and debits once'
       update: async ({ data }) => { user.points -= data.points.decrement; },
     },
     article: { findUnique: async () => article },
-    config: { findUnique: async () => ({ value: '20' }) },
+    config: { findUnique: async ({ where }) => ({ value: where.key === 'membership_gallery_points' ? '20' : '5' }) },
     pointsEntry: {
       findUnique: async ({ where }) => entries.get(where.event),
       create: async ({ data }) => entries.set(data.event, data),
@@ -61,6 +84,9 @@ test('single-gallery redemption validates price and eligibility and debits once'
   user.isMember = true;
   assert.equal(await redeemGallery(tx, 1n, 2n, 20), 'member');
   user.membershipEnd = new Date(0);
+  assert.equal(await redeemGallery(tx, 1n, 2n, 20), 'unavailable');
+  assert.equal(user.points, 30);
+  article._count.downloads = 1;
   assert.equal(await redeemGallery(tx, 1n, 2n, 20), 'redeemed');
   assert.equal(await redeemGallery(tx, 1n, 2n, 20), 'owned');
   assert.equal(await redeemGallery(tx, 1n, 3n, 20), 'insufficient');

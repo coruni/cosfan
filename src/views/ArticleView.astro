@@ -162,15 +162,17 @@ const jsonLd = noIndex ? undefined : [
               <h1 class="text-2xl font-bold [overflow-wrap:anywhere] md:text-3xl">{article.title}</h1>
               {article.isNsfw && <Badge variant="destructive" class="text-xs">NSFW</Badge>}
             </div>
-            <Button
-              href={localizePath(membershipLocked ? '/vip' : `/download/cosplay/${article.id}`, locale)}
-              target="_blank"
-              rel="noopener noreferrer"
-              class="shrink-0"
-            >
-              <Icon name="download" size={16} />
-              {membershipLocked ? t('article.openVip') : t('article.download')}
-            </Button>
+            {(membershipLocked || !article.requireMembership || Boolean(article.downloadCount)) && (
+              <Button
+                href={localizePath(membershipLocked ? '/vip' : `/download/cosplay/${article.id}`, locale)}
+                target="_blank"
+                rel="noopener noreferrer"
+                class="shrink-0"
+              >
+                <Icon name={membershipLocked ? 'crown' : 'download'} size={16} />
+                {membershipLocked ? t('article.openVip') : t('article.download')}
+              </Button>
+            )}
           </div>
 
           <div class="text-muted-foreground flex flex-wrap items-center gap-x-4 gap-y-1 text-sm">
@@ -294,8 +296,11 @@ const jsonLd = noIndex ? undefined : [
                 </div>
               )}
 
-              {membershipLocked && coverImage && (
+              {membershipLocked && imageUrls.length === 0 && coverImage && (
                 <img src={coverImage} alt={article.title} class="mx-auto max-h-[60vh] max-w-full rounded-xl object-contain" />
+              )}
+              {membershipLocked && imageUrls.length > 0 && remainingImages > 0 && (
+                <p class="text-muted-foreground text-center text-sm">{t('article.freePreview', { count: imageUrls.length })}</p>
               )}
               {imageUrls.length > 0 && (
                 <ImageGallery
@@ -320,7 +325,8 @@ const jsonLd = noIndex ? undefined : [
                   {article.requireMembership && (
                     <div class="text-primary flex items-center gap-2">
                       <Icon name="crown" size={20} />
-                      <span>{t('article.vipCanViewAll')}</span>
+                      <span>{t(imageUrls.length > 0 && !remainingImages && article.downloadCount
+                        ? 'article.previewDownload' : 'article.vipCanViewAll')}</span>
                     </div>
                   )}
                   {article.requireLogin && !session.isAuthenticated && (

@@ -72,6 +72,12 @@
     "remark": "默认头像"
   },
   {
+    "key": "membership_preview_images",
+    "value": "5",
+    "group": "membership",
+    "remark": "非会员按图集顺序免费浏览前几张图片，0 仅显示封面，不开放下载"
+  },
+  {
     "key": "membership_gallery_points",
     "value": "20",
     "group": "membership",

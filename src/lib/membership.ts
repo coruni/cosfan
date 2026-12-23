@@ -8,6 +8,11 @@ export function galleryEvent(userId: bigint, articleId: bigint) {
   return `gallery:${userId}:${articleId}`;
 }
 
+export function previewLimit(value: number | string | null | undefined) {
+  const count = Number(value ?? 5);
+  return Number.isSafeInteger(count) && count >= 0 ? count : 0;
+}
+
 export function redeemable(article: {
   requireMembership?: boolean;
   requirePayment?: boolean;
@@ -44,6 +49,10 @@ export async function redeemGallery(
   });
   if (!article || article.status !== 'PUBLISHED' || !redeemable(article)
     || !(article._count.images || article._count.downloads)) return 'unavailable';
+  if (!article._count.downloads) {
+    const preview = await tx.config.findUnique({ where: { key: 'membership_preview_images' } });
+    if (article._count.images <= previewLimit(preview?.value)) return 'unavailable';
+  }
   await tx.pointsEntry.create({
     data: { userId, event, points: -cost, name: '兑换图集《' + article.title + '》' },
   });

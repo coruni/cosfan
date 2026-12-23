@@ -46,6 +46,7 @@ export function validateConfigItem(key: string, rawValue: string): string | null
   switch (key) {
     case 'commission_rate':
       return checkUnitInterval(key, value.trim());
+    case 'membership_preview_images':
     case 'membership_gallery_points':
       return /^\d+$/.test(value) && Number(value) <= 2147483647 ? null : '请输入 0 到 2147483647 的整数';
     case 'invite_code_expire_days':
