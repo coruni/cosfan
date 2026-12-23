@@ -19,18 +19,23 @@ class ArchiveVolumes:
 
 def volume_member(name):
     """Return (format, base name, volume number) for a volume or legacy primary."""
-    match = re.fullmatch(r"(.+?)[ ._-](\d{2,})\.(zip|7z)", name, re.IGNORECASE)
-    if match:
-        return match[3].lower() + "-numbered-archives", match[1], int(match[2])
-    match = re.fullmatch(r"(.+)\.part(\d+)\.(zip|7z)", name, re.IGNORECASE)
-    if match:
-        return match[3].lower() + "-numbered-archives", match[1], int(match[2])
-    match = re.fullmatch(r"(.+)\.(7z|zip)\.(\d{3,})", name, re.IGNORECASE)
+    match = re.fullmatch(r"(.+)\.(7z|zip|rar)\.(\d{2,})", name, re.IGNORECASE)
     if match:
         return match[2].lower() + "-numbered", match[1], int(match[3])
-    match = re.fullmatch(r"(.+)\.part(\d+)\.rar", name, re.IGNORECASE)
+    match = re.fullmatch(r"(.+?)[ ._-]+part[ ._-]*(\d+)\.(rar|zip|7z)", name, re.IGNORECASE)
     if match:
-        return "rar-part", match[1], int(match[2])
+        ext = match[3].lower()
+        family = "rar-part" if ext == "rar" else ext + "-numbered-archives"
+        return family, match[1], int(match[2])
+    # Independent archives: Set01, Set_02, Set (03), Set【04】. Never split
+    # the last two digits off a longer number such as a year or a date.
+    match = re.fullmatch(r"(.*?)(?:[(（\[【](\d{2,3})[)）\]】]|(?<!\d)(0*\d{2,3}))\.(zip|7z|rar)",
+                         name, re.IGNORECASE)
+    if match:
+        base = match[1].rstrip(" ._-")
+        number = int(match[2] or match[3])
+        if number and base not in (".", ".."):
+            return match[4].lower() + "-numbered-archives", base, number
     match = re.fullmatch(r"(.+)\.([rz])(\d{2,})", name, re.IGNORECASE)
     if match:
         extension = match[2].lower()
@@ -75,10 +80,8 @@ def discover_volumes(path):
     legacy = family.endswith("-legacy")
     if legacy and selected_number == 0 and len(parts) == 1:
         return None
-    # A lone ``movie 2024.zip`` is an ordinary archive, not volume 2024 of a
-    # split set. Numbered archive groups only become a group when siblings exist.
-    if family.endswith("-numbered-archives") and len(parts) == 1:
-        return None
+    if not legacy and len(parts) == 1:
+        raise ValueError(f"只有单个编号包：{path.name}，等待同组文件。")
     first_number = 0 if legacy else 1
     primary = parts.get(first_number)
     if primary is None:
@@ -89,6 +92,6 @@ def discover_volumes(path):
             raise ValueError(f"分卷编号不连续：{name} 缺少第 {expected} 卷。")
     independent = family.endswith("-numbered-archives")
     return ArchiveVolumes(
-        volume_member(primary.name)[1], primary,
+        volume_member(primary.name)[1] or path.resolve().parent.name or "archive", primary,
         tuple(parts[n] for n in ordered), independent=independent,
     )

@@ -483,6 +483,7 @@ class Downloads:
         self.progress = progress
         self.queue = asyncio.Queue(maxsize=32)
         self.groups = {}
+        self.emitted_groups = {}
         self.active = set()
         self.files = []
         self.count = self.failed = self.skipped = 0
@@ -492,6 +493,14 @@ class Downloads:
             PRIMARY KEY(chat, message))""")
 
         self.db.execute("CREATE INDEX IF NOT EXISTS pending ON downloads(family, complete)")
+        # 旧版可能把紧贴标题的编号包当作独立文件。恢复下载前统一分组键。
+        with self.db:
+            pending = self.db.execute("SELECT path, family FROM downloads WHERE queued=0").fetchall()
+            for raw_path, previous in pending:
+                path = Path(raw_path)
+                family = json.dumps(input_key(path)) if volume_member(path.name) else None
+                if family != previous:
+                    self.db.execute("UPDATE downloads SET family=? WHERE path=?", (family, raw_path))
 
     def update_task(self, path, status):
         if self.task_callback:
@@ -545,6 +554,10 @@ class Downloads:
         group = None
         if volume_member(path.name):
             group = input_key(path)
+            if row:
+                with self.db:
+                    self.db.execute("UPDATE downloads SET family=? WHERE chat=? AND message=?",
+                                    (json.dumps(group), *key))
             self.groups[group] = (path, time.monotonic())
         if row and row[1] and not path.is_file():
             with self.db:
@@ -579,9 +592,6 @@ class Downloads:
                 continue
             try:
                 volumes = discover_volumes(path)
-                member = volume_member(path.name)
-                if not volumes and member[0].endswith("-numbered-archives") and member[2] < 1000:
-                    raise ValueError("只有单个编号包")
                 paths = volumes.files if volumes else (path,)
                 expected = {Path(row[0]) for row in self.db.execute(
                     "SELECT path FROM downloads WHERE family=?", (json.dumps(group),))}
@@ -589,7 +599,17 @@ class Downloads:
                     raise ValueError("同目录分卷与本次下载记录不一致")
                 if not all(p.is_file() for p in paths):
                     raise ValueError("文件尚未就绪")
-                self.emit(paths[0], paths)
+                if volumes and group in self.emitted_groups:
+                    for item in paths:
+                        if item in self.emitted_groups[group]:
+                            self.update_task(item, None)
+                        else:
+                            self.update_task(item, "分卷迟到，请检查已提交的整包")
+                    self.log(f"[TG] {volumes.name} 已整组入队，不重复投稿")
+                else:
+                    self.emit(paths[0], paths)
+                    if volumes:
+                        self.emitted_groups[group] = set(paths)
             except (OSError, ValueError) as exc:
                 self.log(f"[TG] 暂不处理 {path.name}，{exc}")
             del self.groups[group]
