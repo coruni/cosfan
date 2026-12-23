@@ -141,5 +141,10 @@ export async function POST(context: APIContext): Promise<Response> {
         ? t('admin.deleteSuccess')
         : t('admin.updateSuccess');
 
+  if (key === 'parodies' && action === 'create') {
+    const count = (result as { castCount: number }).castCount;
+    const cast = locale === 'zh' ? `已导入 ${count} 位角色` : `Imported ${count} characters`;
+    return json({ ok: true, message: `${message} · ${cast}`, reload: true });
+  }
   return json({ ok: true, message, reload: true });
 }

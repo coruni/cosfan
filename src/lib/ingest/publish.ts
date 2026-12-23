@@ -220,6 +220,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   if (workName && !workId) {
     const result = await ensureWork(db, workName);
     workId = result.row.id;
+    workName = result.row.name;
     entities.work = result.state;
   }
 
@@ -230,6 +231,7 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
       background: input.characterBackground,
     });
     characterId = result.row.id;
+    characterName = result.row.name;
     entities.character = result.state;
   } else if (review && !characterId) {
     const match = await findTitleMatches(db, title, workId?.toString(), true);

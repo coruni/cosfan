@@ -47,6 +47,7 @@ export async function POST(context: APIContext): Promise<Response> {
   }
 
   const profile = {
+    aliases: body.aliases,
     description: body.description,
     avatar: body.avatar,
     background: body.background,
@@ -79,7 +80,10 @@ export async function POST(context: APIContext): Promise<Response> {
           ? locale === 'zh'
             ? '已存在同名项，直接复用'
             : 'Existing item reused'
-          : t('admin.quickCreate.success'),
+          : 'castCount' in result
+            ? locale === 'zh' ? `作品已创建，已导入 ${result.castCount} 位角色`
+              : `Work created. Imported ${result.castCount} characters.`
+            : t('admin.quickCreate.success'),
       data: { id, name: result.row.name || name, state: result.state },
     });
   } catch (error) {

@@ -422,6 +422,8 @@ const STATUS_OPTIONS = [
 
       <Button
         type="submit"
+        aria-keyshortcuts="Control+s Meta+s"
+        title="Ctrl+S / ⌘S"
         class="fixed inset-x-4 bottom-[max(1rem,env(safe-area-inset-bottom))] z-20 w-auto shadow-lg sm:left-auto sm:right-6 sm:min-w-36"
       >
         <Icon name="save" size={16} class="mr-2" />
@@ -459,6 +461,10 @@ const STATUS_OPTIONS = [
         </div>
 
         <div class="space-y-2">
+          <div data-quick-aliases hidden>
+            <Label for="qc-aliases">{t('admin.aliases')}</Label>
+            <Textarea id="qc-aliases" name="aliases" rows={2} />
+          </div>
           <Label for="qc-description">{t('admin.quickCreate.description')}</Label>
           <Textarea id="qc-description" name="description" rows={2} />
         </div>

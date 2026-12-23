@@ -558,19 +558,31 @@ class Downloads:
                 with self.db:
                     self.db.execute("UPDATE downloads SET family=? WHERE chat=? AND message=?",
                                     (json.dumps(group), *key))
-            self.groups[group] = (path, time.monotonic())
         if row and row[1] and not path.is_file():
             with self.db:
                 self.db.execute("UPDATE downloads SET complete=0 WHERE chat=? AND message=?", key)
         if row and row[1] and path.is_file():
-            if not group:
-                self.emit(path)
-            else:
-                self.update_task(path, "等待同组文件")
+            self.downloaded(path, group)
             return
         self.update_task(path, "等待下载")
         self.active.add(key)
         return key, path, group, msg
+
+    def downloaded(self, path, group):
+        # .zip / .rar 也可能是旧式分卷的主文件。下载完成时再查一次，
+        # 只有已登记同名 .z01 / .r00 等副卷才需要等待下载队列。
+        if group and group[1].endswith("-legacy") and path.suffix.lower() in (".zip", ".rar"):
+            sibling = self.db.execute(
+                "SELECT 1 FROM downloads WHERE family=? AND path<>? LIMIT 1",
+                (json.dumps(group), str(path)),
+            ).fetchone()
+            if not sibling:
+                group = None
+        if not group:
+            self.emit(path)
+            return
+        self.groups[group] = (path, time.monotonic())
+        self.update_task(path, "等待同组文件")
 
     def emit(self, path, members=None):
         for member in members or (path,):
@@ -624,10 +636,7 @@ class Downloads:
                 self.count += 1
                 if not self.monitoring:
                     self.files.append(str(path))
-                if not group:
-                    self.emit(path)
-                else:
-                    self.update_task(path, "等待同组文件")
+                self.downloaded(path, group)
                 self.log(f"[TG] 已下载 {path.name}")
             except Exception as exc:
                 self.failed += 1
@@ -635,8 +644,6 @@ class Downloads:
                 self.log(f"[TG] 下载失败 {path.name}，{exc}")
             finally:
                 self.active.discard(key)
-                if group:
-                    self.groups[group] = (path, time.monotonic())
                 self.queue.task_done()
 
     async def fetch(self, key, path, msg):
@@ -1010,11 +1017,7 @@ class TGClient:
                         if complete and status_for(batch.records, path) in ("已处理", "待重试上传"):
                             continue
                         if complete and path.is_file():
-                            if volume_member(path.name):
-                                batch.update_task(path, "等待同组文件")
-                                batch.groups[input_key(path)] = (path, time.monotonic())
-                            else:
-                                batch.emit(path)
+                            batch.downloaded(path, input_key(path) if volume_member(path.name) else None)
                         else:
                             await enqueue(chat, await call(lambda: client.get_messages(chat, ids=mid)))
                 while client.is_connected():

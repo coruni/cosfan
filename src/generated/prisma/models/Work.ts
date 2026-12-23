@@ -37,6 +37,7 @@ export type WorkSumAggregateOutputType = {
 }
 
 export type WorkMinAggregateOutputType = {
+  aliases: string | null
   id: bigint | null
   name: string | null
   description: string | null
@@ -50,6 +51,7 @@ export type WorkMinAggregateOutputType = {
 }
 
 export type WorkMaxAggregateOutputType = {
+  aliases: string | null
   id: bigint | null
   name: string | null
   description: string | null
@@ -63,6 +65,7 @@ export type WorkMaxAggregateOutputType = {
 }
 
 export type WorkCountAggregateOutputType = {
+  aliases: number
   id: number
   name: number
   description: number
@@ -88,6 +91,7 @@ export type WorkSumAggregateInputType = {
 }
 
 export type WorkMinAggregateInputType = {
+  aliases?: true
   id?: true
   name?: true
   description?: true
@@ -101,6 +105,7 @@ export type WorkMinAggregateInputType = {
 }
 
 export type WorkMaxAggregateInputType = {
+  aliases?: true
   id?: true
   name?: true
   description?: true
@@ -114,6 +119,7 @@ export type WorkMaxAggregateInputType = {
 }
 
 export type WorkCountAggregateInputType = {
+  aliases?: true
   id?: true
   name?: true
   description?: true
@@ -214,6 +220,7 @@ export type WorkGroupByArgs<ExtArgs extends runtime.Types.Extensions.InternalArg
 }
 
 export type WorkGroupByOutputType = {
+  aliases: string
   id: bigint
   name: string
   description: string | null
@@ -250,6 +257,7 @@ export type WorkWhereInput = {
   AND?: Prisma.WorkWhereInput | Prisma.WorkWhereInput[]
   OR?: Prisma.WorkWhereInput[]
   NOT?: Prisma.WorkWhereInput | Prisma.WorkWhereInput[]
+  aliases?: Prisma.StringFilter<"Work"> | string
   id?: Prisma.BigIntFilter<"Work"> | bigint | number
   name?: Prisma.StringFilter<"Work"> | string
   description?: Prisma.StringNullableFilter<"Work"> | string | null
@@ -265,6 +273,7 @@ export type WorkWhereInput = {
 }
 
 export type WorkOrderByWithRelationInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -284,6 +293,7 @@ export type WorkWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.WorkWhereInput | Prisma.WorkWhereInput[]
   OR?: Prisma.WorkWhereInput[]
   NOT?: Prisma.WorkWhereInput | Prisma.WorkWhereInput[]
+  aliases?: Prisma.StringFilter<"Work"> | string
   name?: Prisma.StringFilter<"Work"> | string
   description?: Prisma.StringNullableFilter<"Work"> | string | null
   cover?: Prisma.StringNullableFilter<"Work"> | string | null
@@ -298,6 +308,7 @@ export type WorkWhereUniqueInput = Prisma.AtLeast<{
 }, "id">
 
 export type WorkOrderByWithAggregationInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -319,6 +330,7 @@ export type WorkScalarWhereWithAggregatesInput = {
   AND?: Prisma.WorkScalarWhereWithAggregatesInput | Prisma.WorkScalarWhereWithAggregatesInput[]
   OR?: Prisma.WorkScalarWhereWithAggregatesInput[]
   NOT?: Prisma.WorkScalarWhereWithAggregatesInput | Prisma.WorkScalarWhereWithAggregatesInput[]
+  aliases?: Prisma.StringWithAggregatesFilter<"Work"> | string
   id?: Prisma.BigIntWithAggregatesFilter<"Work"> | bigint | number
   name?: Prisma.StringWithAggregatesFilter<"Work"> | string
   description?: Prisma.StringNullableWithAggregatesFilter<"Work"> | string | null
@@ -332,6 +344,7 @@ export type WorkScalarWhereWithAggregatesInput = {
 }
 
 export type WorkCreateInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -347,6 +360,7 @@ export type WorkCreateInput = {
 }
 
 export type WorkUncheckedCreateInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -362,6 +376,7 @@ export type WorkUncheckedCreateInput = {
 }
 
 export type WorkUpdateInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -377,6 +392,7 @@ export type WorkUpdateInput = {
 }
 
 export type WorkUncheckedUpdateInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -392,6 +408,7 @@ export type WorkUncheckedUpdateInput = {
 }
 
 export type WorkCreateManyInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -405,6 +422,7 @@ export type WorkCreateManyInput = {
 }
 
 export type WorkUpdateManyMutationInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -418,6 +436,7 @@ export type WorkUpdateManyMutationInput = {
 }
 
 export type WorkUncheckedUpdateManyInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -431,6 +450,7 @@ export type WorkUncheckedUpdateManyInput = {
 }
 
 export type WorkCountOrderByAggregateInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
@@ -449,6 +469,7 @@ export type WorkAvgOrderByAggregateInput = {
 }
 
 export type WorkMaxOrderByAggregateInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
@@ -462,6 +483,7 @@ export type WorkMaxOrderByAggregateInput = {
 }
 
 export type WorkMinOrderByAggregateInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
@@ -517,6 +539,7 @@ export type WorkUpdateOneWithoutArticlesNestedInput = {
 }
 
 export type WorkCreateWithoutCharactersInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -531,6 +554,7 @@ export type WorkCreateWithoutCharactersInput = {
 }
 
 export type WorkUncheckedCreateWithoutCharactersInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -561,6 +585,7 @@ export type WorkUpdateToOneWithWhereWithoutCharactersInput = {
 }
 
 export type WorkUpdateWithoutCharactersInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -575,6 +600,7 @@ export type WorkUpdateWithoutCharactersInput = {
 }
 
 export type WorkUncheckedUpdateWithoutCharactersInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -589,6 +615,7 @@ export type WorkUncheckedUpdateWithoutCharactersInput = {
 }
 
 export type WorkCreateWithoutArticlesInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -603,6 +630,7 @@ export type WorkCreateWithoutArticlesInput = {
 }
 
 export type WorkUncheckedCreateWithoutArticlesInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -633,6 +661,7 @@ export type WorkUpdateToOneWithWhereWithoutArticlesInput = {
 }
 
 export type WorkUpdateWithoutArticlesInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -647,6 +676,7 @@ export type WorkUpdateWithoutArticlesInput = {
 }
 
 export type WorkUncheckedUpdateWithoutArticlesInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -701,6 +731,7 @@ export type WorkCountOutputTypeCountArticlesArgs<ExtArgs extends runtime.Types.E
 
 
 export type WorkSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  aliases?: boolean
   id?: boolean
   name?: boolean
   description?: boolean
@@ -717,6 +748,7 @@ export type WorkSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
 }, ExtArgs["result"]["work"]>
 
 export type WorkSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  aliases?: boolean
   id?: boolean
   name?: boolean
   description?: boolean
@@ -730,6 +762,7 @@ export type WorkSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensio
 }, ExtArgs["result"]["work"]>
 
 export type WorkSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  aliases?: boolean
   id?: boolean
   name?: boolean
   description?: boolean
@@ -743,6 +776,7 @@ export type WorkSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensio
 }, ExtArgs["result"]["work"]>
 
 export type WorkSelectScalar = {
+  aliases?: boolean
   id?: boolean
   name?: boolean
   description?: boolean
@@ -755,7 +789,7 @@ export type WorkSelectScalar = {
   updatedAt?: boolean
 }
 
-export type WorkOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "description" | "cover" | "avatar" | "background" | "sort" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["work"]>
+export type WorkOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"aliases" | "id" | "name" | "description" | "cover" | "avatar" | "background" | "sort" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["work"]>
 export type WorkInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   characters?: boolean | Prisma.Work$charactersArgs<ExtArgs>
   articles?: boolean | Prisma.Work$articlesArgs<ExtArgs>
@@ -771,6 +805,7 @@ export type $WorkPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     articles: Prisma.$ArticlePayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
+    aliases: string
     id: bigint
     name: string
     description: string | null
@@ -864,8 +899,8 @@ export interface WorkDelegate<ExtArgs extends runtime.Types.Extensions.InternalA
    * // Get first 10 Works
    * const works = await prisma.work.findMany({ take: 10 })
    * 
-   * // Only select the `id`
-   * const workWithIdOnly = await prisma.work.findMany({ select: { id: true } })
+   * // Only select the `aliases`
+   * const workWithAliasesOnly = await prisma.work.findMany({ select: { aliases: true } })
    * 
    */
   findMany<T extends WorkFindManyArgs>(args?: Prisma.SelectSubset<T, WorkFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$WorkPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
@@ -909,9 +944,9 @@ export interface WorkDelegate<ExtArgs extends runtime.Types.Extensions.InternalA
    *   ]
    * })
    * 
-   * // Create many Works and only return the `id`
-   * const workWithIdOnly = await prisma.work.createManyAndReturn({
-   *   select: { id: true },
+   * // Create many Works and only return the `aliases`
+   * const workWithAliasesOnly = await prisma.work.createManyAndReturn({
+   *   select: { aliases: true },
    *   data: [
    *     // ... provide data here
    *   ]
@@ -1000,9 +1035,9 @@ export interface WorkDelegate<ExtArgs extends runtime.Types.Extensions.InternalA
    *   ]
    * })
    * 
-   * // Update zero or more Works and only return the `id`
-   * const workWithIdOnly = await prisma.work.updateManyAndReturn({
-   *   select: { id: true },
+   * // Update zero or more Works and only return the `aliases`
+   * const workWithAliasesOnly = await prisma.work.updateManyAndReturn({
+   *   select: { aliases: true },
    *   where: {
    *     // ... provide filter here
    *   },
@@ -1206,6 +1241,7 @@ export interface Prisma__WorkClient<T, Null = never, ExtArgs extends runtime.Typ
  * Fields of the Work model
  */
 export interface WorkFieldRefs {
+  readonly aliases: Prisma.FieldRef<"Work", 'String'>
   readonly id: Prisma.FieldRef<"Work", 'BigInt'>
   readonly name: Prisma.FieldRef<"Work", 'String'>
   readonly description: Prisma.FieldRef<"Work", 'String'>

@@ -1,3 +1,4 @@
+import { mergeAliases } from '../lib/aliases';
 /**
  * 后台通用表单交互：
  * 1. 行内「编辑 / 详情 / 删除」按钮把 data-row JSON 回填到对应弹窗
@@ -165,6 +166,7 @@ function initEnrich(form: HTMLFormElement, button: HTMLElement): void {
             message?: string;
             data?: {
               name?: string;
+              aliases?: string[];
               description?: string;
               avatar?: string;
               background?: string;
@@ -181,6 +183,7 @@ function initEnrich(form: HTMLFormElement, button: HTMLElement): void {
       const data = payload.data;
       // 简介 / 三张图都按同名字段回填；名称不回填（用户输入的名字是权威值，
       // 自动抓到的译名可能和站点里已有的写法不一致）
+      if (data.aliases) fill('aliases', mergeAliases(name, readField('aliases'), data.aliases));
       fill('description', data.description);
       fill('avatar', data.avatar);
       fill('background', data.background);
@@ -198,6 +201,50 @@ function initEnrich(form: HTMLFormElement, button: HTMLElement): void {
 }
 
 function initRows(root: ParentNode = document): void {
+  const aliases = root.querySelector<HTMLButtonElement>('[data-fill-aliases]');
+  const status = root.querySelector<HTMLElement>('[data-alias-status]');
+  if (aliases && status) {
+    const zh = aliases.dataset.locale === 'zh';
+    const label = aliases.textContent;
+    let running = false;
+    aliases.addEventListener('click', async () => {
+      if (running) {
+        running = false;
+        aliases.disabled = true;
+        return;
+      }
+      running = true;
+      aliases.textContent = zh ? '停止补充' : 'Stop';
+      status.textContent = zh ? '正在查询…' : 'Looking up…';
+      let after = '0', total = 0, updated = 0, failed = 0;
+      try {
+        while (running) {
+          const response = await fetch('/api/admin-options/aliases', {
+            method: 'POST', headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ target: aliases.dataset.fillAliases, after }),
+          });
+          const result = await response.json();
+          if (!response.ok || !result.ok) throw new Error('Alias lookup failed');
+          if (result.done) break;
+          after = result.next;
+          total++;
+          if (result.updated) updated++;
+          if (result.failed) failed++;
+          status.textContent = zh ? `已检查 ${total}，补充 ${updated}，失败 ${failed}`
+            : `Checked ${total}, updated ${updated}, failed ${failed}`;
+          await new Promise(resolve => setTimeout(resolve, 1000));
+        }
+        if (!total) status.textContent = zh ? '暂无记录' : 'No entries';
+        if (updated) window.location.reload();
+      } catch {
+        status.textContent = zh ? '补充中断，已写入的别名已保留' : 'Stopped. Saved aliases were kept.';
+      } finally {
+        running = false;
+        aliases.disabled = false;
+        aliases.textContent = label;
+      }
+    });
+  }
   const fill = root.querySelector<HTMLButtonElement>('[data-fill-coser-images]');
   fill?.addEventListener('click', async () => {
     const zh = fill.dataset.locale === 'zh';

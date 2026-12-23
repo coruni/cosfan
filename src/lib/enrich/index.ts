@@ -1,3 +1,5 @@
+import { danbooruNames } from './aliases';
+import { mergeAliases } from '../aliases';
 import { cached } from '../cache';
 import { enrichCharacterFromAniList, enrichWorkFromAniList } from './anilist';
 import {
@@ -98,9 +100,10 @@ export async function enrichCharacter(
   if (!characterName) throw new EnrichError('角色名称为空', 'character');
   if (!workName) throw new EnrichError('需要先填写作品名才能查询角色', 'character');
 
-  const key = `enrich:character:${workName}:${characterName}`;
+  const key = `enrich:v2:character:${workName}:${characterName}`;
   return cached(key, TTL, async () => {
     // 两边并发：Bangumi 优先，但最多等 3 秒，避免网络不通时拖慢整次查询
+    const wiki = danbooruNames(characterName, workName).catch(() => []);
     const bangumiPromise = enrichCharacterFromBangumi(workName, characterName).catch(() => null);
     const anilistPromise = enrichCharacterFromAniList(workName, characterName).catch(() => null);
 
@@ -109,9 +112,14 @@ export async function enrichCharacter(
       new Promise<null>((resolve) => setTimeout(() => resolve(null), BANGUMI_GRACE_MS)),
     ]);
     const first = bangumi ?? (await anilistPromise) ?? (await bangumiPromise);
+    const names = await wiki;
+    if (!first && names.length) {
+      return { source: 'danbooru' as const, name: characterName, aliases: names,
+        avatar: '', background: '', description: '', work: workName };
+    }
     if (!first) {
       throw new EnrichError(
-        'Bangumi 百科 / AniList 都没有找到匹配角色（Bangumi 支持动画 / 游戏 / 书籍 / 三次元）',
+        'Danbooru / Bangumi 百科 / AniList 都没有找到匹配角色（Bangumi 支持动画 / 游戏 / 书籍 / 三次元）',
         'character',
       );
     }
@@ -122,6 +130,7 @@ export async function enrichCharacter(
       const other = first.source === 'bangumi' ? await anilistPromise : await bangumiPromise;
       found = mergeCharacter(first, other);
     }
+    found = { ...found, aliases: mergeAliases(characterName, found.name, found.aliases, names).split('\n').filter(Boolean) };
     return localizeImages(found);
   });
 }
@@ -137,7 +146,8 @@ export async function enrichWorkInfo(work: string): Promise<EnrichedWork> {
   const workName = work.trim();
   if (!workName) throw new EnrichError('作品名称为空', 'work');
 
-  return cached(`enrich:work:${workName}`, TTL, async () => {
+  return cached(`enrich:v2:work:${workName}`, TTL, async () => {
+    const wiki = danbooruNames(workName).catch(() => []);
     const bangumiPromise = enrichWorkFromBangumi(workName).catch(() => null);
     const anilistPromise = enrichWorkFromAniList(workName).catch(() => null);
 
@@ -149,9 +159,14 @@ export async function enrichWorkInfo(work: string): Promise<EnrichedWork> {
 
     /** 先到手的那个；都没有就再等 Bangumi（它可能只是慢） */
     const first = bangumi ?? (await anilistPromise) ?? (await bangumiPromise);
+    const names = await wiki;
+    if (!first && names.length) {
+      return { source: 'danbooru' as const, name: workName, aliases: names,
+        avatar: '', background: '', description: '', cover: '' };
+    }
     if (!first) {
       throw new EnrichError(
-        'Bangumi 百科 / AniList 都没有找到匹配作品（Bangumi 支持动画 / 游戏 / 书籍 / 三次元）',
+        'Danbooru / Bangumi 百科 / AniList 都没有找到匹配作品（Bangumi 支持动画 / 游戏 / 书籍 / 三次元）',
         'work',
       );
     }
@@ -163,6 +178,7 @@ export async function enrichWorkInfo(work: string): Promise<EnrichedWork> {
       found = mergeWork(first, other);
     }
 
+    found = { ...found, aliases: mergeAliases(workName, found.name, found.aliases, names).split('\n').filter(Boolean) };
     return localizeWorkImages(found);
   });
 }

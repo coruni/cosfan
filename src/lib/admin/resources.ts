@@ -312,6 +312,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       ],
       createFields: [
         { name: 'name', label: t('admin.characters.form.name'), type: 'text', required: true },
+        { name: 'aliases', label: t('admin.aliases'), type: 'textarea' },
         {
           name: 'workId',
           label: t('admin.characters.form.work'),
@@ -326,6 +327,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       ],
       editFields: [
         { name: 'name', label: t('admin.characters.form.name'), type: 'text', required: true },
+        { name: 'aliases', label: t('admin.aliases'), type: 'textarea' },
         {
           name: 'workId',
           label: t('admin.characters.form.work'),
@@ -362,6 +364,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       ],
       createFields: [
         { name: 'name', label: t('admin.parodies.form.name'), type: 'text', required: true },
+        { name: 'aliases', label: t('admin.aliases'), type: 'textarea' },
         { name: 'description', label: t('admin.parodies.form.description'), type: 'textarea' },
         { name: 'sort', label: t('admin.parodies.form.sort'), type: 'number' },
         {
@@ -379,6 +382,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
       ],
       editFields: [
         { name: 'name', label: t('admin.parodies.form.name'), type: 'text', required: true },
+        { name: 'aliases', label: t('admin.aliases'), type: 'textarea' },
         { name: 'description', label: t('admin.parodies.form.description'), type: 'textarea' },
         { name: 'sort', label: t('admin.parodies.form.sort'), type: 'number' },
         {

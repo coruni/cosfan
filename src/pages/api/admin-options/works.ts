@@ -17,7 +17,7 @@ export async function GET(context: APIContext): Promise<Response> {
   const q = (context.url.searchParams.get('q') ?? '').trim();
   const rows = await db.work.findMany({
     where: {
-      name: q ? { contains: q, mode: 'insensitive' } : undefined,
+      OR: q ? [{ name: { contains: q, mode: 'insensitive' } }, { aliases: { contains: q, mode: 'insensitive' } }] : undefined,
     },
     select: { id: true, name: true },
     orderBy: [{ sort: 'asc' }, { id: 'desc' }],

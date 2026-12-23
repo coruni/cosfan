@@ -3,20 +3,22 @@ export function normalizeNewArticleTitle(title: string): string {
 }
 
 /** 同一位置的长名字优先，多人或重名时交给用户选择。 */
-function titleMatches<T extends { name: string }>(title: string, candidates: T[]): T[] {
+function titleMatches<T extends { name: string; aliases?: string }>(title: string, candidates: T[]): T[] {
   const text = normalizeNewArticleTitle(title).toLowerCase();
-  const matches = candidates.flatMap(candidate => {
-    const name = normalizeNewArticleTitle(candidate.name).toLowerCase();
+  const matches = candidates.flatMap(candidate => [candidate.name, ...(candidate.aliases?.split('\n') ?? [])].flatMap(label => {
+    const name = normalizeNewArticleTitle(label).toLowerCase();
     if (!name) return [];
     const spans = [];
     for (let start = text.indexOf(name); start >= 0; start = text.indexOf(name, start + 1)) {
       const end = start + name.length;
+      // 「星」「空」等单字不能在「星穹铁道」「空崎日奈」里单独命中。
+      if (name.length === 1 && /[\p{L}\p{N}]/u.test(text.charAt(start - 1) + text.charAt(end))) continue;
       if (/^[a-z0-9]/.test(name) && /[a-z0-9]/.test(text.charAt(start - 1))) continue;
       if (/[a-z0-9]$/.test(name) && /[a-z0-9]/.test(text.charAt(end))) continue;
       spans.push({ candidate, start, end });
     }
     return spans;
-  });
+  }));
   const distinct = new Set(matches.filter(m => !matches.some(other =>
     other.start <= m.start && other.end >= m.end && other.end - other.start > m.end - m.start
   )).map(m => m.candidate));
@@ -30,6 +32,7 @@ export function matchTitleName<T extends { name: string }>(title: string, candid
 
 export interface TitleOption {
   id: string;
+  aliases?: string;
   name: string;
 }
 

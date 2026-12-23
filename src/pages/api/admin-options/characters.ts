@@ -19,7 +19,7 @@ export async function GET(context: APIContext): Promise<Response> {
   if (workId && !/^[1-9]\d{0,17}$/.test(workId)) return json({ ok: false }, 400);
   const rows = await db.character.findMany({
     where: {
-      name: q ? { contains: q, mode: 'insensitive' } : undefined,
+      OR: q ? [{ name: { contains: q, mode: 'insensitive' } }, { aliases: { contains: q, mode: 'insensitive' } }] : undefined,
       workId: workId ? BigInt(workId) : undefined,
     },
     select: { id: true, name: true, workId: true, work: { select: { name: true } } },

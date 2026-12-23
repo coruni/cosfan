@@ -39,6 +39,7 @@ export type CharacterSumAggregateOutputType = {
 }
 
 export type CharacterMinAggregateOutputType = {
+  aliases: string | null
   id: bigint | null
   name: string | null
   description: string | null
@@ -50,6 +51,7 @@ export type CharacterMinAggregateOutputType = {
 }
 
 export type CharacterMaxAggregateOutputType = {
+  aliases: string | null
   id: bigint | null
   name: string | null
   description: string | null
@@ -61,6 +63,7 @@ export type CharacterMaxAggregateOutputType = {
 }
 
 export type CharacterCountAggregateOutputType = {
+  aliases: number
   id: number
   name: number
   description: number
@@ -86,6 +89,7 @@ export type CharacterSumAggregateInputType = {
 }
 
 export type CharacterMinAggregateInputType = {
+  aliases?: true
   id?: true
   name?: true
   description?: true
@@ -97,6 +101,7 @@ export type CharacterMinAggregateInputType = {
 }
 
 export type CharacterMaxAggregateInputType = {
+  aliases?: true
   id?: true
   name?: true
   description?: true
@@ -108,6 +113,7 @@ export type CharacterMaxAggregateInputType = {
 }
 
 export type CharacterCountAggregateInputType = {
+  aliases?: true
   id?: true
   name?: true
   description?: true
@@ -206,6 +212,7 @@ export type CharacterGroupByArgs<ExtArgs extends runtime.Types.Extensions.Intern
 }
 
 export type CharacterGroupByOutputType = {
+  aliases: string
   id: bigint
   name: string
   description: string | null
@@ -240,6 +247,7 @@ export type CharacterWhereInput = {
   AND?: Prisma.CharacterWhereInput | Prisma.CharacterWhereInput[]
   OR?: Prisma.CharacterWhereInput[]
   NOT?: Prisma.CharacterWhereInput | Prisma.CharacterWhereInput[]
+  aliases?: Prisma.StringFilter<"Character"> | string
   id?: Prisma.BigIntFilter<"Character"> | bigint | number
   name?: Prisma.StringFilter<"Character"> | string
   description?: Prisma.StringNullableFilter<"Character"> | string | null
@@ -253,6 +261,7 @@ export type CharacterWhereInput = {
 }
 
 export type CharacterOrderByWithRelationInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -270,6 +279,7 @@ export type CharacterWhereUniqueInput = Prisma.AtLeast<{
   AND?: Prisma.CharacterWhereInput | Prisma.CharacterWhereInput[]
   OR?: Prisma.CharacterWhereInput[]
   NOT?: Prisma.CharacterWhereInput | Prisma.CharacterWhereInput[]
+  aliases?: Prisma.StringFilter<"Character"> | string
   name?: Prisma.StringFilter<"Character"> | string
   description?: Prisma.StringNullableFilter<"Character"> | string | null
   avatar?: Prisma.StringNullableFilter<"Character"> | string | null
@@ -282,6 +292,7 @@ export type CharacterWhereUniqueInput = Prisma.AtLeast<{
 }, "id">
 
 export type CharacterOrderByWithAggregationInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrderInput | Prisma.SortOrder
@@ -301,6 +312,7 @@ export type CharacterScalarWhereWithAggregatesInput = {
   AND?: Prisma.CharacterScalarWhereWithAggregatesInput | Prisma.CharacterScalarWhereWithAggregatesInput[]
   OR?: Prisma.CharacterScalarWhereWithAggregatesInput[]
   NOT?: Prisma.CharacterScalarWhereWithAggregatesInput | Prisma.CharacterScalarWhereWithAggregatesInput[]
+  aliases?: Prisma.StringWithAggregatesFilter<"Character"> | string
   id?: Prisma.BigIntWithAggregatesFilter<"Character"> | bigint | number
   name?: Prisma.StringWithAggregatesFilter<"Character"> | string
   description?: Prisma.StringNullableWithAggregatesFilter<"Character"> | string | null
@@ -312,6 +324,7 @@ export type CharacterScalarWhereWithAggregatesInput = {
 }
 
 export type CharacterCreateInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -324,6 +337,7 @@ export type CharacterCreateInput = {
 }
 
 export type CharacterUncheckedCreateInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -336,6 +350,7 @@ export type CharacterUncheckedCreateInput = {
 }
 
 export type CharacterUpdateInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -348,6 +363,7 @@ export type CharacterUpdateInput = {
 }
 
 export type CharacterUncheckedUpdateInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -360,6 +376,7 @@ export type CharacterUncheckedUpdateInput = {
 }
 
 export type CharacterCreateManyInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -371,6 +388,7 @@ export type CharacterCreateManyInput = {
 }
 
 export type CharacterUpdateManyMutationInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -381,6 +399,7 @@ export type CharacterUpdateManyMutationInput = {
 }
 
 export type CharacterUncheckedUpdateManyInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -402,6 +421,7 @@ export type CharacterOrderByRelationAggregateInput = {
 }
 
 export type CharacterCountOrderByAggregateInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
@@ -419,6 +439,7 @@ export type CharacterAvgOrderByAggregateInput = {
 }
 
 export type CharacterMaxOrderByAggregateInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
@@ -430,6 +451,7 @@ export type CharacterMaxOrderByAggregateInput = {
 }
 
 export type CharacterMinOrderByAggregateInput = {
+  aliases?: Prisma.SortOrder
   id?: Prisma.SortOrder
   name?: Prisma.SortOrder
   description?: Prisma.SortOrder
@@ -510,6 +532,7 @@ export type CharacterUpdateOneWithoutArticlesNestedInput = {
 }
 
 export type CharacterCreateWithoutWorkInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -521,6 +544,7 @@ export type CharacterCreateWithoutWorkInput = {
 }
 
 export type CharacterUncheckedCreateWithoutWorkInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -561,6 +585,7 @@ export type CharacterScalarWhereInput = {
   AND?: Prisma.CharacterScalarWhereInput | Prisma.CharacterScalarWhereInput[]
   OR?: Prisma.CharacterScalarWhereInput[]
   NOT?: Prisma.CharacterScalarWhereInput | Prisma.CharacterScalarWhereInput[]
+  aliases?: Prisma.StringFilter<"Character"> | string
   id?: Prisma.BigIntFilter<"Character"> | bigint | number
   name?: Prisma.StringFilter<"Character"> | string
   description?: Prisma.StringNullableFilter<"Character"> | string | null
@@ -572,6 +597,7 @@ export type CharacterScalarWhereInput = {
 }
 
 export type CharacterCreateWithoutArticlesInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -583,6 +609,7 @@ export type CharacterCreateWithoutArticlesInput = {
 }
 
 export type CharacterUncheckedCreateWithoutArticlesInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -610,6 +637,7 @@ export type CharacterUpdateToOneWithWhereWithoutArticlesInput = {
 }
 
 export type CharacterUpdateWithoutArticlesInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -621,6 +649,7 @@ export type CharacterUpdateWithoutArticlesInput = {
 }
 
 export type CharacterUncheckedUpdateWithoutArticlesInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -632,6 +661,7 @@ export type CharacterUncheckedUpdateWithoutArticlesInput = {
 }
 
 export type CharacterCreateManyWorkInput = {
+  aliases?: string
   id?: bigint | number
   name: string
   description?: string | null
@@ -642,6 +672,7 @@ export type CharacterCreateManyWorkInput = {
 }
 
 export type CharacterUpdateWithoutWorkInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -653,6 +684,7 @@ export type CharacterUpdateWithoutWorkInput = {
 }
 
 export type CharacterUncheckedUpdateWithoutWorkInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -664,6 +696,7 @@ export type CharacterUncheckedUpdateWithoutWorkInput = {
 }
 
 export type CharacterUncheckedUpdateManyWithoutWorkInput = {
+  aliases?: Prisma.StringFieldUpdateOperationsInput | string
   id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
   name?: Prisma.StringFieldUpdateOperationsInput | string
   description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
@@ -705,6 +738,7 @@ export type CharacterCountOutputTypeCountArticlesArgs<ExtArgs extends runtime.Ty
 
 
 export type CharacterSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  aliases?: boolean
   id?: boolean
   name?: boolean
   description?: boolean
@@ -719,6 +753,7 @@ export type CharacterSelect<ExtArgs extends runtime.Types.Extensions.InternalArg
 }, ExtArgs["result"]["character"]>
 
 export type CharacterSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  aliases?: boolean
   id?: boolean
   name?: boolean
   description?: boolean
@@ -731,6 +766,7 @@ export type CharacterSelectCreateManyAndReturn<ExtArgs extends runtime.Types.Ext
 }, ExtArgs["result"]["character"]>
 
 export type CharacterSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
+  aliases?: boolean
   id?: boolean
   name?: boolean
   description?: boolean
@@ -743,6 +779,7 @@ export type CharacterSelectUpdateManyAndReturn<ExtArgs extends runtime.Types.Ext
 }, ExtArgs["result"]["character"]>
 
 export type CharacterSelectScalar = {
+  aliases?: boolean
   id?: boolean
   name?: boolean
   description?: boolean
@@ -753,7 +790,7 @@ export type CharacterSelectScalar = {
   createdAt?: boolean
 }
 
-export type CharacterOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "description" | "avatar" | "background" | "sort" | "workId" | "createdAt", ExtArgs["result"]["character"]>
+export type CharacterOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"aliases" | "id" | "name" | "description" | "avatar" | "background" | "sort" | "workId" | "createdAt", ExtArgs["result"]["character"]>
 export type CharacterInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   work?: boolean | Prisma.Character$workArgs<ExtArgs>
   articles?: boolean | Prisma.Character$articlesArgs<ExtArgs>
@@ -773,6 +810,7 @@ export type $CharacterPayload<ExtArgs extends runtime.Types.Extensions.InternalA
     articles: Prisma.$ArticlePayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
+    aliases: string
     id: bigint
     name: string
     description: string | null
@@ -864,8 +902,8 @@ export interface CharacterDelegate<ExtArgs extends runtime.Types.Extensions.Inte
    * // Get first 10 Characters
    * const characters = await prisma.character.findMany({ take: 10 })
    * 
-   * // Only select the `id`
-   * const characterWithIdOnly = await prisma.character.findMany({ select: { id: true } })
+   * // Only select the `aliases`
+   * const characterWithAliasesOnly = await prisma.character.findMany({ select: { aliases: true } })
    * 
    */
   findMany<T extends CharacterFindManyArgs>(args?: Prisma.SelectSubset<T, CharacterFindManyArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$CharacterPayload<ExtArgs>, T, "findMany", GlobalOmitOptions>>
@@ -909,9 +947,9 @@ export interface CharacterDelegate<ExtArgs extends runtime.Types.Extensions.Inte
    *   ]
    * })
    * 
-   * // Create many Characters and only return the `id`
-   * const characterWithIdOnly = await prisma.character.createManyAndReturn({
-   *   select: { id: true },
+   * // Create many Characters and only return the `aliases`
+   * const characterWithAliasesOnly = await prisma.character.createManyAndReturn({
+   *   select: { aliases: true },
    *   data: [
    *     // ... provide data here
    *   ]
@@ -1000,9 +1038,9 @@ export interface CharacterDelegate<ExtArgs extends runtime.Types.Extensions.Inte
    *   ]
    * })
    * 
-   * // Update zero or more Characters and only return the `id`
-   * const characterWithIdOnly = await prisma.character.updateManyAndReturn({
-   *   select: { id: true },
+   * // Update zero or more Characters and only return the `aliases`
+   * const characterWithAliasesOnly = await prisma.character.updateManyAndReturn({
+   *   select: { aliases: true },
    *   where: {
    *     // ... provide filter here
    *   },
@@ -1206,6 +1244,7 @@ export interface Prisma__CharacterClient<T, Null = never, ExtArgs extends runtim
  * Fields of the Character model
  */
 export interface CharacterFieldRefs {
+  readonly aliases: Prisma.FieldRef<"Character", 'String'>
   readonly id: Prisma.FieldRef<"Character", 'BigInt'>
   readonly name: Prisma.FieldRef<"Character", 'String'>
   readonly description: Prisma.FieldRef<"Character", 'String'>

@@ -111,7 +111,7 @@ function rowJson(row: Record<string, unknown>): string {
       out[key] = { id: record.id, name: record.name, title: record.title };
       continue;
     }
-    if (typeof value === 'string' && value.length > 500) continue;
+    if (key !== 'aliases' && typeof value === 'string' && value.length > 500) continue;
     out[key] = value;
   }
   return JSON.stringify(out);
@@ -138,6 +138,15 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
         <h1 class="text-3xl font-bold">{title}</h1>
         <p class="text-muted-foreground">{resource.description}</p>
       </div>
+      {['characters', 'parodies'].includes(resourceKey) && (
+        <div class="flex flex-wrap items-center gap-2">
+          <span class="text-muted-foreground text-sm" role="status" data-alias-status></span>
+          <Button type="button" variant="outline" data-fill-aliases={resourceKey} data-locale={locale}
+            title={locale === 'zh' ? '按顺序补充所有分页的别名，保留已有内容' : 'Add aliases across all pages, keeping existing names'}>
+            {locale === 'zh' ? '一键补充别名' : 'Fill aliases'}
+          </Button>
+        </div>
+      )}
       {resourceKey === 'categories' && (
         <Button
           type="button"

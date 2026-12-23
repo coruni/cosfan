@@ -40,6 +40,7 @@ interface BgmImageSet {
 }
 
 interface BgmSubject {
+  infobox?: BgmInfoboxEntry[];
   id?: number;
   type?: number;
   name?: string;
@@ -66,7 +67,8 @@ interface BgmCharacter {
 }
 
 export interface EnrichedCharacter {
-  source: 'bangumi' | 'anilist';
+  source: 'bangumi' | 'anilist' | 'danbooru';
+  aliases?: string[];
   name: string;
   description: string;
   avatar: string;
@@ -75,7 +77,8 @@ export interface EnrichedCharacter {
 }
 
 export interface EnrichedWork {
-  source: 'bangumi' | 'anilist';
+  source: 'bangumi' | 'anilist' | 'danbooru';
+  aliases?: string[];
   name: string;
   description: string;
   cover: string;
@@ -195,6 +198,7 @@ export async function enrichWorkFromBangumi(work: string): Promise<EnrichedWork 
     return {
       source: 'bangumi',
       name,
+      aliases: [...entryNames(subject), ...entryNames(detail)],
       description,
       cover,
       // 作品没有角色那种头像/背景区分：头像用封面，背景也先用封面兜底，
@@ -222,7 +226,7 @@ async function searchCharacters(keyword: string): Promise<BgmCharacter[]> {
 }
 
 /** 角色的全部可用名字：name / name_cn / infobox 里的简体中文名与别名 */
-function characterNames(item: BgmCharacter): string[] {
+function entryNames(item: BgmCharacter): string[] {
   const names: string[] = [];
   if (item.name) names.push(item.name);
   if (item.name_cn) names.push(item.name_cn);
@@ -249,6 +253,31 @@ function characterNames(item: BgmCharacter): string[] {
 function chineseInfoboxName(item: BgmCharacter | undefined): string {
   const entry = (item?.infobox ?? []).find((field) => field.key === '简体中文名');
   return typeof entry?.value === 'string' ? entry.value.trim() : '';
+}
+
+/** 游戏里的配角可能是 NPC。没有可操作名单时，不根据剧情关系猜测。 */
+export async function bangumiCast(work: string) {
+  const needle = normalizeName(work);
+  const subject = (await findSubjects(work)).find(item =>
+    nameMatches(item.name, needle) || nameMatches(item.name_cn, needle));
+  if (!subject?.id) return null;
+  if (subject.type === 4) return [];
+  const list = await api<BgmCharacter[]>(`/v0/subjects/${subject.id}/characters`);
+  const cast = list.filter(item => (item.relation === '主角' || item.relation === '配角') && item.id && item.name);
+  // 限制详情请求，长角色列表的其余条目直接用作品角色表里的名字和图片。
+  const result = [];
+  for (let index = 0; index < cast.length; index += 3) {
+    const chunk = await Promise.all(cast.slice(index, index + 3).map(async item => {
+      const detail = index >= 9 || item.name_cn ? item : await api<BgmCharacter>(`/v0/characters/${item.id}`, {}, 3000).catch(() => item);
+      return {
+        name: detail.name_cn || chineseInfoboxName(detail) || item.name_cn || item.name || '',
+        aliases: [...entryNames(item), ...entryNames(detail)],
+        avatar: detail.images?.large || item.images?.large,
+      };
+    }));
+    result.push(...chunk);
+  }
+  return result;
 }
 
 /**
@@ -299,6 +328,7 @@ export async function enrichCharacterFromBangumi(
     return {
       source: 'bangumi',
       name,
+      aliases: [...entryNames(match), ...entryNames(detail)],
       description: stripHtml(detail.summary || match.summary),
       avatar,
       // Bangumi 角色没有独立背景图，用角色大图兜底
@@ -350,11 +380,11 @@ export async function enrichCharacterFromBangumi(
 
   // 先精确匹配名字/简中名/别名，再包含匹配（搜索本身是模糊的）
   const ordered = [
-    ...searched.filter((item) => characterNames(item).some((name) => nameMatches(name, needle))),
+    ...searched.filter((item) => entryNames(item).some((name) => nameMatches(name, needle))),
     ...searched.filter(
       (item) =>
-        !characterNames(item).some((name) => nameMatches(name, needle)) &&
-        characterNames(item).some((name) => nameContains(name, needle)),
+        !entryNames(item).some((name) => nameMatches(name, needle)) &&
+        entryNames(item).some((name) => nameContains(name, needle)),
     ),
   ];
 

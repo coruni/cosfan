@@ -22,8 +22,9 @@ class ArchiveGroupTests(unittest.TestCase):
         self.batch = Downloads(None, TransferPolicy(self.db, lambda _: None),
                                self.ready.append, None, True)
 
-    def register(self, number):
-        msg = SimpleNamespace(id=number, file=SimpleNamespace(name=f"作品{number:02}.zip", ext=".zip"))
+    def register(self, number, name=None):
+        name = name or f"作品{number:02}.zip"
+        msg = SimpleNamespace(id=number, file=SimpleNamespace(name=name, ext=Path(name).suffix))
         return self.batch.register(1, self.root, msg)[1]
 
     def finish(self, number, path):
@@ -31,7 +32,31 @@ class ArchiveGroupTests(unittest.TestCase):
             archive.writestr("same.txt", str(number))
         self.db.execute("UPDATE downloads SET complete=1 WHERE message=?", (number,))
         self.batch.active.discard((1, number))
-        self.batch.groups[input_key(path)] = (path, 0)
+        self.batch.downloaded(path, input_key(path))
+
+    def test_standalone_archives_go_straight_to_packing(self):
+        states = []
+        self.batch.task_callback = lambda path, status: states.append(status)
+        paths = [self.register(1, '矢量鱼 - 碧蓝航线 爱宕赛车服 [114P-882MB].zip'),
+                 self.register(2, '另一套 [68P-404MB].RAR')]
+        for n, path in enumerate(paths, 1):
+            self.finish(n, path)
+            self.assertEqual(self.ready, list(map(str, paths[:n])))
+        self.assertNotIn('等待同组文件', states)
+        self.assertFalse(self.batch.groups)
+        self.batch.flush()
+        self.assertEqual(self.ready, list(map(str, paths)))
+
+    def test_legacy_primary_waits_for_registered_sibling(self):
+        for n, (primary, secondary) in enumerate([('set.zip', 'set.z01'), ('set.rar', 'set.r00')]):
+            first = self.register(2*n, primary)
+            other = self.register(2*n+1, secondary)
+            self.finish(2*n, first)
+            self.batch.flush()
+            self.assertEqual(len(self.ready), n)
+            self.finish(2*n+1, other)
+            self.batch.flush()
+            self.assertEqual(self.ready[n], str(first))
 
     def test_wait_for_registered_and_missing_parts_then_emit_once(self):
         one = self.register(1)

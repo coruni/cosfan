@@ -203,6 +203,7 @@ export type CategoryScalarFieldEnum = (typeof CategoryScalarFieldEnum)[keyof typ
 
 
 export const WorkScalarFieldEnum = {
+  aliases: 'aliases',
   id: 'id',
   name: 'name',
   description: 'description',
@@ -219,6 +220,7 @@ export type WorkScalarFieldEnum = (typeof WorkScalarFieldEnum)[keyof typeof Work
 
 
 export const CharacterScalarFieldEnum = {
+  aliases: 'aliases',
   id: 'id',
   name: 'name',
   description: 'description',

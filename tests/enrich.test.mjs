@@ -28,6 +28,62 @@ async function withFetch(handler, fn) {
   }
 }
 
+test('aliases keep hand-written names and resolve a character only within its work', async () => {
+  const { mergeAliases } = await import('../src/lib/aliases.ts');
+  const { matchTitleRelations } = await import('../src/lib/article-title.ts');
+  const aliases = mergeAliases('蔚蓝档案', 'BA，碧蓝档案', ['ba', 'Blue Archive', 'Blue_Archive', '蔚蓝档案']);
+  assert.equal(aliases, 'BA\n碧蓝档案\nBlue Archive');
+  const work = { id: '1', name: '蔚蓝档案', aliases };
+  const character = { id: '2', name: '砂狼白子', aliases: '白子\nShiroko', workId: '1', workName: work.name };
+  const people = [character, { ...character, id: '3', workId: '2', workName: '其他' }];
+  assert.equal(matchTitleRelations('白子', [work], people).character, undefined);
+  assert.equal(matchTitleRelations('BASIC', [work], []).work, undefined);
+  assert.deepEqual(matchTitleRelations('Blue_Archive BA 白子 Shiroko', [work], people), { work, character });
+});
+
+test('Danbooru character names omit unrelated pairing tags and extract qualified names', async () => {
+  const { wikiNames } = await import('../src/lib/enrich/aliases.ts');
+  const names = wikiNames({ title: 'shiroko_(blue_archive)', other_names: [
+    '白子(碧蓝档案)', 'ShirokoFanart', '配对', 'Sunaookami_Shiroko',
+  ] }, '砂狼白子', true);
+  assert.deepEqual(names, ['shiroko', '白子', 'Sunaookami_Shiroko']);
+});
+
+test('non-game works import main and supporting characters, excluding guests and NPCs', async () => {
+  const { workCast } = await import('../src/lib/enrich/work-cast.ts');
+  const work = 'TestCast-' + Date.now();
+  await withFetch(async url => {
+    if (url.includes('/search/subjects')) return json({ data: [{ id: 5, name: work }] });
+    if (url.endsWith('/subjects/5/characters')) return json([
+      { id: 1, name: 'Hero', relation: '主角' }, { id: 2, name: 'Guest', relation: '客串' },
+      { id: 3, name: 'Other', name_cn: '配角乙', relation: '配角' }, { id: 4, name: 'NPC', relation: '配角' },
+      { id: 6, name: 'Unknown' },
+    ]);
+    if (url.endsWith('/characters/4')) return json({ name: 'NPC' });
+    assert.ok(url.endsWith('/characters/1'));
+    return json({ name: 'Hero', infobox: [{ key: '简体中文名', value: '主角甲' }] });
+  }, async () => {
+    const cast = await workCast(work);
+    assert.deepEqual(cast.map(c => [c.name, c.aliases]), [['主角甲', 'Hero'], ['配角乙', 'Other']]);
+  });
+});
+
+test('game rosters include playable guest characters, excluding trial versions and unrelated NPCs', async () => {
+  const { gameRoster, gameFor } = await import('../src/lib/enrich/game-rosters.ts');
+  assert.equal(gameFor('崩坏：星穹铁道'), 'starrail');
+  assert.equal(gameFor('原神同人'), undefined);
+  await withFetch(async url => {
+    if (url.endsWith('loc.json')) return json({
+      'zh-cn': { 1: '安柏', 2: '埃洛伊', 3: '凯瑟琳', 4: '安柏(试用)' }, en: { 2: 'Aloy' }
+    });
+    return json({ a: { NameTextMapHash: 1 }, b: { NameTextMapHash: 2 }, c: { NameTextMapHash: 4 } });
+  }, async () => {
+    const cast = await gameRoster('genshin');
+    assert.deepEqual(cast.map(c => c.name), ['安柏', '埃洛伊']);
+    assert.deepEqual(cast[1].aliases, ['Aloy']);
+  });
+});
+
 test('parses weibo and X profile inputs', () => {
   assert.equal(extractWeiboUid('https://weibo.com/u/1234567890'), '1234567890');
   assert.equal(extractWeiboUid('https://www.weibo.com/u/1234567890?is_all=1'), '1234567890');

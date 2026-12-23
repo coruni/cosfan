@@ -1,3 +1,4 @@
+import { mergeAliases } from '../lib/aliases';
 /**
  * 文章表单（后台新建 / 编辑共用）。
  * 图片与下载资源是动态列表，由脚本维护状态，提交时整体以 JSON 发给 /api/admin/articles。
@@ -6,6 +7,7 @@ import { parseNetdiskShare } from '@/lib/netdisk';
 import { normalizeNewArticleTitle, type TitleOption } from '@/lib/article-title';
 import { thumbUrl } from '@/lib/media/thumb-url';
 import {
+  closeAll,
   createSelect,
   focusSelect,
   getValue,
@@ -570,6 +572,8 @@ function initArticleForm(): void {
     }
 
     quickForm.reset();
+    const aliasField = quickForm.querySelector<HTMLElement>('[data-quick-aliases]');
+    if (aliasField) aliasField.hidden = target === 'coser';
     // 三类实体都支持自动获取资料（Coser 走 X / 微博，作品 / 角色走 Bangumi 百科（含游戏）+ AniList 兜底）
     if (quickEnrich) quickEnrich.hidden = false;
     // 封面只有作品用得上（封面图字段），Coser / 角色不显示
@@ -631,6 +635,7 @@ function initArticleForm(): void {
         body: JSON.stringify({
           target,
           name,
+          aliases: quickForm.querySelector<HTMLTextAreaElement>('[name="aliases"]')?.value,
           description,
           avatar,
           background,
@@ -651,7 +656,10 @@ function initArticleForm(): void {
       const created = payload.data;
       addOption(targetSelects[target] ?? null, created.id as number, created.name ?? name);
 
-      if (target === 'work') configureCharacters(String(created.id));
+      if (target === 'work') {
+        configureCharacters(String(created.id));
+        scheduleTitleMatch(true);
+      }
 
       window.toast?.(payload.message ?? '', 'success');
       quickDialog?.close();
@@ -706,6 +714,7 @@ function initArticleForm(): void {
               message?: string;
               data?: {
                 name?: string;
+                aliases?: string[];
                 description?: string;
                 avatar?: string;
                 background?: string;
@@ -725,6 +734,8 @@ function initArticleForm(): void {
           const input = quickForm.querySelector<HTMLInputElement | HTMLTextAreaElement>(selector);
           if (input) input.value = value;
         };
+        const aliases = quickForm.querySelector<HTMLTextAreaElement>('[name="aliases"]');
+        if (aliases && data.aliases) aliases.value = mergeAliases(name, aliases.value, data.aliases);
         fill('[name="description"]', data.description);
         fill('[name="avatar"]', data.avatar);
         fill('[name="background"]', data.background);
@@ -745,8 +756,19 @@ function initArticleForm(): void {
     });
 
   // ---------------------------------------------------------------- 提交
+  const submitButton = form.querySelector<HTMLButtonElement>('[type="submit"]');
+  document.addEventListener('keydown', event => {
+    if (!form.isConnected || !(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey
+      || event.key.toLowerCase() !== 's') return;
+    event.preventDefault();
+    if (event.repeat || event.isComposing || submitButton?.disabled || document.querySelector('dialog[open]')) return;
+    // 与点击保存一致，先提交下拉框中正在输入的自定义名字。
+    closeAll(true);
+    form.requestSubmit(submitButton ?? undefined);
+  });
   form.addEventListener('submit', async (event) => {
     event.preventDefault();
+    if (submitButton?.disabled) return;
 
     if (galleryImportsPending || form.querySelector('[data-upload-for="cover"][aria-busy="true"]')) {
       window.toast?.(form.dataset.locale === 'en' ? 'Wait for images to finish uploading.' : '请等待图片上传完成', 'error');
@@ -805,7 +827,6 @@ function initArticleForm(): void {
       downloads: state.downloads,
     };
 
-    const submitButton = form.querySelector<HTMLButtonElement>('[type="submit"]');
     if (submitButton) submitButton.disabled = true;
 
     try {

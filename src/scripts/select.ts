@@ -570,7 +570,8 @@ function bindRemote(el: HTMLElement, trigger: HTMLInputElement, panel: HTMLEleme
     activeNodes.delete(panel);
     hydrateIds(el);
     ensureEmpty(el);
-    filterPanel(el, query);
+    // 服务端也会命中别名，按主名称再过滤会隐藏这些结果。
+    filterPanel(el, '');
     const selected = query ? -1 : options.findIndex(option => option.value === current);
     setActive(el, Math.max(0, selected));
     positionPanel(trigger, panel);
@@ -817,7 +818,7 @@ function isInsideSelect(target: HTMLElement | null): boolean {
   return Boolean(document.getElementById(targetId)?.closest('[data-select]'));
 }
 
-function closeAll(commitCustom = false): void {
+export function closeAll(commitCustom = false): void {
   document.querySelectorAll<HTMLElement>('[data-select][data-open="true"]').forEach((el) => {
     close(el, false, commitCustom);
   });

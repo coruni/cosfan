@@ -1079,6 +1079,7 @@
     "backHome": "返回首页"
   },
   "admin": {
+    "aliases": "别名（每行一个）",
     "actions": "操作",
     "search": "搜索",
     "empty": "暂无数据",

@@ -1079,6 +1079,7 @@
     "backHome": "Back to home"
   },
   "admin": {
+    "aliases": "Aliases (one per line)",
     "actions": "Actions",
     "search": "Search",
     "empty": "No data",

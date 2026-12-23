@@ -1,3 +1,4 @@
+import { mergeAliases } from '../aliases';
 /**
  * 数据访问层：全部走本地 PostgreSQL（Prisma），不再访问上游 HTTP 接口。
  *
@@ -31,7 +32,7 @@ import { getDb } from '../db/client';
 import { retiredConfidenceKeys } from '../config/retired';
 import { WEIBO_SESSION_CONFIG } from '../enrich/weibo-session';
 import { ensureDefaultConfigsOnce } from '../config/bootstrap';
-import { clean, ensureCategory, ensureCharacter } from '../db/entities';
+import { clean, createWorkWithCast, ensureCategory, ensureCharacter } from '../db/entities';
 import { localizeProfileImages } from '../storage/remote';
 import { verifyTurnstileToken } from '../turnstile';
 import { submitIndexNowArticle } from '../indexnow';
@@ -2070,10 +2071,10 @@ function adminWhere(pathName: string, query: Record<string, unknown>) {
       if (query.status) where.status = query.status;
       break;
     case '/parody':
-      if (keyword) where.name = { contains: keyword, mode: 'insensitive' };
+      if (keyword) where.OR = ['name', 'aliases'].map(key => ({ [key]: { contains: keyword, mode: 'insensitive' } }));
       break;
     case '/character':
-      if (keyword) where.name = { contains: keyword, mode: 'insensitive' };
+      if (keyword) where.OR = ['name', 'aliases'].map(key => ({ [key]: { contains: keyword, mode: 'insensitive' } }));
       if (query.workId) where.workId = BigInt(intOf(query.workId));
       break;
     case '/order':
@@ -2411,18 +2412,20 @@ export async function adminRequest<T>(
       const data = await localizeProfileImages(
         pick(['name', 'description', 'cover', 'avatar', 'background', 'status']),
       );
+      if (typeof body.aliases === 'string') data.aliases = mergeAliases(String(body.name ?? ''), body.aliases);
       if (sort !== undefined) data.sort = sort;
       if (method === 'PATCH') {
         const row = await db.work.update({ where: { id: BigInt(id) }, data });
         return toJson(row);
       }
-      const row = await db.work.create({ data: { name: String(body.name ?? ''), ...data } });
-      return toJson(row);
+      const { row, castCount } = await createWorkWithCast(db, { name: String(body.name ?? ''), ...data });
+      return toJson({ ...row, castCount });
     }
 
     case '/character': {
       if (method === 'DELETE') return del('character');
       const data = await localizeProfileImages(pick(['name', 'description', 'avatar', 'background']));
+      if (typeof body.aliases === 'string') data.aliases = mergeAliases(String(body.name ?? ''), body.aliases);
       if (sort !== undefined) data.sort = sort;
       if (body.workId !== undefined)
         data.workId = intOf(body.workId) ? BigInt(intOf(body.workId)) : null;

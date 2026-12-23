@@ -5,7 +5,7 @@ const ENDPOINT = 'https://graphql.anilist.co';
 
 interface AlCharacter {
   id?: number;
-  name?: { full?: string; native?: string };
+  name?: { full?: string; native?: string; alternative?: string[] };
   image?: { large?: string };
   description?: string;
   media?: { nodes?: Array<{ title?: { romaji?: string; native?: string; english?: string } }> };
@@ -45,7 +45,7 @@ query($work: String) {
     characters(perPage: 25, sort: [ROLE, RELEVANCE]) {
       nodes {
         id
-        name { full native }
+        name { full native alternative }
         image { large }
         description
       }
@@ -57,7 +57,7 @@ const CHARACTER_QUERY = `
 query($name: String) {
   Character(search: $name) {
     id
-    name { full native }
+    name { full native alternative }
     image { large }
     description
     media(perPage: 10) {
@@ -70,17 +70,40 @@ const WORK_QUERY = `
 query($work: String) {
   Media(search: $work, type: ANIME) {
     title { romaji native english }
+    synonyms
     description
     coverImage { extraLarge large }
     bannerImage
   }
 }`;
 
+export async function aniListCast(work: string) {
+  const payload = await graphql<{ data?: { Media?: {
+    title?: Record<string, string>;
+    synonyms?: string[];
+    characters?: { edges?: Array<{ role: string; node: AlCharacter }> };
+  } } }>(`query($work: String) {
+    Media(search: $work, type: ANIME) {
+      title { native romaji english }
+      synonyms
+      characters(perPage: 50, sort: [ROLE, RELEVANCE]) {
+        edges { role node { name { full native alternative } image { large } } }
+      }
+    }
+  }`, { work });
+  const media = payload.data?.Media;
+  if (!media || ![...Object.values(media.title ?? {}), ...(media.synonyms ?? [])]
+    .some(n => nameMatches(n, normalizeName(work)))) return [];
+  return (media.characters?.edges ?? []).filter(edge => (edge.role === 'MAIN' || edge.role === 'SUPPORTING') && edge.node)
+    .map(edge => toResult(edge.node, work));
+}
+
 function toResult(node: AlCharacter, work: string): EnrichedCharacter {
   const avatar = node.image?.large ?? '';
   return {
     source: 'anilist',
     name: node.name?.native || node.name?.full || '',
+    aliases: [node.name?.full ?? '', node.name?.native ?? '', ...(node.name?.alternative ?? [])],
     description: stripHtml(node.description),
     avatar,
     // AniList 角色没有背景图，用角色大图兜底
@@ -109,7 +132,8 @@ export async function enrichCharacterFromAniList(
       const media = payload.data?.Media;
       const nodes = media?.characters?.nodes ?? [];
       const exact = nodes.find(
-        (node) => nameMatches(node.name?.native, needle) || nameMatches(node.name?.full, needle),
+        (node) => nameMatches(node.name?.native, needle) || nameMatches(node.name?.full, needle) ||
+          node.name?.alternative?.some(alias => nameMatches(alias, needle)),
       );
       const partial = nodes.find(
         (node) => nameContains(node.name?.native, needle) || nameContains(node.name?.full, needle),
@@ -147,6 +171,7 @@ interface AlMediaDetailResponse {
     Media?: {
       title?: { romaji?: string; native?: string; english?: string };
       description?: string;
+      synonyms?: string[];
       coverImage?: { extraLarge?: string; large?: string };
       bannerImage?: string;
     };
@@ -170,6 +195,7 @@ export async function enrichWorkFromAniList(work: string): Promise<EnrichedWork 
     source: 'anilist',
     // 与角色一致，优先原生标题（日文），其次罗马字 / 英文
     name: media.title?.native || media.title?.romaji || media.title?.english || workName,
+    aliases: [...Object.values(media.title ?? {}), ...(media.synonyms ?? [])],
     description: stripHtml(media.description),
     cover,
     avatar: cover,

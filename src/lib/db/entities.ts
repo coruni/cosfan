@@ -1,3 +1,8 @@
+import { mergeAliases } from '../aliases';
+import { workCast } from '../enrich/work-cast';
+import { gameAliases } from '../enrich/game-rosters';
+import { cacheInvalidate } from '../cache';
+import type { Prisma } from '@/generated/prisma/client';
 import { randomBytes } from 'node:crypto';
 import { getDb } from './client';
 import { localizeProfileImages } from '../storage/remote';
@@ -15,6 +20,7 @@ import { localizeProfileImages } from '../storage/remote';
 export type Db = NonNullable<ReturnType<typeof getDb>>;
 
 export interface EntityProfile {
+  aliases?: unknown;
   description?: unknown;
   avatar?: unknown;
   background?: unknown;
@@ -36,7 +42,7 @@ export function clean(value: unknown): string {
   return typeof value === 'string' ? value.trim().replace(/\s+/g, ' ') : '';
 }
 
-type ProfileKey = 'description' | 'avatar' | 'background' | 'cover';
+type ProfileKey = 'aliases' | 'description' | 'avatar' | 'background' | 'cover';
 
 function wantedProfile(profile: EntityProfile | undefined, keys: ProfileKey[]) {
   const out: Partial<Record<ProfileKey, string>> = {};
@@ -104,12 +110,25 @@ export async function ensureCategory(db: Db, name: string, profile?: EntityProfi
   throw new Error('分类创建失败');
 }
 
-/** 作品：无唯一索引，只能按名字比对 */
+export async function createWorkWithCast(db: Db, data: Prisma.WorkCreateInput) {
+  const cast = await workCast(data.name.trim());
+  const row = await db.work.create({
+    data: {
+      ...data,
+      aliases: mergeAliases(data.name, data.aliases, gameAliases(data.name)),
+      ...(cast.length ? { characters: { createMany: { data: cast } } } : {}),
+    },
+  });
+  if (cast.length) await cacheInvalidate('character');
+  return { row, castCount: cast.length };
+}
+
+/** 作品优先按主名复用，再检查唯一匹配的完整别名。 */
 export async function ensureWork(db: Db, name: string, profile?: EntityProfile) {
   const existing = await db.work.findFirst({
     where: { name: { equals: name, mode: 'insensitive' } },
     orderBy: { id: 'asc' },
-  });
+  }) ?? await uniqueAlias(db, name);
   if (existing) {
     const patch = await localizeProfileImages(
       missingProfile(
@@ -118,21 +137,27 @@ export async function ensureWork(db: Db, name: string, profile?: EntityProfile) 
         ['description', 'avatar', 'background', 'cover'],
       ),
     );
+    if (profile?.aliases) patch.aliases = mergeAliases(existing.name, existing.aliases, profile.aliases);
     if (Object.keys(patch).length === 0) return { row: existing, state: 'reused' as const };
     const row = await db.work.update({ where: { id: existing.id }, data: patch });
     return { row, state: 'reused' as const };
   }
 
-  const row = await db.work.create({
-    data: {
-      name,
-      status: 'ENABLED',
-      ...(await localizeProfileImages(
-        wantedProfile(profile, ['description', 'avatar', 'background', 'cover']),
-      )),
-    },
+  const { row, castCount } = await createWorkWithCast(db, {
+    name,
+    aliases: mergeAliases(name, profile?.aliases),
+    status: 'ENABLED',
+    ...(await localizeProfileImages(
+      wantedProfile(profile, ['description', 'avatar', 'background', 'cover']),
+    )),
   });
-  return { row, state: 'created' as const };
+  return { row, state: 'created' as const, castCount };
+}
+
+async function uniqueAlias(db: Db, name: string) {
+  const rows = await db.work.findMany({ where: { aliases: { contains: name, mode: 'insensitive' } } });
+  const exact = rows.filter(row => row.aliases.toLowerCase().split('\n').includes(name.toLowerCase()));
+  return exact.length === 1 ? exact[0] : null;
 }
 
 /** 角色：同名且同作品才算同一个 */
@@ -142,13 +167,18 @@ export async function ensureCharacter(
   workId: bigint | null | undefined,
   profile?: EntityProfile,
 ) {
-  const existing = await db.character.findFirst({
+  let existing = await db.character.findFirst({
     where: {
       name: { equals: name, mode: 'insensitive' },
       ...(workId ? { workId } : {}),
     },
     orderBy: { id: 'asc' },
   });
+  if (!existing && workId) {
+    const rows = await db.character.findMany({ where: { workId, aliases: { contains: name, mode: 'insensitive' } } });
+    const exact = rows.filter(row => row.aliases.toLowerCase().split('\n').includes(name.toLowerCase()));
+    if (exact.length === 1) existing = exact[0];
+  }
   if (existing) {
     const patch = await localizeProfileImages(
       missingProfile(
@@ -157,6 +187,7 @@ export async function ensureCharacter(
         ['description', 'avatar', 'background'],
       ),
     );
+    if (profile?.aliases) patch.aliases = mergeAliases(existing.name, existing.aliases, profile.aliases);
     if (Object.keys(patch).length === 0) return { row: existing, state: 'reused' as const };
     const row = await db.character.update({ where: { id: existing.id }, data: patch });
     return { row, state: 'reused' as const };
@@ -165,6 +196,7 @@ export async function ensureCharacter(
   const row = await db.character.create({
     data: {
       name,
+      aliases: mergeAliases(name, profile?.aliases),
       ...(workId ? { workId } : {}),
       ...(await localizeProfileImages(
         wantedProfile(profile, ['description', 'avatar', 'background']),
