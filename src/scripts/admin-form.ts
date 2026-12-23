@@ -185,10 +185,18 @@ function initEnrich(form: HTMLFormElement, button: HTMLElement): void {
       // 自动抓到的译名可能和站点里已有的写法不一致）
       if (data.aliases) fill('aliases', mergeAliases(name, readField('aliases'), data.aliases));
       fill('description', data.description);
-      fill('avatar', data.avatar);
-      fill('background', data.background);
+      if (target !== 'character' || !readField('avatar')) fill('avatar', data.avatar);
+      if (target !== 'character' || !readField('background')) {
+        fill('background', data.background || (target === 'character' ? readField('avatar') : ''));
+      }
       fill('cover', data.cover);
 
+      if (target === 'character' && !data.avatar && !data.background) {
+        window.toast?.(document.documentElement.lang.startsWith('en')
+          ? 'Profile found, but no character images were available.'
+          : '已获取角色资料，来源未提供可用的角色图片。', 'error');
+        return;
+      }
       window.toast?.(form.dataset.msgEnrichSuccess ?? '', 'success');
     } catch {
       window.toast?.(form.dataset.msgEnrichFailed ?? '', 'error');
@@ -201,30 +209,33 @@ function initEnrich(form: HTMLFormElement, button: HTMLElement): void {
 }
 
 function initRows(root: ParentNode = document): void {
-  const aliases = root.querySelector<HTMLButtonElement>('[data-fill-aliases]');
+  const batchButtons = root.querySelectorAll<HTMLButtonElement>('[data-fill-aliases], [data-fill-character-images]');
   const status = root.querySelector<HTMLElement>('[data-alias-status]');
-  if (aliases && status) {
-    const zh = aliases.dataset.locale === 'zh';
-    const label = aliases.textContent;
+  for (const button of batchButtons) {
+    if (!status) continue;
+    const images = button.hasAttribute('data-fill-character-images');
+    const zh = button.dataset.locale === 'zh';
+    const label = button.textContent;
     let running = false;
-    aliases.addEventListener('click', async () => {
+    button.addEventListener('click', async () => {
       if (running) {
         running = false;
-        aliases.disabled = true;
+        button.disabled = true;
         return;
       }
       running = true;
-      aliases.textContent = zh ? '停止补充' : 'Stop';
+      batchButtons.forEach(other => { other.disabled = other !== button; });
+      button.textContent = zh ? '停止补充' : 'Stop';
       status.textContent = zh ? '正在查询…' : 'Looking up…';
       let after = '0', total = 0, updated = 0, failed = 0;
       try {
         while (running) {
-          const response = await fetch('/api/admin-options/aliases', {
+          const response = await fetch(images ? '/api/admin-options/character-images' : '/api/admin-options/aliases', {
             method: 'POST', headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({ target: aliases.dataset.fillAliases, after }),
+            body: JSON.stringify({ target: button.dataset.fillAliases, after }),
           });
           const result = await response.json();
-          if (!response.ok || !result.ok) throw new Error('Alias lookup failed');
+          if (!response.ok || !result.ok) throw new Error('Lookup failed');
           if (result.done) break;
           after = result.next;
           total++;
@@ -237,11 +248,11 @@ function initRows(root: ParentNode = document): void {
         if (!total) status.textContent = zh ? '暂无记录' : 'No entries';
         if (updated) window.location.reload();
       } catch {
-        status.textContent = zh ? '补充中断，已写入的别名已保留' : 'Stopped. Saved aliases were kept.';
+        status.textContent = zh ? '补充中断，已写入的资料已保留' : 'Stopped. Saved changes were kept.';
       } finally {
         running = false;
-        aliases.disabled = false;
-        aliases.textContent = label;
+        batchButtons.forEach(other => { other.disabled = false; });
+        button.textContent = label;
       }
     });
   }

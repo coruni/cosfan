@@ -67,7 +67,7 @@ interface BgmCharacter {
 }
 
 export interface EnrichedCharacter {
-  source: 'bangumi' | 'anilist' | 'danbooru';
+  source: 'bangumi' | 'anilist' | 'danbooru' | 'game-roster';
   aliases?: string[];
   name: string;
   description: string;
@@ -100,11 +100,11 @@ async function api<T>(path: string, init: RequestInit = {}, timeoutMs = 6000): P
   });
 }
 
-function subjectCover(...sources: Array<BgmSubject | undefined>): string {
+function profileImage(...sources: Array<{ images?: BgmImageSet } | undefined>): string {
   for (const source of sources) {
     const image = source?.images;
-    const url = image?.large || image?.common || image?.medium || '';
-    if (url) return url;
+    const url = image?.large || image?.common || image?.medium || image?.small || image?.grid || '';
+    if (url) return url.startsWith('//') ? 'https:' + url : url;
   }
   return '';
 }
@@ -142,7 +142,7 @@ function rankSubjects(list: BgmSubject[], work: string): BgmSubject[] {
     scored.push({
       item,
       exact: exactName ? 0 : 1,
-      complete: item.summary?.trim() && subjectCover(item) ? 0 : 1,
+      complete: item.summary?.trim() && profileImage(item) ? 0 : 1,
       type: TYPE_PRIORITY[Number(item.type)] ?? 9,
     });
   }
@@ -188,7 +188,7 @@ export async function enrichWorkFromBangumi(work: string): Promise<EnrichedWork 
       /* 详情失败时退回搜索结果（名称/简介/封面仍可用） */
     }
 
-    const cover = subjectCover(detail, subject);
+    const cover = profileImage(detail, subject);
     const description = subjectSummary(detail, subject);
     if (!description && !cover) continue;
 
@@ -272,7 +272,7 @@ export async function bangumiCast(work: string) {
       return {
         name: detail.name_cn || chineseInfoboxName(detail) || item.name_cn || item.name || '',
         aliases: [...entryNames(item), ...entryNames(detail)],
-        avatar: detail.images?.large || item.images?.large,
+        avatar: profileImage(detail, item),
       };
     }));
     result.push(...chunk);
@@ -315,7 +315,7 @@ export async function enrichCharacterFromBangumi(
       /* 详情拿不到不影响头像/名称 */
     }
 
-    const avatar = detail.images?.large || match.images?.large || '';
+    const avatar = profileImage(detail, match);
     const name =
       detail.name_cn ||
       chineseInfoboxName(detail) ||
@@ -392,7 +392,10 @@ export async function enrichCharacterFromBangumi(
     if (!entry.id) continue;
     const owner = viewed.find(({ list }) => list.some((item) => item.id === entry.id));
     if (!owner) continue; // 不属于这个作品的任何候选条目 → 同名不同人，拒绝
-    return toResult(entry, owner.subject);
+    const listed = owner.list.find(item => item.id === entry.id);
+    return toResult({
+      ...entry, images: profileImage(entry) ? entry.images : listed?.images,
+    }, owner.subject);
   }
 
   return null;

@@ -45,6 +45,7 @@ const articles = await getArticles(
 
 const work = detail.work;
 const characters = detail?.characters ?? [];
+const selected = characters.find(item => item.id === characterId);
 const cosers = detail?.cosers ?? [];
 
 const total = articles.meta.total;
@@ -81,13 +82,16 @@ const crumbs = [
   <div class={pageContainer('wide', 'space-y-6')}>
     <Breadcrumbs items={crumbs} class="mb-0" />
 
-    <div class="flex items-center gap-3">
+    <div class:list={['relative isolate flex items-center gap-3', selected?.background && 'overflow-hidden rounded-xl border p-5']}>
+      {selected?.background && (
+        <img src={selected.background} alt="" class="absolute inset-y-0 right-0 -z-10 h-full w-1/2 object-cover object-[center_25%] opacity-25 [mask-image:linear-gradient(to_right,transparent,black)]" />
+      )}
       <div class="bg-muted flex size-12 shrink-0 items-center justify-center overflow-hidden rounded-lg">
         {
-          work?.avatar || work?.cover ? (
+          selected?.avatar || work?.avatar || work?.cover ? (
             <img
-              src={work?.avatar || work?.cover || ''}
-              alt={work?.name ?? ''}
+              src={selected?.avatar || work?.avatar || work?.cover || ''}
+              alt={selected?.name || work?.name || ''}
               class="size-full object-cover"
               loading="eager"
             />
@@ -97,7 +101,7 @@ const crumbs = [
         }
       </div>
       <div class="min-w-0 flex-1 wrap-anywhere">
-        <h1 class="text-2xl font-bold md:text-3xl">{work?.name ?? `#${id}`} Cosplay</h1>
+        <h1 class="text-2xl font-bold md:text-3xl">{selected && selected.name + ' · '}{work?.name ?? `#${id}`} Cosplay</h1>
         {work?.description && <p class="text-muted-foreground text-sm">{work.description}</p>}
       </div>
     </div>

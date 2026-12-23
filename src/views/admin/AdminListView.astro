@@ -141,6 +141,12 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
       {['characters', 'parodies'].includes(resourceKey) && (
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-muted-foreground text-sm" role="status" data-alias-status></span>
+          {resourceKey === 'characters' && (
+            <Button type="button" variant="outline" data-fill-character-images data-locale={locale}
+              title={locale === 'zh' ? '按作品匹配，只填空白图片，保留已有头像和背景' : 'Match within each work and fill only empty image fields'}>
+              {locale === 'zh' ? '一键补齐头像和背景' : 'Fill missing avatars and backgrounds'}
+            </Button>
+          )}
           <Button type="button" variant="outline" data-fill-aliases={resourceKey} data-locale={locale}
             title={locale === 'zh' ? '按顺序补充所有分页的别名，保留已有内容' : 'Add aliases across all pages, keeping existing names'}>
             {locale === 'zh' ? '一键补充别名' : 'Fill aliases'}

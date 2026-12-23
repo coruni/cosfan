@@ -737,13 +737,23 @@ function initArticleForm(): void {
         const aliases = quickForm.querySelector<HTMLTextAreaElement>('[name="aliases"]');
         if (aliases && data.aliases) aliases.value = mergeAliases(name, aliases.value, data.aliases);
         fill('[name="description"]', data.description);
-        fill('[name="avatar"]', data.avatar);
-        fill('[name="background"]', data.background);
+        for (const key of ['avatar', 'background'] as const) {
+          const selector = `[name="${key}"]`;
+          if (target !== 'character' || !quickForm.querySelector<HTMLInputElement>(selector)?.value.trim()) {
+            fill(selector, data[key]);
+          }
+        }
         // 快捷新建弹窗里没有封面字段，但作品补全会带回来；有对应输入框时一并填上
         fill('[name="cover"]', data.cover);
         // 输入的是 @handle / X 链接时，替换成资料里的显示名
         if (target === 'coser' && data.name) fill('[name="name"]', data.name);
 
+        if (target === 'character' && !data.avatar && !data.background) {
+          window.toast?.(quickForm.dataset.locale === 'en'
+            ? 'Profile found, but no character images were available.'
+            : '已获取角色资料，来源未提供可用的角色图片。', 'error');
+          return;
+        }
         window.toast?.(quickForm.dataset.msgEnriched ?? '', 'success');
       } catch {
         window.toast?.(quickForm.dataset.msgFailed ?? '', 'error');

@@ -6,7 +6,7 @@ const ENDPOINT = 'https://graphql.anilist.co';
 interface AlCharacter {
   id?: number;
   name?: { full?: string; native?: string; alternative?: string[] };
-  image?: { large?: string };
+  image?: { large?: string; medium?: string };
   description?: string;
   media?: { nodes?: Array<{ title?: { romaji?: string; native?: string; english?: string } }> };
 }
@@ -46,7 +46,7 @@ query($work: String) {
       nodes {
         id
         name { full native alternative }
-        image { large }
+        image { large medium }
         description
       }
     }
@@ -58,7 +58,7 @@ query($name: String) {
   Character(search: $name) {
     id
     name { full native alternative }
-    image { large }
+    image { large medium }
     description
     media(perPage: 10) {
       nodes { title { romaji native english } }
@@ -87,7 +87,7 @@ export async function aniListCast(work: string) {
       title { native romaji english }
       synonyms
       characters(perPage: 50, sort: [ROLE, RELEVANCE]) {
-        edges { role node { name { full native alternative } image { large } } }
+        edges { role node { name { full native alternative } image { large medium } } }
       }
     }
   }`, { work });
@@ -99,7 +99,7 @@ export async function aniListCast(work: string) {
 }
 
 function toResult(node: AlCharacter, work: string): EnrichedCharacter {
-  const avatar = node.image?.large ?? '';
+  const avatar = node.image?.large || node.image?.medium || '';
   return {
     source: 'anilist',
     name: node.name?.native || node.name?.full || '',

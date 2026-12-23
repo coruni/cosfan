@@ -738,6 +738,7 @@ export async function getWorkDetail(id: string | number): Promise<WorkDetail | n
         name: item.name,
         aliases: item.aliases,
         avatar: item.avatar,
+        background: item.background,
         articleCount: Number(item._count.articles),
       })),
       cosers: [...coserMap.values()].sort((a, b) => b.articleCount - a.articleCount),

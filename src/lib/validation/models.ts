@@ -270,6 +270,7 @@ export const workDetailSchema = z
             name: z.string().default(''),
             aliases: z.string().optional(),
             avatar: z.string().nullish(),
+            background: z.string().nullish(),
             articleCount: z.coerce.number().nullish(),
           })
           .loose(),

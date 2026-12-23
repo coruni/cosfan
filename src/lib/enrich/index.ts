@@ -11,6 +11,8 @@ import {
 import { enrichCoser, type EnrichedCoser } from './coser';
 import { EnrichError } from './http';
 import { localizeRemoteImage } from '../storage/remote';
+import { gameFor } from './game-rosters';
+import { matchCast, workCast } from './work-cast';
 
 export type { EnrichedCharacter, EnrichedCoser, EnrichedWork };
 export { EnrichError };
@@ -100,10 +102,11 @@ export async function enrichCharacter(
   if (!characterName) throw new EnrichError('角色名称为空', 'character');
   if (!workName) throw new EnrichError('需要先填写作品名才能查询角色', 'character');
 
-  const key = `enrich:v2:character:${workName}:${characterName}`;
+  const key = `enrich:v3:character:${JSON.stringify([workName, characterName])}`;
   return cached(key, TTL, async () => {
     // 两边并发：Bangumi 优先，但最多等 3 秒，避免网络不通时拖慢整次查询
     const wiki = danbooruNames(characterName, workName).catch(() => []);
+    const roster = gameFor(workName) ? workCast(workName) : [];
     const bangumiPromise = enrichCharacterFromBangumi(workName, characterName).catch(() => null);
     const anilistPromise = enrichCharacterFromAniList(workName, characterName).catch(() => null);
 
@@ -113,24 +116,30 @@ export async function enrichCharacter(
     ]);
     const first = bangumi ?? (await anilistPromise) ?? (await bangumiPromise);
     const names = await wiki;
-    if (!first && names.length) {
-      return { source: 'danbooru' as const, name: characterName, aliases: names,
-        avatar: '', background: '', description: '', work: workName };
-    }
-    if (!first) {
+    const player = matchCast(await roster, characterName, names);
+    if (!first && !player && !names.length) {
       throw new EnrichError(
         'Danbooru / Bangumi 百科 / AniList 都没有找到匹配角色（Bangumi 支持动画 / 游戏 / 书籍 / 三次元）',
         'character',
       );
     }
 
-    // 与作品同理：先到的源缺简介时用另一个源补
-    let found = first;
-    if (!first.description.trim()) {
+    let found: EnrichedCharacter = first ?? {
+      source: player ? 'game-roster' : 'danbooru', name: player?.name ?? characterName,
+      avatar: '', background: '', description: '', work: workName,
+    };
+    if (first && (!first.description.trim() || !first.avatar || !first.background)) {
       const other = first.source === 'bangumi' ? await anilistPromise : await bangumiPromise;
       found = mergeCharacter(first, other);
     }
-    found = { ...found, aliases: mergeAliases(characterName, found.name, found.aliases, names).split('\n').filter(Boolean) };
+    const avatar = player?.avatar || found.avatar || found.background;
+    found = {
+      ...found,
+      avatar,
+      background: player?.background || found.background || avatar,
+      aliases: mergeAliases(characterName, found.name, found.aliases, player?.name, player?.aliases, names)
+        .split('\n').filter(Boolean),
+    };
     return localizeImages(found);
   });
 }

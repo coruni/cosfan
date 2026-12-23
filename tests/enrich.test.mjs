@@ -7,6 +7,8 @@ process.env.WEIBO_MOBILE_COOKIE = '';
 process.env.WEIBO_SESSION_KEY = '';
 process.env.X_BEARER_TOKEN = '';
 process.env.ENRICH_TIMEOUT_MS = '2000';
+process.env.DATABASE_URL = '';
+process.env.REDIS_URL = '';
 
 const { enrichCoser, extractHandle, extractWeiboUid, extractWeiboName, readWeiboProfile } = await import(
   '../src/lib/enrich/coser.ts'
@@ -65,6 +67,13 @@ test('non-game works import main and supporting characters, excluding guests and
   const { workCast } = await import('../src/lib/enrich/work-cast.ts');
   const work = 'TestCast-' + Date.now();
   await withFetch(async url => {
+    if (url.includes('graphql.anilist.co')) return json({ data: { Media: {
+      title: { native: work },
+      characters: { edges: [
+        { role: 'SUPPORTING', node: { name: { native: 'Other' }, image: { medium: '/other.png' } } },
+        { role: 'SUPPORTING', node: { name: { native: 'Extra' }, image: { large: '/extra.png' } } },
+      ] },
+    } } });
     if (url.includes('/search/subjects')) return json({ data: [{ id: 5, name: work }] });
     if (url.endsWith('/subjects/5/characters')) return json([
       { id: 1, name: 'Hero', relation: '主角' }, { id: 2, name: 'Guest', relation: '客串' },
@@ -73,10 +82,15 @@ test('non-game works import main and supporting characters, excluding guests and
     ]);
     if (url.endsWith('/characters/4')) return json({ name: 'NPC' });
     assert.ok(url.endsWith('/characters/1'));
-    return json({ name: 'Hero', infobox: [{ key: '简体中文名', value: '主角甲' }] });
+    return json({ name: 'Hero', images: { common: '//example.org/hero.jpg' },
+      infobox: [{ key: '简体中文名', value: '主角甲' }] });
   }, async () => {
     const cast = await workCast(work);
     assert.deepEqual(cast.map(c => [c.name, c.aliases]), [['主角甲', 'Hero'], ['配角乙', 'Other']]);
+    assert.deepEqual(cast.map(c => [c.avatar, c.background]), [
+      ['https://example.org/hero.jpg', 'https://example.org/hero.jpg'],
+      ['/other.png', '/other.png'],
+    ]);
   });
 });
 
@@ -88,12 +102,79 @@ test('game rosters include playable guest characters, excluding trial versions a
     if (url.endsWith('loc.json')) return json({
       'zh-cn': { 1: '安柏', 2: '埃洛伊', 3: '凯瑟琳', 4: '安柏(试用)' }, en: { 2: 'Aloy' }
     });
-    return json({ a: { NameTextMapHash: 1 }, b: { NameTextMapHash: 2 }, c: { NameTextMapHash: 4 } });
+    return json({ a: { NameTextMapHash: 1, SideIconName: 'UI_AvatarIcon_Side_Ambor' },
+      b: { NameTextMapHash: 2 }, c: { NameTextMapHash: 4 } });
   }, async () => {
     const cast = await gameRoster('genshin');
     assert.deepEqual(cast.map(c => c.name), ['安柏', '埃洛伊']);
     assert.deepEqual(cast[1].aliases, ['Aloy']);
+    assert.equal(cast[0].avatar, 'https://enka.network/ui/UI_AvatarIcon_Ambor.png');
+    assert.equal(cast[0].background, 'https://enka.network/ui/UI_Gacha_AvatarImg_Ambor.png');
   });
+});
+
+test('character lookup keeps a complete description and fills missing images from AniList', async () => {
+  const { enrichCharacter } = await import('../src/lib/enrich/index.ts');
+  const work = 'ImageTest-' + Date.now();
+  await withFetch(async url => {
+    if (url.includes('danbooru.')) return json([]);
+    if (url.includes('/search/subjects')) return json({ data: [{ id: 7, name: work }] });
+    if (url.endsWith('/subjects/7/characters')) return json([{ id: 9, name: 'Hero' }]);
+    if (url.endsWith('/characters/9')) return json({ name: 'Hero', summary: 'Original' });
+    return json({ data: { Media: { title: { native: work }, characters: {
+      nodes: [{ name: { native: 'Hero' }, image: { medium: '/hero.png' } }],
+    } } } });
+  }, async () => {
+    const person = await enrichCharacter(work, 'Hero');
+    assert.equal(person.description, 'Original');
+    assert.equal(person.avatar, '/hero.png');
+    assert.equal(person.background, '/hero.png');
+  });
+});
+
+test('game character lookup uses a unique roster alias even without encyclopedia results', async () => {
+  const { enrichCharacter } = await import('../src/lib/enrich/index.ts');
+  const { matchCast } = await import('../src/lib/enrich/work-cast.ts');
+  assert.equal(matchCast([{ name: 'A', aliases: 'Same' }, { name: 'B', aliases: 'Same' }], 'Same'), undefined);
+  await withFetch(async url => {
+    if (url.includes('index_new/cn/')) return json({ 1001: { name: '三月七', icon: 'icon.png', portrait: 'art.png' } });
+    if (url.includes('index_new/en/')) return json({ 1001: { name: 'March 7th' } });
+    if (url.startsWith('https://raw.')) return new Response('', { status: 404 });
+    return json([]);
+  }, async () => {
+    const person = await enrichCharacter('星铁', 'March 7th');
+    assert.equal(person.source, 'game-roster');
+    assert.match(person.avatar, /\/icon\.png$/);
+    assert.match(person.background, /\/art\.png$/);
+  });
+});
+
+test('batch character images preserve a manual avatar and guard against concurrent edits', async () => {
+  const { POST } = await import('../src/pages/api/admin-options/character-images.ts');
+  const previous = globalThis.__prisma;
+  const row = { id: 8n, workId: 5n, name: 'Hero', aliases: '', avatar: '/manual.jpg', background: null };
+  let update;
+  globalThis.__prisma = { character: {
+    findFirst: async () => ({ ...row, work: { name: 'BatchTest' } }),
+    updateMany: async args => { update = args; return { count: 1 }; },
+  } };
+  try {
+    await withFetch(async url => {
+      if (url.includes('/search/subjects')) return json({ data: [{ name: 'BatchTest', id: 5 }] });
+      return json([{ id: 9, name: 'Hero', name_cn: 'Hero', relation: '主角', images: { large: '/portrait.jpg' } }]);
+    }, async () => {
+      const response = await POST({
+        locals: { session: { isAuthenticated: true, user: { roles: [{ name: 'admin' }] } } },
+        request: new Request('http://localhost/api/admin-options/character-images', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' }, body: '{"after":"0"}',
+        }),
+      });
+      assert.deepEqual(await response.json(), { ok: true, next: '8', updated: true });
+      assert.deepEqual(update, { where: row, data: { background: '/portrait.jpg' } });
+    });
+  } finally {
+    globalThis.__prisma = previous;
+  }
 });
 
 test('parses weibo and X profile inputs', () => {
