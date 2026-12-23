@@ -126,6 +126,10 @@ export const onRequest = defineMiddleware(async (context, next) => {
     await recordPageVisit(deviceId);
   }
 
+  if (context.locals.session?.isAuthenticated && response.headers.get('Content-Type')?.startsWith('text/html')) {
+    response.headers.set('Cache-Control', 'private, no-store');
+  }
+
   for (const [key, value] of Object.entries(SECURITY_HEADERS)) {
     response.headers.set(key, value);
   }

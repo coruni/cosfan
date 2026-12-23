@@ -79,7 +79,7 @@ const jsonLd = [
       icon="megaphone"
     />
 
-    <AdSlot type="homepage" {config} />
+    {!session.user?.isMember && <AdSlot type="homepage" {config} />}
 
     {
       spotlight ? (

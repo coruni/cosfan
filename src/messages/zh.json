@@ -430,6 +430,7 @@
       "membership_name": "会员名称",
       "membership_price": "会员价格",
       "membership_price_12m": "12个月会员价格",
+      "membership_gallery_points": "单篇会员图集兑换积分（0 关闭）",
       "membership_price_1m": "1个月会员价格",
       "membership_price_3m": "3个月会员价格",
       "membership_price_6m": "6个月会员价格",
@@ -519,7 +520,7 @@
     },
     "features": {
       "unlimitedBrowse": "无限浏览所有内容",
-      "hdDownload": "高清原图下载",
+      "hdDownload": "会员图集资源下载（需验证）",
       "vipBadge": "专属VIP标识",
       "prioritySupport": "优先客服支持",
       "exclusiveContent": "独家内容抢先看",

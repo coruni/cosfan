@@ -1,3 +1,4 @@
+import { activeMember, galleryEvent } from '../membership';
 import { mergeAliases } from '../aliases';
 import { articleSearch, characterSearch, workSearch } from '../db/search';
 /**
@@ -284,6 +285,22 @@ async function applyNsfwMedia(
   }
 }
 
+async function galleryAccess(articleId: bigint, auth?: AuthContext) {
+  const userId = await userIdOfSession(auth?.token);
+  if (!userId) return 'preview';
+  const user = await getDb()?.user.findUnique({
+    where: { id: BigInt(userId) },
+    select: { isMember: true, membershipEnd: true },
+  });
+  if (!user) return 'preview';
+  if (activeMember(user)) return 'member';
+  const entry = await getDb()?.pointsEntry.findUnique({
+    where: { event: galleryEvent(BigInt(userId), articleId) },
+    select: { id: true },
+  });
+  return entry ? 'redeemed' : 'preview';
+}
+
 export async function getArticle(
   id: string | number,
   auth?: AuthContext,
@@ -305,7 +322,8 @@ export async function getArticle(
     // 与列表页（匿名不展示 NSFW）口径一致，不靠前端模糊兜底。
     if (isArticleNsfw(row) && !auth?.token) return null;
     const flags = await personalFlags(auth, [row.id]);
-    const article = M.mapArticle(row, flags.get(articleId)) as Article;
+    const access = adminPreview ? 'admin' : row.requireMembership ? await galleryAccess(row.id, auth) : 'preview';
+    const article = M.mapArticle(row, flags.get(articleId), access) as Article;
     if (adminPreview) article.isNsfw = row.isNsfw;
     // 按用户「显示敏感内容」偏好决定详情页原图 / 烘焙模糊图
     const originalImages = article.images;
@@ -338,10 +356,17 @@ export async function getArticleDownloads(
   const articleId = intOf(id);
   if (!db || !articleId) return [];
 
+  const access = await galleryAccess(BigInt(articleId), auth);
   const rows = await db.download.findMany({
     where: {
       articleId: BigInt(articleId),
-      ...(auth?.token ? {} : { article: { status: 'PUBLISHED', ...SFW_ARTICLE } }),
+      article: {
+        status: 'PUBLISHED',
+        ...(auth?.token ? {} : { ...SFW_ARTICLE, requireLogin: false }),
+        ...(access === 'member' ? {} : access === 'redeemed'
+          ? { OR: [{ requireMembership: false }, { requirePayment: false, requireFollow: false }] }
+          : { requireMembership: false }),
+      },
     },
     orderBy: { id: 'asc' },
   });
@@ -1154,6 +1179,7 @@ const BOOL_CONFIG_KEYS = new Set([
 ]);
 
 const NUM_CONFIG_KEYS = new Set([
+  'membership_gallery_points',
   'membership_price_1m',
   'membership_price_3m',
   'membership_price_6m',

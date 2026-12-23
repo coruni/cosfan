@@ -430,6 +430,7 @@
       "membership_name": "Membership Name",
       "membership_price": "Membership Price",
       "membership_price_12m": "12-Month Membership Price",
+      "membership_gallery_points": "Points per VIP gallery (0 disables redemption)",
       "membership_price_1m": "1-Month Membership Price",
       "membership_price_3m": "3-Month Membership Price",
       "membership_price_6m": "6-Month Membership Price",
@@ -1307,7 +1308,7 @@
   },
   "features": {
     "unlimitedBrowse": "Unlimited access to all galleries",
-    "hdDownload": "HD original downloads",
+    "hdDownload": "VIP gallery downloads after verification",
     "vipBadge": "Exclusive member badge",
     "prioritySupport": "Priority support",
     "exclusiveContent": "Members-only content",

@@ -72,6 +72,12 @@
     "remark": "默认头像"
   },
   {
+    "key": "membership_gallery_points",
+    "value": "20",
+    "group": "membership",
+    "remark": "兑换单篇会员图集所需积分，0 关闭新兑换"
+  },
+  {
     "key": "membership_price_1m",
     "value": "9.9",
     "group": "membership",

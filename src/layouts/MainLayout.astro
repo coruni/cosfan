@@ -48,7 +48,7 @@ const {
       {pathname}
     />
     <main class="min-w-0 flex-1 p-4 pt-14 md:ml-64 md:p-8">
-      {globalAd && <AdSlot type="global" {config} />}
+      {globalAd && !session.user?.isMember && <AdSlot type="global" {config} />}
       <slot />
       {(config?.site_icp || config?.app_download_url) && <footer class="mt-10 flex flex-wrap justify-center gap-4 border-t py-5 text-sm text-muted-foreground">
         {config.site_icp && <a href="https://beian.miit.gov.cn/" rel="noopener noreferrer" target="_blank">{String(config.site_icp)}</a>}

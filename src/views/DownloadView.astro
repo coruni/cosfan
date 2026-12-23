@@ -3,6 +3,7 @@
  * 下载页：图集信息 + Cloudflare Turnstile 人机验证 + 网盘下载入口。
  * 验证通过后由脚本显示下载面板，密码 / 提取码支持一键复制。
  */
+import GalleryRedemption from '@/components/article/GalleryRedemption.astro';
 import MainLayout from '@/layouts/MainLayout.astro';
 import PageNotice from '@/components/common/PageNotice.astro';
 import Icon from '@/components/ui/Icon.astro';
@@ -107,7 +108,14 @@ const headerTags = [article?.work?.name, article?.character?.name].filter(Boolea
 
             {/* 右侧：验证 → 下载 */}
             <div class="flex min-h-[260px] flex-1 flex-col items-center justify-center gap-4">
-              {downloadCount === 0 ? (
+              {article.membershipLocked ? (
+                <>
+                  <a class="text-primary underline" href={localizePath('/vip', locale)}>{t('article.openVip')}</a>
+                  <GalleryRedemption {article} {locale} cost={config?.membership_gallery_points} points={session.user?.points} />
+                </>
+              ) : article.requireLogin && !session.isAuthenticated ? (
+                <a class="text-primary underline" href={localizePath('/login', locale)}>{t('article.loginToView')}</a>
+              ) : downloadCount === 0 ? (
                 <p class="text-muted-foreground text-sm">{t('article.noDownloadResources')}</p>
               ) : !verifierAvailable ? (
                 <p class="text-destructive text-sm">

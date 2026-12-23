@@ -131,6 +131,14 @@ const cutoff = inviteCutoff(config?.invite_code_expire_days);
         )}
       </p>
     )}
+    {active === 'points' && (
+      <p class="text-muted-foreground text-sm">
+        {Number(config?.membership_gallery_points) > 0
+          ? L(`在会员图集详情页花费 ${config?.membership_gallery_points} 积分即可解锁单篇，可重复访问。单篇兑换不含会员身份和免广告权益。`,
+            `Spend ${config?.membership_gallery_points} points on an eligible VIP gallery for repeat access. Membership and ad-free browsing are excluded.`)
+          : L('单篇兑换已关闭，已兑换图集仍可访问。', 'New redemptions are disabled. Previous unlocks remain available.')}
+      </p>
+    )}
     {activities.map((a) => (
       <div class="flex flex-wrap items-center justify-between gap-3 rounded-xl border p-4">
         <strong class="break-all">
@@ -202,6 +210,11 @@ const cutoff = inviteCutoff(config?.invite_code_expire_days);
         <article class="p-4 wrap-anywhere">
           {p.name} · {p.points > 0 ? '+' : ''}
           {p.points}
+          {p.event.startsWith('gallery:' + userId + ':') && (
+            <a class="text-primary ml-2 underline" href={localizePath('/article/' + p.event.split(':')[2], locale)}>
+              {L('查看图集', 'View gallery')}
+            </a>
+          )}
           <p>{date(p.createdAt)}</p>
         </article>
       ))}

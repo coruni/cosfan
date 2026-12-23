@@ -47,6 +47,11 @@ const eager = priority;
             </div>
           )
         }
+        {article.requireMembership && (
+          <span class="absolute top-2 right-2 inline-flex items-center gap-1 rounded bg-black/75 px-2 py-1 text-xs font-medium text-amber-300">
+            <Icon name="crown" size={13} /> VIP
+          </span>
+        )}
         <figcaption
           class="absolute bottom-1.5 left-1.5 rounded bg-black/60 px-1.5 py-0.5 text-[11px] leading-none text-white"
         >

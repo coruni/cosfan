@@ -1,4 +1,5 @@
 ---
+import GalleryRedemption from '@/components/article/GalleryRedemption.astro';
 import MainLayout from '@/layouts/MainLayout.astro';
 import AdSlot from '@/components/common/AdSlot.astro';
 import Breadcrumbs from '@/components/common/Breadcrumbs.astro';
@@ -57,7 +58,7 @@ const sameCharacterCosers = (() => {
 
 const imageUrls = article.images ?? [];
 const imageCount = article.imageCount ?? imageUrls.length;
-const canViewAllImages = imageCount === imageUrls.length;
+const membershipLocked = article.membershipLocked;
 const remainingImages = imageCount > imageUrls.length ? imageCount - imageUrls.length : 0;
 
 const articlePath = `/article/${id}`;
@@ -137,7 +138,7 @@ const jsonLd = noIndex ? undefined : [
   {pathname}
   {jsonLd}
 >
-  <AdSlot type="articleTop" {config} />
+  {!session.user?.isMember && <AdSlot type="articleTop" {config} />}
 
   <div class={pageContainer('wide')}>
     <Breadcrumbs
@@ -162,13 +163,13 @@ const jsonLd = noIndex ? undefined : [
               {article.isNsfw && <Badge variant="destructive" class="text-xs">NSFW</Badge>}
             </div>
             <Button
-              href={localizePath(`/download/cosplay/${article.id}`, locale)}
+              href={localizePath(membershipLocked ? '/vip' : `/download/cosplay/${article.id}`, locale)}
               target="_blank"
               rel="noopener noreferrer"
               class="shrink-0"
             >
               <Icon name="download" size={16} />
-              {t('article.download')}
+              {membershipLocked ? t('article.openVip') : t('article.download')}
             </Button>
           </div>
 
@@ -271,7 +272,7 @@ const jsonLd = noIndex ? undefined : [
         </header>
 
         {
-          imageUrls.length > 0 ? (
+          imageUrls.length > 0 || membershipLocked ? (
             <>
               {article.nsfwBlurred && (
                 <div class="flex flex-col gap-3 rounded-lg border border-amber-500/30 bg-amber-500/5 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -293,21 +294,24 @@ const jsonLd = noIndex ? undefined : [
                 </div>
               )}
 
-              <ImageGallery
-                images={imageUrls}
-                {t}
-                priority
-                blurred={article.blurredImages ?? []}
-                articleId={article.id}
-                blurredImageIds={article.blurredImageIds}
-              />
+              {membershipLocked && coverImage && (
+                <img src={coverImage} alt={article.title} class="mx-auto max-h-[60vh] max-w-full rounded-xl object-contain" />
+              )}
+              {imageUrls.length > 0 && (
+                <ImageGallery
+                  images={imageUrls}
+                  {t}
+                  priority
+                  blurred={article.blurredImages ?? []}
+                  articleId={article.id}
+                  blurredImageIds={article.blurredImageIds}
+                />
+              )}
 
-              {!canViewAllImages && remainingImages > 0 && (
+              {(membershipLocked || remainingImages > 0) && (
                 <div class="flex flex-col items-center justify-center space-y-4 border-t py-10">
                   <Icon name="lock" size={48} class="text-muted-foreground" />
-                  <p class="text-lg font-medium">
-                    {t('article.remainingImages', { count: remainingImages })}
-                  </p>
+                  {remainingImages > 0 && <p class="text-lg font-medium">{t('article.remainingImages', { count: remainingImages })}</p>}
                   {article.requirePayment && article.viewPrice && (
                     <p class="text-muted-foreground">
                       {t('article.payToView', { price: article.viewPrice })}
@@ -331,7 +335,7 @@ const jsonLd = noIndex ? undefined : [
                     >
                       <Button>{t('article.loginToView')}</Button>
                     </a>
-                  ) : article.requireMembership && !session.user?.membershipStatus ? (
+                  ) : membershipLocked ? (
                     <a href={localizePath('/vip', locale)}>
                       <Button>
                         <Icon name="crown" size={16} />
@@ -341,6 +345,7 @@ const jsonLd = noIndex ? undefined : [
                   ) : article.requirePayment ? (
                     <Button>{t('article.payToUnlock', { price: article.viewPrice ?? 0 })}</Button>
                   ) : null}
+                  <GalleryRedemption {article} {locale} cost={config?.membership_gallery_points} points={session.user?.points} />
                 </div>
               )}
             </>
@@ -503,7 +508,7 @@ const jsonLd = noIndex ? undefined : [
     </div>
   </div>
 
-  <AdSlot type="articleBottom" {config} />
+  {!session.user?.isMember && <AdSlot type="articleBottom" {config} />}
 
   <ArticleComments
     articleId={article.id}

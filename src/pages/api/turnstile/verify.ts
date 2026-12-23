@@ -44,7 +44,7 @@ export async function POST(context: APIContext): Promise<Response> {
   const session = await getSession(context);
   const downloads = await getArticleDownloads(articleId, session.auth);
 
-  return json({
+  const response = json({
     ok: true,
     downloads: downloads.map((item) => ({
       type: item.type,
@@ -54,4 +54,6 @@ export async function POST(context: APIContext): Promise<Response> {
       typeLabel: t(`article.downloadType.${item.type || 'other'}`),
     })),
   });
+  response.headers.set('Cache-Control', 'private, no-store');
+  return response;
 }

@@ -1,3 +1,4 @@
+import { activeMember, redeemable } from '../membership';
 import { isArticleNsfw } from '../article-visibility';
 
 /**
@@ -65,7 +66,7 @@ function brief(row: Row | null | undefined) {
 }
 
 /** 文章（含 Coser / 作品 / 角色 / 作者 / 图集 / 下载资源） */
-export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: boolean }) {
+export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: boolean }, access: 'preview' | 'member' | 'redeemed' | 'admin' = 'preview') {
   const images: string[] = Array.isArray(row.images)
     ? row.images
         .slice()
@@ -74,6 +75,8 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
         .filter(Boolean)
     : [];
 
+  const locked = !!row.requireMembership &&
+    (access === 'preview' || (access === 'redeemed' && !redeemable(row)));
   // 封面兜底：后台表单/采集没有显式填封面时 cover 为 null，
   // 但图集第一张天然就是封面。统一在这里补上，
   // 免得每个页面各自写 `cover || images[0]`（列表卡片写了、详情/下载/Coser 页漏写 → 空图位）。
@@ -83,9 +86,9 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
     id: toNum(row.id),
     title: String(row.title ?? ''),
     summary: row.summary ?? null,
-    content: row.content ?? null,
+    content: locked ? null : row.content ?? null,
     cover,
-    images,
+    images: locked ? [] : images,
     imageCount: images.length,
     views: toNum(row.views),
     likes: toNum(row.likes),
@@ -99,6 +102,7 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
     requireFollow: Boolean(row.requireFollow),
     requirePayment: Boolean(row.requirePayment),
     requireMembership: Boolean(row.requireMembership),
+    membershipLocked: locked,
     listRequireLogin: Boolean(row.listRequireLogin),
     viewPrice: toMoney(row.viewPrice),
     author: brief(row.author),
@@ -109,9 +113,9 @@ export function mapArticle(row: Row, flags?: { isLiked?: boolean; isFavorited?: 
       ? row.downloads.map((item: Row) => ({
           id: toNum(item.id),
           type: item.type ?? 'other',
-          url: item.url ?? '',
-          password: item.password ?? null,
-          extractionCode: item.extractionCode ?? null,
+          url: access === 'admin' ? item.url ?? '' : '',
+          password: access === 'admin' ? item.password ?? null : null,
+          extractionCode: access === 'admin' ? item.extractionCode ?? null : null,
         }))
       : [],
     createdAt: toIso(row.createdAt),
@@ -141,6 +145,7 @@ export function mapCategory(row: Row) {
 
 /** 用户（含角色） */
 export function mapUser(row: Row) {
+  const member = activeMember({ isMember: !!row.isMember, membershipEnd: row.membershipEnd ?? null });
   const roles = Array.isArray(row.roles)
     ? row.roles.map((item: Row) => ({
         id: toNum(item.role?.id ?? item.id),
@@ -160,9 +165,9 @@ export function mapUser(row: Row) {
     description: row.description ?? null,
     wallet: toMoney(row.wallet),
     points: toNum(row.points),
-    isMember: Boolean(row.isMember),
-    membershipStatus: row.isMember ? 'ACTIVE' : 'INACTIVE',
-    membershipLevelName: row.isMember ? '会员' : null,
+    isMember: member,
+    membershipStatus: member ? 'ACTIVE' : 'INACTIVE',
+    membershipLevelName: member ? '会员' : null,
     membershipEndDate: toIso(row.membershipEnd),
     articleCount: toNum(row._count?.articles ?? row.articleCount),
     followerCount: toNum(row.followerCount),

@@ -66,11 +66,10 @@ const expireAt = user?.membershipEndDate ?? '';
 const daysLeft = expireAt
   ? Math.ceil((new Date(expireAt).getTime() - Date.now()) / (1000 * 60 * 60 * 24))
   : 0;
-const vipExpired = Boolean(expireAt) && daysLeft <= 0;
-const isVip = Boolean(user?.isMember || user?.membershipStatus === 'active') && !vipExpired;
+const isVip = !!user?.isMember;
 
 function vipExpireText(): string {
-  if (!expireAt) return '';
+  if (!expireAt) return t('plans.lifetime');
   if (daysLeft <= 0) return t('profile.vip.expired');
   if (daysLeft === 1) return t('profile.vip.expireTomorrow');
   if (daysLeft <= 30) return t('profile.vip.expireInDays', { days: daysLeft });
@@ -173,10 +172,10 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
                 <p class="text-2xl font-bold">{user.followingCount ?? 0}</p>
                 <p class="text-muted-foreground text-sm">{t('profile.stats.following')}</p>
               </div>
-              <div class="text-center">
+              <a class="text-center hover:text-primary" href={localizePath('/profile/center?tab=points', locale)}>
                 <p class="text-2xl font-bold">{user.points ?? 0}</p>
                 <p class="text-muted-foreground text-sm">{t('profile.stats.points')}</p>
-              </div>
+              </a>
             </div>
           </CardContent>
         </Card>

@@ -1,3 +1,4 @@
+import { redeemGallery } from '@/lib/membership';
 import { randomBytes } from 'node:crypto';
 import type { APIContext } from 'astro';
 import { getDb } from '@/lib/db/client';
@@ -22,6 +23,15 @@ export async function POST(ctx: APIContext) {
   const action = String(body.action);
   const cfg = await getPublicConfig();
   switch (action) {
+    case 'redeemGallery': {
+      if (!id) return fail();
+      const result = await db.$transaction((tx) => redeemGallery(tx, userId, id, Number(body.cost)));
+      if (result === 'insufficient') return fail(en ? 'Insufficient points' : '积分不足');
+      if (result === 'price') return fail(en ? 'Price changed. Refresh this page.' : '兑换设置已变更，请刷新页面');
+      if (result === 'unavailable') return fail();
+      if (result !== 'redeemed') return done(en ? 'Already unlocked' : '已解锁，无需扣分');
+      return done(en ? 'Gallery unlocked' : '图集兑换成功');
+    }
     case 'read':
       if (!id) return fail();
       await db.message.updateMany({ where: { id, userId }, data: { isRead: true } });

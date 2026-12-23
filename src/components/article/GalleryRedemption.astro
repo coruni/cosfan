@@ -1,0 +1,37 @@
+---
+import Action from '@/components/common/CommunityAction.astro';
+import { localizePath } from '@/lib/i18n';
+import { redeemable } from '@/lib/membership';
+import type { Article } from '@/lib/validation/models';
+import type { Locale } from '@/lib/constants';
+
+interface Props {
+  article: Article;
+  locale: Locale;
+  cost?: number | null;
+  points?: number | null;
+}
+const { article, locale, cost, points } = Astro.props;
+const zh = locale === 'zh';
+const available = article.membershipLocked && redeemable(article)
+  && Boolean(article.imageCount || article.downloadCount);
+---
+
+{available && cost != null && cost > 0 && points != null && (
+  <div class="flex flex-col items-center gap-2 text-center text-sm">
+    <p class="text-muted-foreground">
+      {zh ? `仅解锁本篇，可重复访问，下载仍需验证 · 余额 ${points} 积分` :
+        `Repeat access to this gallery only. Downloads require verification · ${points} points available`}
+    </p>
+    {points >= cost ? (
+      <Action action="redeemGallery" id={article.id} {locale}
+        label={zh ? `花费 ${cost} 积分解锁本篇` : `Unlock for ${cost} points`}>
+        <input type="hidden" name="cost" value={cost} />
+      </Action>
+    ) : (
+      <a class="text-primary underline" href={localizePath('/profile/center?tab=points', locale)}>
+        {zh ? `还差 ${cost - points} 积分，查看积分活动` : `Need ${cost - points} more points · View activities`}
+      </a>
+    )}
+  </div>
+)}
