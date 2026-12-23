@@ -318,10 +318,10 @@ export async function publishArticle(input: IngestArticleInput): Promise<IngestR
   await cacheInvalidate('article:');
   if (saved.status === 'PUBLISHED') {
     const job = await enqueueArticleModeration(saved.id);
-    if (job.skipped) await autoFillCoserImages(db, saved.coserId);
-  }
-  if (cfg.seo_indexnow_enabled && (isPublicArticle(existing) || isPublicArticle(saved))) {
-    void submitIndexNowArticle(saved.id);
+    if (job.skipped) {
+      await autoFillCoserImages(db, saved.coserId);
+      if (cfg.seo_indexnow_enabled && isPublicArticle(saved)) void submitIndexNowArticle(saved.id);
+    }
   }
 
   return {

@@ -1,3 +1,6 @@
+import type { Prisma } from '@/generated/prisma/client';
+import { articleIndexabilitySelect, isPublicArticle } from './article-visibility';
+import { articleModerationUrls } from './moderation/urls';
 import { LOCALES, ROUTES, SITE_URL } from './constants';
 import { getDb } from './db/client';
 import { localizePath } from './i18n';
@@ -26,14 +29,59 @@ export async function loadIndexNowKey(): Promise<string | null> {
   return key && isIndexNowKey(key) ? key : null;
 }
 
-/** Call after committing an article change and invalidating its public cache. */
-export async function submitIndexNowArticle(articleId: bigint): Promise<void> {
+export const indexNowArticleSelect = {
+  ...articleIndexabilitySelect,
+  id: true,
+  cover: true,
+  images: { select: { url: true }, orderBy: [{ sort: 'asc' }, { id: 'asc' }] },
+  moderationJobs: {
+    orderBy: { id: 'desc' }, take: 1,
+    select: { id: true, status: true, result: true },
+  },
+} satisfies Prisma.ArticleSelect;
+
+type IndexNowArticle = Prisma.ArticleGetPayload<{ select: typeof indexNowArticleSelect }>;
+
+/** Only the newest completed review of the current cover and gallery is authoritative. */
+export function readyForIndexNow(article: IndexNowArticle | null, jobId?: bigint): boolean {
+  if (!article || !isPublicArticle(article)) return false;
+  const urls = articleModerationUrls(article);
+  const latest = article.moderationJobs[0];
+  if (jobId !== undefined && latest?.id !== jobId) return false;
+  if (!latest) return urls.length === 0;
+  if (latest.status !== 'DONE') return false;
+  if (urls.length === 0) return true;
+  try {
+    const snapshot = JSON.parse(latest.result ?? 'null');
+    return snapshot?.imageCount === urls.length && Array.isArray(snapshot.images)
+      && snapshot.images.length === urls.length
+      && urls.every((url, i) => snapshot.images[i]?.ok === true && snapshot.images[i].url === url);
+  } catch {
+    return false;
+  }
+}
+
+export function submitIndexNowArticle(articleId: bigint, jobId?: bigint): Promise<void> {
+  return sendIndexNow(articleId, async () => {
+    const db = getDb();
+    if (!db) return false;
+    const current = await db.article.findUnique({ where: { id: articleId }, select: indexNowArticleSelect });
+    return readyForIndexNow(current, jobId);
+  });
+}
+
+// Deleted URLs can only be evaluated against their last committed state.
+export function submitIndexNowDeletion(article: IndexNowArticle): Promise<void> {
+  return sendIndexNow(article.id, async () => readyForIndexNow(article));
+}
+
+async function sendIndexNow(articleId: bigint, eligible: () => Promise<boolean>): Promise<void> {
   try {
     const site = URL.parse(SITE_URL);
     if (!site || !['http:', 'https:'].includes(site.protocol) || LOCAL_HOSTS.has(site.hostname)) return;
 
     const key = await loadIndexNowKey();
-    if (!key) return;
+    if (!key || !await eligible()) return;
 
     const path = ROUTES.ARTICLE(articleId.toString());
     const response = await fetch(ENDPOINT, {

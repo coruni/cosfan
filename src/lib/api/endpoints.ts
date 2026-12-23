@@ -37,7 +37,7 @@ import { ensureDefaultConfigsOnce } from '../config/bootstrap';
 import { clean, createWorkWithCast, ensureCategory, ensureCharacter } from '../db/entities';
 import { localizeProfileImages } from '../storage/remote';
 import { verifyTurnstileToken } from '../turnstile';
-import { submitIndexNowArticle } from '../indexnow';
+import { indexNowArticleSelect, submitIndexNowArticle, submitIndexNowDeletion } from '../indexnow';
 import * as M from '../db/mappers';
 import type { AuthContext } from './auth-context';
 import { hashPassword, verifyPassword } from '../auth/password';
@@ -2472,10 +2472,10 @@ export async function adminRequest<T>(
       if (method === 'DELETE') {
         const row = await db.article.delete({
           where: { id: BigInt(id) },
-          include: { coser: articleIndexabilitySelect.coser },
+          select: indexNowArticleSelect,
         });
         await cacheInvalidate('article:');
-        if (isPublicArticle(row)) void submitIndexNowArticle(row.id);
+        if (isPublicArticle(row)) void submitIndexNowDeletion(row);
         return { id } as T;
       }
 
@@ -2554,7 +2554,7 @@ export async function adminRequest<T>(
       if (method !== 'PATCH' && data.isNsfw === undefined)
         data.isNsfw = settings.content_default_nsfw === true;
       const requiresAudit = settings.audit_article_enabled && data.status === 'PUBLISHED';
-      const current = method === 'PATCH' && (requiresAudit || settings.seo_indexnow_enabled)
+      const current = method === 'PATCH' && requiresAudit
         ? await db.article.findUnique({ where: { id: BigInt(id) }, select: articleIndexabilitySelect })
         : null;
       if (requiresAudit) {
@@ -2586,10 +2586,10 @@ export async function adminRequest<T>(
         // 入队写入完成后再返回，模型识别由后台任务异步执行。
         if (row.status === 'PUBLISHED' || row.status === 'PENDING') {
           const job = await enqueueArticleModeration(id);
-          if (job.skipped && row.status === 'PUBLISHED') await autoFillCoserImages(db, row.coserId);
-        }
-        if (settings.seo_indexnow_enabled && (isPublicArticle(current) || isPublicArticle(row))) {
-          void submitIndexNowArticle(row.id);
+          if (job.skipped && row.status === 'PUBLISHED') {
+            await autoFillCoserImages(db, row.coserId);
+            if (settings.seo_indexnow_enabled && isPublicArticle(row)) void submitIndexNowArticle(row.id);
+          }
         }
         return toJson(row);
       }
@@ -2616,9 +2616,11 @@ export async function adminRequest<T>(
       await registerSavedArticleMedia(Number(row.id), row.cover, images).catch(() => {});
       if (row.status === 'PUBLISHED' || row.status === 'PENDING') {
         const job = await enqueueArticleModeration(Number(row.id));
-        if (job.skipped && row.status === 'PUBLISHED') await autoFillCoserImages(db, row.coserId);
+        if (job.skipped && row.status === 'PUBLISHED') {
+          await autoFillCoserImages(db, row.coserId);
+          if (settings.seo_indexnow_enabled && isPublicArticle(row)) void submitIndexNowArticle(row.id);
+        }
       }
-      if (settings.seo_indexnow_enabled && isPublicArticle(row)) void submitIndexNowArticle(row.id);
       return toJson(row);
     }
 

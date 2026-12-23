@@ -20,6 +20,8 @@ import { getDb } from '../db/client';
 import { env } from '../env';
 import { articleIndexabilitySelect, isPublicArticle } from '../article-visibility';
 import { submitIndexNowArticle } from '../indexnow';
+import { articleModerationUrls } from './urls';
+export { articleModerationUrls } from './urls';
 import {
   detectAnatomy,
   isModerationConfigured,
@@ -112,17 +114,6 @@ async function urlToBase64(url: string): Promise<string | null> {
   }
 }
 
-/** 待审图片集合：封面 + 图集（去重，不再截断；分批由调用方控制） */
-export function articleModerationUrls(article: {
-  cover: string | null;
-  images: Array<{ url: string }>;
-}): string[] {
-  const urls: string[] = [];
-  if (article.cover) urls.push(article.cover);
-  for (const img of article.images) if (img.url) urls.push(img.url);
-  return [...new Set(urls)];
-}
-
 function parseProgress(result: string | null): JobProgress | null {
   if (!result) return null;
   try {
@@ -170,7 +161,7 @@ async function finishJob(
   const db = getDb();
   if (!db) return;
 
-  const { visibilityChanged, coserId } = await db.$transaction(async (tx) => {
+  const { submitAfterReview, coserId } = await db.$transaction(async (tx) => {
     // 与文章编辑及人工标记串行，使用提交时的图片集合与锁定状态。
     await tx.$queryRaw`SELECT id FROM articles WHERE id = ${articleId} FOR UPDATE`;
     const article = await tx.article.findUniqueOrThrow({
@@ -243,14 +234,16 @@ async function finishJob(
       },
     });
     return {
-      visibilityChanged: updateNsfw && (isPublicArticle(article) !== isPublicArticle({ ...article, isNsfw: mark })),
+      submitAfterReview: complete && isPublicArticle({
+        ...article, isNsfw: updateNsfw ? mark : article.isNsfw,
+      }),
       coserId: article.status === 'PUBLISHED' && images.some(image => image.ok && image.isSafe)
         ? article.coserId : null,
     };
   });
   await autoFillCoserImages(db, coserId);
   await cacheInvalidate('article:');
-  if (visibilityChanged) void submitIndexNowArticle(articleId);
+  if (submitAfterReview) void submitIndexNowArticle(articleId, jobId);
 }
 
 /** 处理单个任务的一批（超过每批上限时把任务放回队列继续下一批） */
