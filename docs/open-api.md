@@ -133,7 +133,7 @@ X-Ingest-Token: <key>
 
 | 参数 | 说明 |
 | :-- | :-- |
-| `q` | 作品名关键词 |
+| `q` | 作品名或别名，支持多个关键词 |
 | `page` / `limit` | 分页 |
 | `sortBy` | `sort`（默认）/ `id` / `name` / `createdAt` / `updatedAt` / `articleCount` / `characterCount` |
 | `sortOrder` | `asc`（默认）/ `desc` |
@@ -169,7 +169,7 @@ X-Ingest-Token: <key>
 
 | 参数 | 说明 |
 | :-- | :-- |
-| `q` | 角色名关键词 |
+| `q` | 角色名或别名，可加作品名或作品别名，如 `BA 白子` |
 | `workId` | 限定作品 id |
 | `page` / `limit` | 分页 |
 | `sortBy` | `sort`（默认）/ `id` / `name` / `createdAt` / `articleCount` |
@@ -202,7 +202,8 @@ X-Ingest-Token: <key>
 
 | 参数 | 说明 |
 | :-- | :-- |
-| `q` / `title` | 标题关键词（两者等价，优先取 `title`） |
+| `q` | 搜索标题、简介、Coser、作品、角色、别名和标签。空格或下划线分隔的关键词可分别命中不同字段，最多拆分 8 个词 |
+| `title` | 仅按标题匹配。与 `q` 同时传入时优先使用 `title` |
 | `coserId` | 按 Coser 筛选 |
 | `workId` | 按作品筛选 |
 | `characterId` | 按角色筛选 |

@@ -1,3 +1,4 @@
+import { characterSearch } from '@/lib/db/search';
 import type { APIContext } from 'astro';
 import { json } from '@/lib/api/handler';
 import { getDb } from '@/lib/db/client';
@@ -19,7 +20,7 @@ export async function GET(context: APIContext): Promise<Response> {
   if (workId && !/^[1-9]\d{0,17}$/.test(workId)) return json({ ok: false }, 400);
   const rows = await db.character.findMany({
     where: {
-      OR: q ? [{ name: { contains: q, mode: 'insensitive' } }, { aliases: { contains: q, mode: 'insensitive' } }] : undefined,
+      ...(q ? characterSearch(q) : {}),
       workId: workId ? BigInt(workId) : undefined,
     },
     select: { id: true, name: true, workId: true, work: { select: { name: true } } },

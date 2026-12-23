@@ -226,9 +226,9 @@
     "spotlightDesc": "浏览量最高的图集"
   },
   "search": {
-    "placeholder": "搜索图集...",
+    "placeholder": "搜索图集、Coser、作品、角色或别名",
     "search": "搜索",
-    "resultInfo": "搜索 \"{keyword}\" 找到 {total} 个结果",
+    "resultInfo": "搜索 \"{keyword}\" 找到 {total} 套图集",
     "enterKeyword": "输入关键词开始搜索",
     "sort": {
       "latest": "最新发布",
@@ -237,6 +237,10 @@
     },
     "title": "搜索",
     "description": "按标题、Coser、作品或角色检索图集",
+    "worksTitle": "相关作品",
+    "workPlaceholder": "搜索作品名或别名",
+    "characterPlaceholder": "搜索角色名或别名",
+    "noCharacters": "没有匹配的角色",
     "cosersTitle": "相关 Coser",
     "charactersTitle": "相关角色"
   },
@@ -645,7 +649,7 @@
   "articles": {
     "title": "文章管理",
     "description": "管理平台所有文章",
-    "searchPlaceholder": "搜索文章标题...",
+    "searchPlaceholder": "搜索标题、Coser、作品、角色或标签",
     "filterStatus": "状态筛选",
     "editArticle": "编辑文章",
     "editArticleDesc": "修改文章信息",
@@ -1143,7 +1147,7 @@
       "title": "角色管理",
       "description": "管理平台角色与权限",
       "add": "添加角色",
-      "searchPlaceholder": "搜索角色名称...",
+      "searchPlaceholder": "搜索角色名或别名",
       "table": {
         "name": "角色名称",
         "displayName": "显示名称",
@@ -1175,7 +1179,7 @@
       "title": "作品管理",
       "description": "管理平台作品与角色",
       "add": "添加作品",
-      "searchPlaceholder": "搜索作品名称...",
+      "searchPlaceholder": "搜索作品名或别名",
       "table": {
         "work": "作品",
         "characters": "角色数",
@@ -1264,7 +1268,7 @@
       "title": "角色管理",
       "description": "管理角色资料：所属作品、头像、背景与简介",
       "add": "新建角色",
-      "searchPlaceholder": "搜索角色名称...",
+      "searchPlaceholder": "搜索角色名或别名",
       "table": {
         "avatar": "头像",
         "character": "角色",

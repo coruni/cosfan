@@ -1,3 +1,4 @@
+import { workSearch, characterSearch } from '@/lib/db/search';
 import type { APIContext } from 'astro';
 import { json } from '@/lib/api/handler';
 import { getDb } from '@/lib/db/client';
@@ -37,13 +38,13 @@ export async function GET(context: APIContext): Promise<Response> {
       take: keyword ? 100 : 500,
     }),
     db.work.findMany({
-      where: filter ? { name: filter } : {},
+      where: keyword ? workSearch(keyword) : {},
       select: { id: true, name: true },
       orderBy: { name: 'asc' },
       take: keyword ? 100 : 500,
     }),
     db.character.findMany({
-      where: filter ? { name: filter } : {},
+      where: keyword ? characterSearch(keyword) : {},
       select: {
         id: true,
         name: true,

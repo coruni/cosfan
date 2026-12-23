@@ -119,8 +119,10 @@ export async function POST(context: APIContext): Promise<Response> {
       prefixes.add('character:list');
     }
   }
-  if (key === 'characters') prefixes.add('character');
-  if (key === 'parodies') prefixes.add('work');
+  if (key === 'characters' || key === 'parodies') {
+    prefixes.add('character');
+    prefixes.add('work');
+  }
   if (key === 'articles') {
     prefixes.add('article');
     // 表单允许直接填名字，保存时可能顺手新建了 Coser / 角色

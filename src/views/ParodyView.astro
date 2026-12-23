@@ -6,6 +6,7 @@ import MainLayout from '@/layouts/MainLayout.astro';
 import Breadcrumbs from '@/components/common/Breadcrumbs.astro';
 import ArticleGrid from '@/components/article/ArticleGrid.astro';
 import Avatar from '@/components/ui/Avatar.astro';
+import Input from '@/components/ui/Input.astro';
 import Pagination from '@/components/ui/Pagination.astro';
 import Icon from '@/components/ui/Icon.astro';
 import { getArticles } from '@/lib/api/endpoints';
@@ -120,10 +121,14 @@ const crumbs = [
     {
       characters.length > 0 && (
         <nav aria-labelledby="parody-characters" class="space-y-3">
-          <h2 id="parody-characters" class="text-base font-semibold">
-            {t('parodyPage.charactersTitle')}
-          </h2>
-          <div class="flex flex-wrap items-center gap-2">
+          <div class="flex flex-wrap items-center justify-between gap-2">
+            <h2 id="parody-characters" class="text-base font-semibold">
+              {t('parodyPage.charactersTitle')}
+            </h2>
+            <Input type="search" class="sm:w-64" data-character-search
+              placeholder={t('search.characterPlaceholder')} aria-label={t('search.characterPlaceholder')} />
+          </div>
+          <div class="flex max-h-72 flex-wrap items-center gap-2 overflow-y-auto p-1">
             <a
               href={buildUrl(1, null)}
               aria-current={!characterId ? 'page' : undefined}
@@ -137,6 +142,7 @@ const crumbs = [
             {characters.map((character) => (
               <a
                 href={buildUrl(1, character.id)}
+                data-character-names={`${character.name}\n${character.aliases ?? ''}`.toLowerCase()}
                 aria-current={characterId === character.id ? 'page' : undefined}
                 class={characterTagClass}
               >
@@ -146,6 +152,7 @@ const crumbs = [
                 <span class="min-w-0 wrap-anywhere">{character.name}</span>
               </a>
             ))}
+            <span hidden data-no-characters role="status" class="text-muted-foreground text-sm">{t('search.noCharacters')}</span>
           </div>
         </nav>
       )
@@ -176,3 +183,19 @@ const crumbs = [
     </section>
   </div>
 </MainLayout>
+
+<script>
+  import { searchTerms } from '@/lib/db/search';
+  const input = document.querySelector<HTMLInputElement>('[data-character-search]');
+  const items = document.querySelectorAll<HTMLElement>('[data-character-names]');
+  const empty = document.querySelector<HTMLElement>('[data-no-characters]');
+  input?.addEventListener('input', () => {
+    const terms = searchTerms(input.value);
+    let visible = 0;
+    for (const item of items) {
+      item.hidden = !terms.every(term => item.dataset.characterNames?.includes(term));
+      if (!item.hidden) visible++;
+    }
+    if (empty) empty.hidden = visible > 0;
+  });
+</script>

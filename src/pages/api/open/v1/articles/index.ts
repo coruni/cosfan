@@ -24,7 +24,8 @@ function parseNsfw(raw: string): '0' | '1' | undefined | 'invalid' {
 /**
  * 文章列表：GET /api/open/v1/articles
  * 参数：
- *   q / title       标题关键词
+ *   q               标题、简介、Coser、作品、角色、别名或标签
+ *   title           限标题关键词，优先于 q
  *   coserId / workId / characterId  关联实体筛选
  *   type            文章类型
  *   tag             标签名（忽略大小写）

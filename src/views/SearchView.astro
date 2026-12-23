@@ -5,7 +5,7 @@ import Pagination from '@/components/ui/Pagination.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Button from '@/components/ui/Button.astro';
 import Select from '@/components/ui/Select.astro';
-import { getCharacters, getCosers, searchArticles } from '@/lib/api/endpoints';
+import { getCharacters, getCosers, getWorks, searchArticles } from '@/lib/api/endpoints';
 import { pageContext, intParam } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
 import { pageContainer } from '@/lib/layout';
@@ -15,24 +15,27 @@ const ctx = await pageContext(Astro);
 const { locale, t, session, config, pathname } = ctx;
 
 const url = Astro.url;
-const keyword = url.searchParams.get('q') ?? '';
+const keyword = url.searchParams.get('q')?.trim() ?? '';
 const sort = url.searchParams.get('sort') ?? 'latest';
 const page = intParam(url, 'page', 1);
 
-const [results, coserHits, characterHits] = keyword
+const [results, coserHits, characterHits, workHits] = keyword
   ? await Promise.all([
       searchArticles(keyword, { page, limit: PAGE_SIZE, sort }, session.auth),
       getCosers({ page: 1, limit: 12, name: keyword }),
-      getCharacters({ q: keyword, limit: 12 }),
+      getCharacters({ q: keyword, limit: 12 }, session.auth),
+      getWorks({ name: keyword, limit: 12 }),
     ])
   : [
       { data: [], meta: { total: 0, page: 1, limit: PAGE_SIZE } },
+      { data: [], meta: { total: 0, page: 1, limit: 12 } },
       { data: [], meta: { total: 0, page: 1, limit: 12 } },
       { data: [], meta: { total: 0, page: 1, limit: 12 } },
     ];
 
 const cosers = coserHits.data;
 const characters = characterHits.data;
+const works = workHits.data;
 
 const total = results.meta.total;
 const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
@@ -103,7 +106,7 @@ const seo = ctx.seo({
         </div>
       ) : (
         <>
-          {(cosers.length > 0 || characters.length > 0) && (
+          {(cosers.length > 0 || works.length > 0 || characters.length > 0) && (
             <div class="space-y-5">
               {cosers.length > 0 && (
                 <section class="space-y-3">
@@ -141,6 +144,20 @@ const seo = ctx.seo({
                 </section>
               )}
 
+              {works.length > 0 && (
+                <section class="space-y-3">
+                  <h2 class="text-base font-semibold">{t('search.worksTitle')}</h2>
+                  <div class="flex flex-wrap gap-2">
+                    {works.map(work => (
+                      <a href={localizePath(`/parody/${work.id}`, locale)}
+                        class="bg-secondary hover:bg-secondary/70 inline-flex max-w-full items-center gap-2 rounded-lg px-3 py-1.5 text-sm font-medium">
+                        <Icon name="library" size={16} class="shrink-0" />
+                        <span class="truncate">{work.name}</span>
+                      </a>
+                    ))}
+                  </div>
+                </section>
+              )}
               {characters.length > 0 && (
                 <section class="space-y-3">
                   <h2 class="text-base font-semibold">{t('search.charactersTitle')}</h2>

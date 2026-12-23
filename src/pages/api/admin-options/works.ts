@@ -1,3 +1,4 @@
+import { workSearch } from '@/lib/db/search';
 import type { APIContext } from 'astro';
 import { json } from '@/lib/api/handler';
 import { getDb } from '@/lib/db/client';
@@ -17,7 +18,7 @@ export async function GET(context: APIContext): Promise<Response> {
   const q = (context.url.searchParams.get('q') ?? '').trim();
   const rows = await db.work.findMany({
     where: {
-      OR: q ? [{ name: { contains: q, mode: 'insensitive' } }, { aliases: { contains: q, mode: 'insensitive' } }] : undefined,
+      ...(q ? workSearch(q) : {}),
     },
     select: { id: true, name: true },
     orderBy: [{ sort: 'asc' }, { id: 'desc' }],

@@ -28,6 +28,18 @@ async function withFetch(handler, fn) {
   }
 }
 
+test('search combines title, work and character terms and treats wildcards literally', async () => {
+  const { searchTerms, articleSearch, characterSearch, workSearch } = await import('../src/lib/db/search.ts');
+  assert.deepEqual(searchTerms('  Blue_Archive＿Shiroko  SHIROKO '), ['blue', 'archive', 'shiroko']);
+  assert.deepEqual(workSearch('BA'), workSearch('ba'));
+  const query = articleSearch('BA 白子');
+  assert.equal(query.AND.length, 2);
+  assert.ok(query.AND[0].OR.some(field => field.work?.is.OR.some(n => n.aliases?.contains === 'ba')));
+  assert.ok(query.AND[1].OR.some(field => field.character?.is.OR.some(n => n.aliases?.contains === '白子')));
+  assert.equal(characterSearch('100%').OR[0].name.contains, '100\\%');
+  assert.ok(characterSearch('BA 白子').AND[0].OR.some(field => field.work));
+});
+
 test('aliases keep hand-written names and resolve a character only within its work', async () => {
   const { mergeAliases } = await import('../src/lib/aliases.ts');
   const { matchTitleRelations } = await import('../src/lib/article-title.ts');

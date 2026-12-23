@@ -226,9 +226,9 @@
     "spotlightDesc": "Most viewed gallery"
   },
   "search": {
-    "placeholder": "Search galleries...",
+    "placeholder": "Search galleries, cosers, works, characters or aliases",
     "search": "Search",
-    "resultInfo": "Found {total} results for \"{keyword}\"",
+    "resultInfo": "Found {total} galleries for \"{keyword}\"",
     "enterKeyword": "Enter keywords to search",
     "sort": {
       "latest": "Latest",
@@ -237,6 +237,10 @@
     },
     "title": "Search",
     "description": "Search galleries by title, coser, work, or character",
+    "worksTitle": "Matching Works",
+    "workPlaceholder": "Search works by name or alias",
+    "characterPlaceholder": "Search characters by name or alias",
+    "noCharacters": "No matching characters",
     "cosersTitle": "Matching Cosers",
     "charactersTitle": "Matching Characters"
   },
@@ -645,7 +649,7 @@
   "articles": {
     "title": "Article Management",
     "description": "Manage all platform articles",
-    "searchPlaceholder": "Search article title...",
+    "searchPlaceholder": "Search titles, cosers, works, characters or tags",
     "filterStatus": "Filter Status",
     "editArticle": "Edit Article",
     "editArticleDesc": "Modify article information",
@@ -788,7 +792,7 @@
     "totalCount": "{count} Cosers",
     "empty": "No Cosers found",
     "searchPlaceholder": "Search Coser...",
-    "searchWorks": "Search works...",
+    "searchWorks": "Search works by name or alias",
     "worksLabel": "Works",
     "allWorks": "All works",
     "sortLabel": "Sort",
@@ -1175,7 +1179,7 @@
       "title": "Works",
       "description": "Manage works and characters",
       "add": "Add work",
-      "searchPlaceholder": "Search works...",
+      "searchPlaceholder": "Search works by name or alias",
       "table": {
         "work": "Work",
         "characters": "Characters",
@@ -1264,7 +1268,7 @@
       "title": "Characters",
       "description": "Manage characters: work, avatar, background and description",
       "add": "New character",
-      "searchPlaceholder": "Search characters...",
+      "searchPlaceholder": "Search characters by name or alias",
       "table": {
         "avatar": "Avatar",
         "character": "Character",

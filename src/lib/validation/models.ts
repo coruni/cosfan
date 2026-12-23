@@ -265,6 +265,7 @@ export const workDetailSchema = z
           .object({
             id: z.coerce.number(),
             name: z.string().default(''),
+            aliases: z.string().optional(),
             avatar: z.string().nullish(),
             articleCount: z.coerce.number().nullish(),
           })

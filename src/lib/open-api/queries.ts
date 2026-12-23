@@ -1,3 +1,4 @@
+import { articleSearch, characterSearch, workSearch } from '../db/search';
 /**
  * 对外查询接口的数据层。
  *
@@ -336,7 +337,7 @@ export async function listWorks(params: WorkListParams): Promise<{ data: unknown
   if (!db) return { data: [], meta: pageMeta(0, params.page, params.limit) };
 
   const where: Record<string, unknown> = {};
-  if (params.q) where.name = { contains: params.q, mode: 'insensitive' };
+  if (params.q) Object.assign(where, workSearch(params.q));
 
   const [rows, total] = await Promise.all([
     db.work.findMany({
@@ -425,7 +426,7 @@ export async function listCharacters(
   if (!db) return { data: [], meta: pageMeta(0, params.page, params.limit) };
 
   const where: Record<string, unknown> = {};
-  if (params.q) where.name = { contains: params.q, mode: 'insensitive' };
+  if (params.q) Object.assign(where, characterSearch(params.q));
   if (params.workId) where.workId = BigInt(params.workId);
 
   const [rows, total] = await Promise.all([
@@ -481,14 +482,16 @@ export interface ArticleListParams {
 
 function articleWhere(params: ArticleListParams): Record<string, unknown> {
   const where: Record<string, unknown> = { status: 'PUBLISHED' };
-  const keyword = params.title || params.q;
-  if (keyword) where.title = { contains: keyword, mode: 'insensitive' };
+  if (params.title) where.title = { contains: params.title, mode: 'insensitive' };
   if (params.coserId) where.coserId = BigInt(params.coserId);
   if (params.workId) where.workId = BigInt(params.workId);
   if (params.characterId) where.characterId = BigInt(params.characterId);
   if (params.type) where.type = params.type;
-  if (params.nsfw === '0') where.AND = [SFW_ARTICLE];
-  else if (params.nsfw === '1') where.AND = [NSFW_ARTICLE];
+  const filters = [];
+  if (!params.title && params.q) filters.push(articleSearch(params.q));
+  if (params.nsfw === '0') filters.push(SFW_ARTICLE);
+  else if (params.nsfw === '1') filters.push(NSFW_ARTICLE);
+  if (filters.length) where.AND = filters;
   if (params.tag) {
     where.tags = { some: { tag: { name: { equals: params.tag, mode: 'insensitive' } } } };
   }

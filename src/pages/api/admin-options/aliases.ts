@@ -5,6 +5,7 @@ import { isAdmin } from '@/lib/auth/session';
 import { getDb } from '@/lib/db/client';
 import { lookupAliases } from '@/lib/enrich/aliases';
 import { mergeAliases } from '@/lib/aliases';
+import { cacheInvalidate } from '@/lib/cache';
 
 export const prerender = false;
 
@@ -35,6 +36,7 @@ export async function POST(context: APIContext) {
     const result = target === 'characters'
       ? await db.character.updateMany(change)
       : await db.work.updateMany(change);
+    if (result.count) await Promise.all([cacheInvalidate('work'), cacheInvalidate('character:list')]);
     return json({ ok: true, next, updated: result.count > 0 });
   } catch (error) {
     console.warn('[aliases]', target, next, error);

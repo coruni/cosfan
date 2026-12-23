@@ -1,4 +1,5 @@
 import { mergeAliases } from '../aliases';
+import { articleSearch, characterSearch, workSearch } from '../db/search';
 /**
  * 数据访问层：全部走本地 PostgreSQL（Prisma），不再访问上游 HTTP 接口。
  *
@@ -468,26 +469,17 @@ export async function searchArticles(
   const page = Math.max(intOf(query.page) || 1, 1);
   if (!db || !keyword.trim()) return emptyPaged<Article>(limit);
 
-  const match = { contains: keyword, mode: 'insensitive' as const };
   // 搜索同样遵守「登录用户可见 NSFW」：否则被审核标记过的条目搜不到，
   // 用户会以为文章丢了。匿名仍只搜非 NSFW。
   const where = {
-    ...articleWhere({ ...query }, true, Boolean(auth?.token)),
-    OR: [
-      { title: match },
-      { summary: match },
-      // 文案承诺「按标题、Coser、作品或角色检索」，关系名也要参与匹配
-      { coser: { is: { name: match } } },
-      { work: { is: { name: match } } },
-      { character: { is: { name: match } } },
-    ],
+    AND: [articleWhere(query, true, Boolean(auth?.token)), articleSearch(keyword)],
   };
 
   const [rows, total] = await Promise.all([
     db.article.findMany({
       where,
       include: ARTICLE_INCLUDE,
-      orderBy: articleOrder(query),
+      orderBy: articleOrder({ ...query, sortBy: query.sortBy ?? (query.sort === 'popular' ? 'views' : query.sort) }),
       skip: (page - 1) * limit,
       take: limit,
     }),
@@ -715,6 +707,7 @@ export async function getWorkDetail(id: string | number): Promise<WorkDetail | n
       characters: work.characters.map((item) => ({
         id: Number(item.id),
         name: item.name,
+        aliases: item.aliases,
         avatar: item.avatar,
         articleCount: Number(item._count.articles),
       })),
@@ -727,11 +720,11 @@ export async function getWorks(query: { page?: number; limit?: number; name?: st
   const db = getDb();
   const limit = Math.min(Math.max(intOf(query.limit) || 20, 1), 200);
   const page = Math.max(intOf(query.page) || 1, 1);
-  if (!db) return emptyPaged(limit);
+  if (!db) return emptyPaged<never>(limit);
 
   return cached(articleQueryKey('works:list', query as Record<string, unknown>), 60, async () => {
     const where: Record<string, unknown> = {};
-    if (query.name) where.name = { contains: query.name, mode: 'insensitive' };
+    if (query.name) Object.assign(where, workSearch(query.name), { status: 'ENABLED' });
 
     const [rows, total] = await Promise.all([
       db.work.findMany({
@@ -781,25 +774,28 @@ export interface CharacterSuggestion {
   articleCount: number;
 }
 
-/**
- * 角色检索（前台搜索页 / 后台下拉共用）。
- * 只统计「已发布且非 NSFW」的文章，避免搜索页点进去是空的。
- */
+/** 角色建议和图集搜索使用相同的发布状态与可见性过滤。 */
 export async function getCharacters(
   query: { q?: string; limit?: number } = {},
+  auth?: AuthContext,
 ): Promise<Paged<CharacterSuggestion>> {
   const db = getDb();
   const limit = Math.min(Math.max(intOf(query.limit) || 12, 1), 50);
   const keyword = (query.q ?? '').trim();
   if (!db) return emptyPaged<CharacterSuggestion>(limit);
 
-  return cached(articleQueryKey('character:list', { q: keyword, limit }), 60, async () => {
+  const allowNsfw = Boolean(auth?.token);
+  const visible = articleWhere({}, true, allowNsfw);
+  return cached(articleQueryKey('character:list', { q: keyword, limit, allowNsfw }), 60, async () => {
     const rows = await db.character.findMany({
-      where: keyword ? { name: { contains: keyword, mode: 'insensitive' } } : {},
+      where: {
+        ...(keyword ? characterSearch(keyword) : {}),
+        articles: { some: visible },
+      },
       include: {
         work: { select: { id: true, name: true } },
         _count: {
-          select: { articles: { where: { status: 'PUBLISHED', ...SFW_ARTICLE } } },
+          select: { articles: { where: visible } },
         },
       },
       orderBy: { sort: 'asc' },
@@ -2067,14 +2063,14 @@ function adminWhere(pathName: string, query: Record<string, unknown>) {
       if (keyword) where.name = { contains: keyword, mode: 'insensitive' };
       break;
     case '/article':
-      if (keyword) where.title = { contains: keyword, mode: 'insensitive' };
+      if (keyword) Object.assign(where, articleSearch(keyword));
       if (query.status) where.status = query.status;
       break;
     case '/parody':
-      if (keyword) where.OR = ['name', 'aliases'].map(key => ({ [key]: { contains: keyword, mode: 'insensitive' } }));
+      if (keyword) Object.assign(where, workSearch(keyword));
       break;
     case '/character':
-      if (keyword) where.OR = ['name', 'aliases'].map(key => ({ [key]: { contains: keyword, mode: 'insensitive' } }));
+      if (keyword) Object.assign(where, characterSearch(keyword));
       if (query.workId) where.workId = BigInt(intOf(query.workId));
       break;
     case '/order':
