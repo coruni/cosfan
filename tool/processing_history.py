@@ -1,11 +1,13 @@
 """Shared local and Telegram processing records. Queue admission is never success."""
 import hashlib
 import sqlite3
-import threading
 from contextlib import contextmanager, closing
 from pathlib import Path
 
-_locks = [threading.Lock() for _ in range(128)]
+if __package__:
+    from .task_locks import task_lock
+else:
+    from task_locks import task_lock
 
 
 def packable(path):
@@ -65,7 +67,7 @@ def run_once(directory, paths, operation, log, heavy_lock, strip):
         key = fingerprint(paths)
         sources = [(str(p), *stamp(p), key) for p in paths]
     # Concurrent identical copies wait for the first result and can retry after failure.
-    with _locks[int(key[:2], 16) % len(_locks)], history(directory) as db:
+    with task_lock("history", key), history(directory) as db:
         with db:
             db.executemany("INSERT OR REPLACE INTO sources VALUES (?,?,?,?)", sources)
         previous = db.execute("SELECT status, output FROM jobs WHERE digest=?", (key,)).fetchone()

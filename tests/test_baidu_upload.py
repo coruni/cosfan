@@ -1,4 +1,5 @@
 import hashlib
+from concurrent.futures import ThreadPoolExecutor
 import json
 import threading
 import time
@@ -126,6 +127,61 @@ class DriveTests(unittest.TestCase):
 
         conn.request.side_effect = request
         return conn
+
+    def test_two_archives_transfer_together_and_verify_their_own_paths(self):
+        other = self.local.with_name("second.7z.lz4")
+        other.write_bytes(b"second")
+        both_uploading = threading.Barrier(2, timeout=3)
+        files = {}
+
+        def direct(local, size, remote, report):
+            both_uploading.wait()
+            files[remote] = dict(path=remote, size=size, md5=self.drive._local_md5(local))
+            return files[remote]
+
+        def meta(method, *, data):
+            self.assertEqual(method, "meta")
+            return {"list": [files[data["list"][0]["path"]]]}
+
+        self.drive.check = Mock(return_value=100000)
+        self.drive._control = Mock()
+        self.drive._matching_file = Mock(return_value=None)
+        self.drive._direct = direct
+        self.drive._request = meta
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            results = list(pool.map(lambda path: self.drive.upload(path, self.report),
+                                    [self.local, other]))
+        self.assertEqual(results, [self.remote, str(self.drive.directory / other.name)])
+
+    def test_same_normalized_remote_is_serialized(self):
+        first = self.local.with_name("same+name.7z.lz4")
+        other = self.local.with_name("same name.7z.lz4")
+        first.write_bytes(b"one")
+        other.write_bytes(b"two")
+        started = threading.Event()
+        release = threading.Event()
+        second_started = threading.Event()
+
+        def check():
+            if started.is_set():
+                second_started.set()
+            started.set()
+            release.wait(3)
+            return 0
+
+        self.drive.check = check
+        with ThreadPoolExecutor(max_workers=2) as pool:
+            a = pool.submit(self.drive.upload, first, self.report)
+            self.assertTrue(started.wait(3))
+            b = pool.submit(self.drive.upload, other, self.report)
+            try:
+                self.assertFalse(second_started.wait(0.1))
+            finally:
+                release.set()
+            for result in (a, b):
+                with self.assertRaisesRegex(baidu.UploadError, "空间不足"):
+                    result.result()
+        self.assertTrue(second_started.is_set())
 
     def test_direct_path_and_streaming_body(self):
         self.assertEqual(self.drive.upload(self.local, self.report), self.remote)

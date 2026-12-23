@@ -10,10 +10,14 @@ import secrets
 import threading
 from urllib.parse import urlsplit
 
+if __package__:
+    from .task_locks import task_lock
+else:
+    from task_locks import task_lock
+
 IMAGE_PARALLEL = 36
 
 _SUBMIT = threading.Lock()
-_RECEIPT_LOCKS = [threading.Lock() for _ in range(32)]
 
 DEFAULT_AUTH = "x-ingest-token"
 # mode -> (header name, value needs "Bearer " prefix)
@@ -165,7 +169,7 @@ class Delivery:
     def send(self, archive, title, images, report, retry=False, require_receipt=False):
         archive = Path(archive).resolve()
         receipt = self.state_dir / self.receipt_name(archive, self.directory)
-        with _RECEIPT_LOCKS[int(receipt.name[:2], 16) % len(_RECEIPT_LOCKS)]:
+        with task_lock("receipt", receipt):
             return self._send(receipt, archive, title, images, report, retry, require_receipt)
 
     def _send(self, receipt, archive, title, images, report, retry, require_receipt):

@@ -38,13 +38,13 @@ from pathlib import Path, PurePosixPath
 import tkinter as tk
 from tkinter import ttk, filedialog, messagebox, simpledialog
 if __package__:
-    from .baidu_upload import BaiduDrive, MAX_TIMEOUT, MIN_TIMEOUT
+    from .baidu_upload import BaiduDrive, FILE_PARALLEL, MAX_TIMEOUT, MIN_TIMEOUT
     from .delivery_cleanup import cleanup_after_delivery, web_dir_for_output
     from .site_publish import Delivery, ReviewSite
     from .processing_history import PendingUpload, history, packable, pending_outputs, run_once, uploaded
     from .archive_volumes import discover_volumes, input_key, volume_member
 else:
-    from baidu_upload import BaiduDrive, MAX_TIMEOUT, MIN_TIMEOUT
+    from baidu_upload import BaiduDrive, FILE_PARALLEL, MAX_TIMEOUT, MIN_TIMEOUT
     from delivery_cleanup import cleanup_after_delivery, web_dir_for_output
     from site_publish import Delivery, ReviewSite
     from processing_history import PendingUpload, history, packable, pending_outputs, run_once, uploaded
@@ -59,7 +59,7 @@ except Exception:  # noqa: BLE001
     tg = None
 
 APP_TITLE = "图包打包工具"
-PROCESS_WORKERS = 2
+PROCESS_WORKERS = FILE_PARALLEL
 # Keep CPU/disk-heavy external work serialized while allowing other entries to
 # scan, prepare paths, and wait for downloads concurrently.
 HEAVY_STAGE_LOCK = threading.Lock()
@@ -1261,10 +1261,10 @@ class App:
         ttk.Label(net_row, text="超时 (秒)").pack(side="left")
         ttk.Spinbox(net_row, textvariable=self.var_upload_timeout, from_=MIN_TIMEOUT, to=MAX_TIMEOUT,
                     increment=300, width=7).pack(side="left", padx=5)
-        ttk.Label(net_row, text="并发连接").pack(side="left", padx=(10, 0))
+        ttk.Label(net_row, text="单文件并发").pack(side="left", padx=(10, 0))
         ttk.Combobox(net_row, textvariable=self.var_upload_parallel, width=4,
                      values=("4", "3", "2", "1"), state="readonly").pack(side="left", padx=5)
-        ttk.Label(net_row, text="连接被重置（10054）会自动拆片并降低并发重试。",
+        ttk.Label(net_row, text=f"同时上传 {FILE_PARALLEL} 个文件，连接重置时自动拆片降并发重试。",
                   foreground="#666").pack(side="left", padx=4)
         row = ttk.Frame(tab)
         row.pack(fill="x", pady=8)
@@ -1364,8 +1364,7 @@ class App:
                 if not retry:
                     self._upload_progress(f"授权有效，剩余空间 {_fmt_size(drive.check())}")
                     return
-                failed = 0
-                for path in paths:
+                def send_one(path):
                     try:
                         title = Path(path).name.removesuffix(".7z.lz4")
                         result = drive.send(path, title, [], self._upload_progress, retry=True)
@@ -1376,8 +1375,12 @@ class App:
                         self.q.put(("delivery_done", str(Path(path).resolve())))
                         self._log(result)
                     except Exception as exc:
-                        failed += 1
                         self._log(f"[百度网盘] 补传失败 {path}，{exc}")
+                        return False
+                    return True
+
+                with ThreadPoolExecutor(max_workers=FILE_PARALLEL, thread_name_prefix="baidu-manual") as pool:
+                    failed = len(paths) - sum(pool.map(send_one, paths))
                 self._upload_progress(f"补传成功 {len(paths)-failed} 个，失败 {failed} 个")
             except Exception as exc:
                 self._upload_progress(f"授权检查失败，{exc}")
@@ -1501,29 +1504,33 @@ class App:
             self.pack_states[entry] = "等待重试"
         self._sync_list()
 
+        def retry_one(entry):
+            drive = tasks[entry]
+            output = deliveries[entry]
+
+            def report(message):
+                self._upload_progress(message, entry)
+                if message.startswith(("正在", "上传待审")):
+                    self.q.put(("pack_state", (entry, message[:24])))
+
+            try:
+                self.q.put(("pack_state", (entry, "继续上传或投稿")))
+                self._log(f"[继续] {output}")
+                result = drive.send(output, "", [], report, retry=True, require_receipt=True)
+                uploaded(self.config_file.parent, output)
+                cleanup_after_delivery(
+                    output, web_dir_for_output(output),
+                    delivered=bool(getattr(drive, "site", None)), log=self._log)
+                self.q.put(("delivery_done", str(Path(output).resolve())))
+                self._log(f"[完成] {result}")
+                report(result)
+            except Exception as exc:
+                self.q.put(("delivery_failed", (entry, output)))
+                self._log(f"[重试失败] {output} · {exc}")
+
         def work():
-            for entry, drive in tasks.items():
-                output = deliveries[entry]
-
-                def report(message):
-                    self._upload_progress(message, entry)
-                    if message.startswith(("正在", "上传待审")):
-                        self.q.put(("pack_state", (entry, message[:24])))
-
-                try:
-                    self.q.put(("pack_state", (entry, "继续上传或投稿")))
-                    self._log(f"[继续] {output}")
-                    result = drive.send(output, "", [], report, retry=True, require_receipt=True)
-                    uploaded(self.config_file.parent, output)
-                    cleanup_after_delivery(
-                        output, web_dir_for_output(output),
-                        delivered=bool(getattr(drive, "site", None)), log=self._log)
-                    self.q.put(("delivery_done", str(Path(output).resolve())))
-                    self._log(f"[完成] {result}")
-                    report(result)
-                except Exception as exc:
-                    self.q.put(("delivery_failed", (entry, output)))
-                    self._log(f"[重试失败] {output} · {exc}")
+            with ThreadPoolExecutor(max_workers=FILE_PARALLEL, thread_name_prefix="baidu-retry") as pool:
+                list(pool.map(retry_one, tasks))
 
         threading.Thread(target=work, daemon=True).start()
 
@@ -2285,7 +2292,8 @@ class App:
                     if pct is not None:
                         self._show_upload_progress(pct)
                         if entry and self.lst.exists(entry):
-                            self.lst.set(entry, "status", f"上传中 {pct:.0f}%")
+                            self.pack_states[entry] = f"上传中 {pct:.0f}%"
+                            self.lst.set(entry, "status", self.pack_states[entry])
                     elif message.startswith(("开始分片上传", "开始整包直传", "正在上传百度网盘")):
                         self._show_upload_progress(0)
                     elif message.startswith("补传成功") and "失败 0 个" in message:

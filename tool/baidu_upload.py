@@ -12,7 +12,15 @@ from concurrent.futures import ThreadPoolExecutor, as_completed
 from urllib.parse import urlencode
 
 
-_UPLOAD_LOCK = threading.Lock()
+if __package__:
+    from .task_locks import task_lock
+else:
+    from task_locks import task_lock
+
+
+FILE_PARALLEL = 2
+_UPLOAD_SLOTS = threading.BoundedSemaphore(FILE_PARALLEL)
+_SHARE_LOCK = threading.Lock()
 BLOCK = 8 * 1024 * 1024
 API_HOST = "pcs.baidu.com"
 # Baidu's dedicated upload frontend; large POSTs through the general API host
@@ -254,7 +262,7 @@ class BaiduDrive:
                 time.sleep(2 ** attempt)
 
     def share(self, remote, size):
-        with _UPLOAD_LOCK:
+        with _SHARE_LOCK:
             rows = self._control("读取分享文件信息", "meta",
                                  data={"list": [{"path": remote}]}).get("list") or []
             if not rows or rows[0].get("path") != remote or int(rows[0].get("size", -1)) != size:
@@ -412,7 +420,10 @@ class BaiduDrive:
 
     def upload(self, local, report):
         local = Path(local)
-        with _UPLOAD_LOCK:
+        name = remote_filename(local.name)
+        remote = str(self.directory / name)
+        # Acquire the destination first so a duplicate never occupies a transfer slot.
+        with task_lock("baidu", remote.casefold()), _UPLOAD_SLOTS:
             before = local.stat()
             size = before.st_size
             if not size:
@@ -422,8 +433,6 @@ class BaiduDrive:
             for folder in [*reversed(self.directory.parents), self.directory]:
                 if folder != PurePosixPath("/"):
                     self._control("创建网盘目录", "mkdir", path=str(folder))
-            name = remote_filename(local.name)
-            remote = str(self.directory / name)
             if name != local.name:
                 report(f"网盘文件名已规范为 {name}")
 
