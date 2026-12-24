@@ -432,60 +432,38 @@ export async function getArticleRecommendations(
 export async function getArticleRelated(
   id: string | number,
   auth?: AuthContext,
-): Promise<{ sameCharacter: Article[]; sameWork: Article[] }> {
+): Promise<{ sameCoser: Article[]; sameCharacter: Article[]; sameWork: Article[] }> {
   const db = getDb();
   const articleId = intOf(id);
-  if (!db || !articleId) return { sameCharacter: [], sameWork: [] };
-
-  const allowNsfw = Boolean(auth?.token);
-  const visibility = allowNsfw ? {} : SFW_ARTICLE;
+  const empty = { sameCoser: [], sameCharacter: [], sameWork: [] };
+  if (!db || !articleId) return empty;
 
   const source = await db.article.findUnique({
     where: { id: BigInt(articleId) },
-    select: { characterId: true, workId: true },
+    select: { coserId: true, characterId: true, workId: true },
   });
-  if (!source) return { sameCharacter: [], sameWork: [] };
+  if (!source) return empty;
 
-  const [characterRows, workRows] = await Promise.all([
-    source.characterId
-      ? db.article.findMany({
-          where: {
-            id: { not: BigInt(articleId) },
-            status: 'PUBLISHED',
-            ...visibility,
-            characterId: source.characterId,
-          },
-          include: ARTICLE_INCLUDE,
-          orderBy: { createdAt: 'desc' },
-          take: 12,
-        })
-      : Promise.resolve([]),
-    source.workId
-      ? db.article.findMany({
-          where: {
-            id: { not: BigInt(articleId) },
-            status: 'PUBLISHED',
-            ...visibility,
-            workId: source.workId,
-          },
-          include: ARTICLE_INCLUDE,
-          orderBy: { createdAt: 'desc' },
-          take: 12,
-        })
-      : Promise.resolve([]),
-  ]);
+  const visibility = auth?.token ? {} : { ...SFW_ARTICLE, listRequireLogin: false };
+  const related = (field: keyof typeof source) => {
+    const value = source[field];
+    if (!value) return Promise.resolve([]);
+    return db.article.findMany({
+      where: { id: { not: BigInt(articleId) }, status: 'PUBLISHED', ...visibility, [field]: value },
+      include: ARTICLE_INCLUDE,
+      orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+      take: 12,
+    });
+  };
 
-  const all = [...characterRows, ...workRows];
-  const flags = await personalFlags(
-    auth,
-    all.map((row) => row.id),
+  const groups = await Promise.all([related('coserId'), related('characterId'), related('workId')]);
+  const rows = groups.flat();
+  const flags = await personalFlags(auth, rows.map(row => row.id));
+  const [sameCoser, sameCharacter, sameWork] = groups.map(group =>
+    group.map(row => M.mapArticle(row, flags.get(Number(row.id)))),
   );
-
-  const sameCharacter = characterRows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
-  const sameWork = workRows.map((row) => M.mapArticle(row, flags.get(Number(row.id))));
-  await Promise.all([applyNsfwMedia(sameCharacter, auth), applyNsfwMedia(sameWork, auth)]);
-
-  return { sameCharacter, sameWork };
+  await applyNsfwMedia([...sameCoser, ...sameCharacter, ...sameWork], auth);
+  return { sameCoser, sameCharacter, sameWork };
 }
 
 export async function searchArticles(

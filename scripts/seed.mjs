@@ -2,6 +2,7 @@
  * 本地数据库种子数据。
  *
  * 用法：npm run seed（需先在 .env 配好 DATABASE_URL，并已执行 prisma db push）
+ * 仅补充演示文章及其关联：npm run seed -- --articles-only（已有基础数据时）
  * 特性：幂等 —— 每次执行按唯一键 upsert，不会产生重复数据。
  */
 import 'dotenv/config';
@@ -106,6 +107,156 @@ function articleTitle(coser, work, character, i) {
 
 /** ---------------------------------------------------------------- 主流程 */
 
+async function seedArticles(client, userIds, coserIds, workChars) {
+  // ---- 文章
+  const tags = ['精选', '高清', '合集', '新人', '热门', '连载', '室外', '棚拍'];
+  const tagIds = {};
+  for (const name of tags) {
+    const result = await client.query(
+      `INSERT INTO tags (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
+      [name],
+    );
+    tagIds[name] = result.rows[0].id;
+  }
+
+  // 保持前 30 篇的标题和封面稳定。第一位 Coser 另加 9 篇，详情页可展示完整的 12 张卡片。
+  const baseCount = 30;
+  const ARTICLES = baseCount + 9;
+  let restored = 0;
+  let previewId;
+  let articleCount = 0;
+  for (let i = 0; i < ARTICLES; i += 1) {
+    const category = i < baseCount ? pick(CATEGORIES, i) : CATEGORIES[0];
+    const combo = pick(workChars, i * 3 + 1);
+    const title = articleTitle(category.name, combo.workName, combo.characterName, i);
+
+    const exists = await client.query('SELECT id, cover, coser_id FROM articles WHERE title = $1', [title]);
+    if (exists.rows.length > 0) {
+      const sample = exists.rows.find(row => row.cover === image(`a${i}-0`));
+      if (sample && sample.coser_id == null) {
+        const result = await client.query(
+          'UPDATE articles SET coser_id = $1 WHERE id = $2 AND coser_id IS NULL',
+          [coserIds[category.name], sample.id],
+        );
+        restored += result.rowCount;
+      }
+      if (i === 0 && sample) previewId = sample.id;
+      continue;
+    }
+
+    const imageCount = 6 + (i % 5);
+    const images = Array.from({ length: imageCount }, (_, k) =>
+      image(`a${i}-${k}`, 800, 1200),
+    );
+
+    const inserted = await client.query(
+      `INSERT INTO articles
+         (title, summary, content, cover, views, likes, favorite_count, comment_count,
+          image_count, status, type, is_nsfw, sort, author_id, coser_id, work_id, character_id,
+          created_at, updated_at)
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PUBLISHED', $10, false, $11, $12, $13, $14, $15,
+               NOW() - ($16 || ' hours')::interval, NOW() - ($16 || ' hours')::interval)
+       RETURNING id`,
+      [
+        title,
+        `${category.name} 演绎《${combo.workName}》中的 ${combo.characterName}，共 ${imageCount} 张高清图，含服化道细节与实拍花絮。`,
+        `<p>本次企划由 ${category.name} 出镜，取景于城郊旧仓库与天台，全程自然光拍摄。</p><p>服饰为手工制作，前后修改三版，力求还原原作配色与纹样。</p>`,
+        images[0],
+        1200 + ((i * 137) % 8600),
+        80 + ((i * 53) % 900),
+        10 + ((i * 17) % 200),
+        3 + ((i * 7) % 40),
+        imageCount,
+        ['mixed', 'photo', 'video'][i % 3],
+        200 - i,
+        userIds.admin,
+        coserIds[category.name],
+        combo.workId,
+        combo.characterId,
+        i * 6,
+      ],
+    );
+    const articleId = inserted.rows[0].id;
+    if (i === 0) previewId = articleId;
+
+    for (let k = 0; k < images.length; k += 1) {
+      await client.query(
+        'INSERT INTO article_images (article_id, url, width, height, sort) VALUES ($1, $2, $3, $4, $5)',
+        [articleId, images[k], 800, 1200, k],
+      );
+    }
+
+    // 每篇 2 个网盘下载
+    await client.query(
+      `INSERT INTO downloads (article_id, type, url, extraction_code, password)
+       VALUES ($1, 'baidu', $2, $3, NULL), ($1, 'quark', $4, $5, NULL)`,
+      [
+        articleId,
+        `https://pan.baidu.com/s/1${String(articleId).padStart(9, '0')}`,
+        `${1000 + Number(articleId)}`,
+        `https://pan.quark.cn/s/${String(articleId).padStart(12, '0')}`,
+        `${2000 + Number(articleId)}`,
+      ],
+    );
+
+    for (const tagName of [pick(tags, i), pick(tags, i + 3)]) {
+      await client.query(
+        'INSERT INTO article_tags (article_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
+        [articleId, tagIds[tagName]],
+      );
+    }
+
+    // 前 12 篇造点评论
+    if (i < 12) {
+      const comments = 2 + (i % 3);
+      for (let c = 0; c < comments; c += 1) {
+        await client.query(
+          `INSERT INTO comments (article_id, user_id, content, likes, status, created_at)
+           VALUES ($1, $2, $3, $4, 'VISIBLE', NOW() - ($5 || ' hours')::interval)`,
+          [
+            articleId,
+            [userIds.demo, userIds.editor, userIds.admin][c % 3],
+            ['还原度真的高，服饰细节绝了。', '求这套的购买链接～', '灯光和构图都很舒服，收藏了。', '期待下一期同角色'][
+              (i + c) % 4
+            ],
+            3 + ((i + c) % 30),
+            20 + c * 5,
+          ],
+        );
+      }
+    }
+
+    articleCount += 1;
+  }
+  console.log(`[seed] 文章新增 ${articleCount} 篇，补齐 Coser 关联 ${restored} 篇`);
+  if (previewId) console.log(`[seed] 同 Coser 作品预览 /article/${previewId}#same-coser`);
+}
+
+// 已初始化的开发库可以单独补图集，不改动角色权限、账号、分类和站点配置。
+async function seedArticlesOnly(client) {
+  const users = await client.query('SELECT id, username FROM users WHERE username = ANY($1)', [
+    ['admin', 'editor', 'demo'],
+  ]);
+  const userIds = Object.fromEntries(users.rows.map(row => [row.username, row.id]));
+  const categories = await client.query('SELECT id, slug FROM categories WHERE slug = ANY($1)', [
+    CATEGORIES.map(category => category.slug),
+  ]);
+  const coserIds = Object.fromEntries(CATEGORIES.map(({ name, slug }) =>
+    [name, categories.rows.find(row => row.slug === slug)?.id],
+  ));
+  const characters = await client.query(`
+    SELECT w.id AS "workId", w.name AS "workName", c.id AS "characterId", c.name AS "characterName"
+    FROM characters c JOIN works w ON w.id = c.work_id
+    WHERE w.name = ANY($1) ORDER BY w.id, c.id`, [WORKS.map(work => work.name)]);
+  const workChars = WORKS.flatMap(work => work.characters.map(name =>
+    characters.rows.find(row => row.workName === work.name && row.characterName === name),
+  ));
+  if (users.rows.length !== 3 || Object.values(coserIds).some(id => !id) || workChars.some(row => !row)) {
+    throw new Error('演示基础数据不完整，请先在本地开发库运行 npm run seed');
+  }
+  await seedArticles(client, userIds, coserIds, workChars);
+}
+
 async function main() {
   const client = new Client({ connectionString: DATABASE_URL });
   await client.connect();
@@ -113,6 +264,11 @@ async function main() {
 
   try {
     await client.query('BEGIN');
+    if (process.argv.includes('--articles-only')) {
+      await seedArticlesOnly(client);
+      await client.query('COMMIT');
+      return;
+    }
 
     // ---- 角色与权限
     for (const role of ROLES) {
@@ -241,111 +397,7 @@ async function main() {
     }
     console.log(`[seed] 作品 ${WORKS.length} 部 / 角色 ${workChars.length} 个`);
 
-    // ---- 文章
-    const tags = ['精选', '高清', '合集', '新人', '热门', '连载', '室外', '棚拍'];
-    const tagIds = {};
-    for (const name of tags) {
-      const result = await client.query(
-        `INSERT INTO tags (name) VALUES ($1) ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name RETURNING id`,
-        [name],
-      );
-      tagIds[name] = result.rows[0].id;
-    }
-
-    const ARTICLES = 30;
-    let articleCount = 0;
-    for (let i = 0; i < ARTICLES; i += 1) {
-      const category = pick(CATEGORIES, i);
-      const combo = pick(workChars, i * 3 + 1);
-      const title = articleTitle(category.name, combo.workName, combo.characterName, i);
-
-      const exists = await client.query('SELECT id FROM articles WHERE title = $1', [title]);
-      if (exists.rows.length > 0) continue;
-
-      const imageCount = 6 + (i % 5);
-      const images = Array.from({ length: imageCount }, (_, k) =>
-        image(`a${i}-${k}`, 800, 1200),
-      );
-
-      const inserted = await client.query(
-        `INSERT INTO articles
-           (title, summary, content, cover, views, likes, favorite_count, comment_count,
-            image_count, status, type, is_nsfw, sort, author_id, coser_id, work_id, character_id,
-            created_at, updated_at)
-         VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'PUBLISHED', $10, false, $11, $12, $13, $14, $15,
-                 NOW() - ($16 || ' hours')::interval, NOW() - ($16 || ' hours')::interval)
-         RETURNING id`,
-        [
-          title,
-          `${category.name} 演绎《${combo.workName}》中的 ${combo.characterName}，共 ${imageCount} 张高清图，含服化道细节与实拍花絮。`,
-          `<p>本次企划由 ${category.name} 出镜，取景于城郊旧仓库与天台，全程自然光拍摄。</p><p>服饰为手工制作，前后修改三版，力求还原原作配色与纹样。</p>`,
-          images[0],
-          1200 + ((i * 137) % 8600),
-          80 + ((i * 53) % 900),
-          10 + ((i * 17) % 200),
-          3 + ((i * 7) % 40),
-          imageCount,
-          ['mixed', 'photo', 'video'][i % 3],
-          200 - i,
-          userIds.admin,
-          coserIds[category.name],
-          combo.workId,
-          combo.characterId,
-          i * 6,
-        ],
-      );
-      const articleId = inserted.rows[0].id;
-
-      for (let k = 0; k < images.length; k += 1) {
-        await client.query(
-          'INSERT INTO article_images (article_id, url, width, height, sort) VALUES ($1, $2, $3, $4, $5)',
-          [articleId, images[k], 800, 1200, k],
-        );
-      }
-
-      // 每篇 2 个网盘下载
-      await client.query(
-        `INSERT INTO downloads (article_id, type, url, extraction_code, password)
-         VALUES ($1, 'baidu', $2, $3, NULL), ($1, 'quark', $4, $5, NULL)`,
-        [
-          articleId,
-          `https://pan.baidu.com/s/1${String(articleId).padStart(9, '0')}`,
-          `${1000 + Number(articleId)}`,
-          `https://pan.quark.cn/s/${String(articleId).padStart(12, '0')}`,
-          `${2000 + Number(articleId)}`,
-        ],
-      );
-
-      for (const tagName of [pick(tags, i), pick(tags, i + 3)]) {
-        await client.query(
-          'INSERT INTO article_tags (article_id, tag_id) VALUES ($1, $2) ON CONFLICT DO NOTHING',
-          [articleId, tagIds[tagName]],
-        );
-      }
-
-      // 前 12 篇造点评论
-      if (i < 12) {
-        const comments = 2 + (i % 3);
-        for (let c = 0; c < comments; c += 1) {
-          await client.query(
-            `INSERT INTO comments (article_id, user_id, content, likes, status, created_at)
-             VALUES ($1, $2, $3, $4, 'VISIBLE', NOW() - ($5 || ' hours')::interval)`,
-            [
-              articleId,
-              [userIds.demo, userIds.editor, userIds.admin][c % 3],
-              ['还原度真的高，服饰细节绝了。', '求这套的购买链接～', '灯光和构图都很舒服，收藏了。', '期待下一期同角色'][
-                (i + c) % 4
-              ],
-              3 + ((i + c) % 30),
-              20 + c * 5,
-            ],
-          );
-        }
-      }
-
-      articleCount += 1;
-    }
-    console.log(`[seed] 文章新增 ${articleCount} 篇（已存在的跳过）`);
+    await seedArticles(client, userIds, coserIds, workChars);
 
     // ---- 站点配置（清单与 src/lib/config/defaults.json 同源）
     const configs = DEFAULT_CONFIGS;

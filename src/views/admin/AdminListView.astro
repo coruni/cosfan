@@ -466,6 +466,7 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
                   id={`create-${field.name}`}
                   name={field.name}
                   data-field={field.name}
+                  searchable={field.optionsKey === 'works'}
                   options={field.options ?? []}
                   placeholder={field.placeholder}
                 />
@@ -570,6 +571,7 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
                   id={`edit-${field.name}`}
                   name={field.name}
                   data-field={field.name}
+                  searchable={field.optionsKey === 'works'}
                   options={field.options ?? []}
                   placeholder={field.placeholder}
                 />

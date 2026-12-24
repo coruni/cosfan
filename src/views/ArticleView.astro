@@ -370,7 +370,7 @@ const jsonLd = noIndex ? undefined : [
               article.coser ? (
                 <a
                   href={localizePath(`/cosers/${article.coser.id}`, locale)}
-                  class="hover:text-primary"
+                  class="article-link-title"
                 >
                   {article.coser.name}
                 </a>
@@ -383,7 +383,10 @@ const jsonLd = noIndex ? undefined : [
           <dd>
             {
               article.work ? (
-                <a href={localizePath(`/parody/${article.work.id}`, locale)} class="hover:text-primary">
+                <a
+                  href={localizePath(`/parody/${article.work.id}`, locale)}
+                  class="article-link-title"
+                >
                   {article.work.name}
                 </a>
               ) : (
@@ -402,7 +405,7 @@ const jsonLd = noIndex ? undefined : [
                       : '#',
                     locale,
                   )}
-                  class="hover:text-primary"
+                  class="article-link-title"
                 >
                   {article.character.name}
                 </a>
@@ -416,6 +419,17 @@ const jsonLd = noIndex ? undefined : [
           <dt class="text-muted-foreground">{t('article.publishedAt')}</dt>
           <dd>{formatDate(article.createdAt, locale)}</dd>
         </dl>
+
+        {related.sameCoser.length > 0 && (
+          <section id="same-coser" class="scroll-mt-20 space-y-4 border-t pt-6">
+            <h2 class="text-base font-semibold">{t('article.sameCoserWorks')}</h2>
+            <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+              {related.sameCoser.map((item) => (
+                <ArticleCard article={item} {locale} {t} underlineTitle />
+              ))}
+            </div>
+          </section>
+        )}
 
         {
           sameCharacterCosers.length > 0 && (
@@ -460,7 +474,7 @@ const jsonLd = noIndex ? undefined : [
               </h2>
               <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
                 {related.sameWork.map((item, index) => (
-                  <ArticleCard article={item} {locale} {t} priority={index < 4} />
+                  <ArticleCard article={item} {locale} {t} priority={index < 4} underlineTitle />
                 ))}
               </div>
             </section>

@@ -297,7 +297,7 @@ export interface CreateSelectConfig {
   class?: string;
   /** 写到隐藏 input 上的额外属性，如 data-f="type" */
   inputAttrs?: Record<string, string>;
-  /** 是否允许输入检索，默认 true；false 时退化成只读下拉 */
+  /** 远程检索或允许自定义时默认可输入，固定选项默认只读 */
   searchable?: boolean;
   /** 「无匹配项」文案，默认按 <html lang> 取中英 */
   emptyText?: string;
@@ -322,11 +322,11 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
     id,
     class: className,
     inputAttrs = {},
-    searchable = true,
     emptyText,
     remote,
     remoteParam = 'q',
     allowCustom = false,
+    searchable = Boolean(remote || allowCustom),
   } = config;
 
   const root = document.createElement('div');
@@ -361,7 +361,8 @@ export function createSelect(config: CreateSelectConfig = {}): HTMLElement {
   trigger.setAttribute('role', 'combobox');
   trigger.setAttribute('aria-haspopup', 'listbox');
   trigger.setAttribute('aria-expanded', 'false');
-  trigger.setAttribute('aria-autocomplete', 'list');
+  if (!searchable) trigger.inputMode = 'none';
+  trigger.setAttribute('aria-autocomplete', searchable ? 'list' : 'none');
   trigger.className = SELECT_TRIGGER_CLASS;
   trigger.placeholder = placeholder;
 
@@ -482,7 +483,7 @@ function open(el: HTMLElement, keepQuery = false): void {
   const options = visibleOptions(panel);
   const current = input?.value ?? '';
   const selected = options.findIndex((node) => node.dataset.value === current);
-  setActive(el, trigger.value.trim() || !searchable ? 0 : Math.max(0, selected));
+  setActive(el, searchable && trigger.value.trim() ? 0 : Math.max(0, selected));
 
   positionPanel(trigger, panel, { align: 'start', matchWidth: true });
   if (!keepQuery && el.dataset.loadOnOpen === 'true') remoteSearches.get(el)?.search();
@@ -691,6 +692,7 @@ export function initSelect(el: HTMLElement): void {
   trigger.addEventListener('click', () => {
     if (trigger.disabled) return;
     if (el.dataset.open !== 'true') open(el);
+    else if (trigger.readOnly) close(el);
   });
 
   // 输入法拼写中不要按拼音字母过滤，等上屏（compositionend）再筛
@@ -719,7 +721,8 @@ export function initSelect(el: HTMLElement): void {
     const isOpen = el.dataset.open === 'true';
     const options = visibleOptions(panel);
 
-    switch (event.key) {
+    const key = trigger.readOnly && event.key === ' ' ? 'Enter' : event.key;
+    switch (key) {
       case 'ArrowDown':
       case 'ArrowUp': {
         event.preventDefault();

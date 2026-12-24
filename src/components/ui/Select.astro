@@ -23,7 +23,7 @@ interface Props {
   class?: string;
   /** 未选择时显示的占位文本 */
   placeholder?: string;
-  /** 是否允许输入检索（默认开启）；false 时退化为只读下拉 */
+  /** 远程检索或允许自定义时默认可输入，固定选项默认只读 */
   searchable?: boolean;
   /** 检索无结果时的提示文案，留空按 <html lang> 取中英 */
   emptyText?: string;
@@ -46,11 +46,11 @@ const {
   options = [],
   class: className,
   placeholder = '',
-  searchable = true,
   emptyText,
   remote,
   remoteParam = 'q',
   allowCustom = false,
+  searchable = Boolean(remote || allowCustom),
   disabled = false,
   required = false,
   'aria-label': ariaLabel,
@@ -106,7 +106,8 @@ const label = current?.label ?? '';
     disabled={disabled}
     aria-haspopup="listbox"
     aria-expanded="false"
-    aria-autocomplete="list"
+    inputmode={searchable ? undefined : 'none'}
+    aria-autocomplete={searchable ? 'list' : 'none'}
     aria-label={ariaLabel ?? name}
     aria-required={required ? 'true' : undefined}
     class={SELECT_TRIGGER_CLASS}

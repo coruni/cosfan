@@ -250,6 +250,25 @@
    DOM：section[data-sonner-toaster] > ol[data-sonner-list] > li[data-sonner-toast]
         > div[data-toast-card] > 图标 + 内容 +（可选）action / 关闭按钮 */
 @layer components {
+  .article-link-title {
+    background: linear-gradient(currentColor, currentColor) left bottom / 0% 2px no-repeat;
+    -webkit-box-decoration-break: clone;
+    box-decoration-break: clone;
+  }
+
+  a.article-link-title:is(:hover, :focus-visible),
+  a:is(:hover, :focus-visible) .article-link-title {
+    color: var(--primary);
+    background-size: 100% 2px;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .article-link-title {
+      transition: color 160ms ease, background-size 220ms ease-out;
+    }
+  }
+
+
   [data-sonner-toaster] {
     position: fixed;
     right: 1rem;

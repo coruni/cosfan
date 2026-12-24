@@ -4,13 +4,12 @@
  * 由 `components/ui/Select.astro`（服务端渲染）与 `scripts/select.ts`
  * （运行期动态创建）共用，避免两边 class 漂移。
  *
- * 交互形态：触发器不是按钮，而是一个可输入文本框（combobox）——
- * 聚焦后直接输入即可过滤选项。
+ * 固定选项使用只读触发器，开启检索时可输入关键词过滤选项。
  */
 
-/** 触发器：可输入检索的文本框（无边框，靠底色区分） */
+/** 触发器：只读选择或输入检索（无边框，靠底色区分） */
 export const SELECT_TRIGGER_CLASS =
-  'bg-muted focus-visible:ring-ring/50 h-9 w-full min-w-0 rounded-md px-3 pr-8 text-sm transition-[color,box-shadow] outline-none placeholder:text-muted-foreground focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50';
+  'bg-muted focus-visible:ring-ring/50 h-9 w-full min-w-0 rounded-md px-3 pr-8 text-sm transition-[color,box-shadow] outline-none read-only:cursor-pointer read-only:select-none read-only:caret-transparent placeholder:text-muted-foreground focus-visible:ring-[3px] disabled:cursor-not-allowed disabled:opacity-50';
 
 /**
  * 弹出面板。

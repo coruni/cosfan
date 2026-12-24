@@ -10,9 +10,10 @@ interface Props {
   locale: Locale;
   t: Translator;
   priority?: boolean;
+  underlineTitle?: boolean;
 }
 
-const { article, locale, t, priority = false } = Astro.props;
+const { article, locale, t, priority = false, underlineTitle = false } = Astro.props;
 
 const coverImage = article.cover || article.images?.[0] || '';
 const coser = article.coser;
@@ -61,9 +62,12 @@ const eager = priority;
 
       <div class="px-2.5 pt-2">
         <h3
-          class="line-clamp-2 text-[13px] leading-snug font-medium transition-colors group-hover:text-primary"
+          class:list={[
+            'line-clamp-2 text-[13px] leading-snug font-medium',
+            !underlineTitle && 'transition-colors group-hover:text-primary',
+          ]}
         >
-          {article.title}
+          {underlineTitle ? <span class="article-link-title">{article.title}</span> : article.title}
         </h3>
       </div>
 
