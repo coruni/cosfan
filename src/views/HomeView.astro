@@ -45,12 +45,9 @@ const statItems = [
 
 const seo = ctx.seo({
   title: config?.site_subtitle ? `${config.site_name} | ${config.site_subtitle}` : (config?.site_name ?? ''),
-  description: [
-    config?.site_description?.trim(),
-    locale === 'zh'
-      ? '按 Coser、原作和角色浏览 Cosplay 图集，查看最新发布的照片、热门图集和精选作品。'
-      : 'Browse cosplay galleries by cosplayer, series and character. Explore new photos, popular galleries and featured collections.',
-  ].filter(Boolean).join(' '),
+  description: locale === 'zh'
+    ? config?.site_description?.trim() || '按 Coser、原作和角色浏览 Cosplay 图集，查看最新发布的照片、热门图集和精选作品。'
+    : 'Browse cosplay galleries by cosplayer, series and character. Explore new photos, popular galleries and featured collections.',
   keywords: mergeKeywords(
     config?.site_keywords,
     config?.seo_home_keywords,
@@ -76,7 +73,7 @@ const jsonLd = [
   {jsonLd}
 >
   <div class={pageContainer('default', 'space-y-8')}>
-    <h1 class="sr-only">{config?.site_name}</h1>
+    <h1 class="sr-only">{config?.site_name} {locale === 'zh' ? 'Cosplay 图集与 Coser 写真' : 'Cosplay Galleries'}</h1>
 
     <PageNotice
       title={t('home.announcement')}
