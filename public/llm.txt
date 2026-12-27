@@ -1,0 +1,14 @@
+# Foode
+
+> Foode 是一个 Cosplay 图集网站，收录 Coser 的摄影作品，可按创作者、原作和角色浏览。
+
+## 浏览图集
+
+- [首页](https://www.foode.cc/)：查看最新上架的图集、热门作品和人气 Coser。
+- [发现图集](https://www.foode.cc/discover)：浏览公开的 Cosplay 图集。
+- [Coser 目录](https://www.foode.cc/cosers)：查找 Coser 及其相关图集。
+- [作品目录](https://www.foode.cc/parody)：按动漫、游戏等原作查找角色和相关图集。
+
+## 站点索引
+
+- [XML 站点地图](https://www.foode.cc/sitemap.xml)：查找公开页面、图集、Coser 和原作的分站点地图。
