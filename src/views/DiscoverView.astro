@@ -39,11 +39,12 @@ const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 const basePath = localizePath('/discover', locale);
 
 const seo = ctx.seo({
-  title: t('discover.title'),
-  description:
-    locale === 'zh'
-      ? `浏览全部 Cosplay 图集与文章。${config?.site_name ? ` - ${config.site_name}` : ''}`
-      : `Browse all cosplay galleries and articles.${config?.site_name ? ` - ${config.site_name}` : ''}`,
+  title: locale === 'zh'
+    ? `Cosplay 图集与文章目录｜最新发布与热门作品${page > 1 ? ' · 第 ' + page + ' 页' : ''}`
+    : `Cosplay Galleries and Articles – Latest and Popular${page > 1 ? ' · Page ' + page : ''}`,
+  description: locale === 'zh'
+    ? '浏览最新发布的 Cosplay 图集和文章，也可以切换到热门排序，按封面和标题挑选感兴趣的作品，查看图集详情。'
+    : 'Browse new cosplay galleries and articles, switch to popular posts, and explore individual photo sets by cover and title.',
   canonical: withQuery(basePath, { page: page > 1 ? page : undefined }),
   noIndex: page > totalPages || sort !== 'latest',
 });

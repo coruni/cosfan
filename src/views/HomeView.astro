@@ -45,7 +45,12 @@ const statItems = [
 
 const seo = ctx.seo({
   title: config?.site_subtitle ? `${config.site_name} | ${config.site_subtitle}` : (config?.site_name ?? ''),
-  description: config?.site_description ?? '',
+  description: [
+    config?.site_description?.trim(),
+    locale === 'zh'
+      ? '按 Coser、原作和角色浏览 Cosplay 图集，查看最新发布的照片、热门图集和精选作品。'
+      : 'Browse cosplay galleries by cosplayer, series and character. Explore new photos, popular galleries and featured collections.',
+  ].filter(Boolean).join(' '),
   keywords: mergeKeywords(
     config?.site_keywords,
     config?.seo_home_keywords,

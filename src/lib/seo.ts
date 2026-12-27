@@ -38,18 +38,22 @@ export function absoluteUrl(path: string, baseUrl = SITE_URL): string {
 }
 
 export function truncateDescription(text: string, maxLength = 155): string {
-  if (!text) return '';
-  if (text.length <= maxLength) return text;
-  const truncated = text.slice(0, maxLength - 3);
-  const lastSpace = truncated.lastIndexOf(' ');
-  return (lastSpace > 0 ? truncated.slice(0, lastSpace) : truncated) + '...';
+  const clean = text.trim().replace(/\s+/gu, ' ');
+  const chars = Array.from(clean);
+  if (chars.length <= maxLength) return clean;
+  if (maxLength <= 3) return '.'.repeat(Math.max(0, maxLength));
+  const head = chars.slice(0, maxLength - 3);
+  const space = head.lastIndexOf(' ');
+  // 中英文混排时不回退到距离截断点很远的空格。
+  const end = space >= head.length * 0.8 ? space : head.length;
+  return head.slice(0, end).join('').trimEnd() + '...';
 }
 
 export function buildSeo(input: SeoInput, config: SiteConfig | null): SeoResult {
   const siteName = config?.site_name ?? '';
   const fallbackDescription = config?.site_description ?? '';
   const title = input.title || siteName;
-  const description = truncateDescription(input.description || fallbackDescription);
+  const description = truncateDescription(input.description?.trim() || fallbackDescription);
   const imagePath = input.image || config?.site_logo || '/og-image.png';
   const resolvedImage = URL.canParse(imagePath, SITE_URL) ? new URL(imagePath, SITE_URL) : null;
   const image = resolvedImage && ['http:', 'https:'].includes(resolvedImage.protocol)

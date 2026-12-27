@@ -64,7 +64,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   };
 
   // 预置 device_id（与旧版中间件行为一致）
-  const deviceId = resolveDeviceId(context.cookies);
+  // 公开抓取文件不需要访客标识，保留维护模式和安全响应头检查。
+  const crawlFile = /^\/(?:robots\.txt|sitemap\.xml|sitemaps\/(?:pages|(?:articles|cosers|works)-[1-9]\d*)\.xml)$/.test(url.pathname);
+  const deviceId = crawlFile ? undefined : resolveDeviceId(context.cookies);
 
   // 惰性启动内容审核后台 worker（幂等，仅首个请求真正启动一次；
   // 未配置 NSFWPY_URL 时内部直接返回，不产生任何开销）
@@ -122,7 +124,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
       ? await next()
       : await context.rewrite(`${bare === '/' ? '/' : bare}${url.search}`);
 
-  if (track && response.ok && response.headers.get('Content-Type')?.startsWith('text/html')) {
+  if (track && deviceId && response.ok && response.headers.get('Content-Type')?.startsWith('text/html')) {
     await recordPageVisit(deviceId);
   }
 

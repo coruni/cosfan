@@ -53,7 +53,12 @@ const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 
 const seo = ctx.seo({
   title: `${work?.name ?? `#${id}`} Cosplay`,
-  description: work?.description ?? t('parodyPage.articlesCount', { count: total }),
+  description: [
+    locale === 'zh'
+      ? `浏览《${work.name}》${selected?.name ?? ''}的 ${total} 套 Cosplay 图集，按角色筛选并查看相关 Coser 的作品。`
+      : `Explore ${total} cosplay galleries for ${selected?.name || work.name}${selected ? ' from ' + work.name : ''}. Filter by character and discover the cosplayers.`,
+    work.description?.trim(),
+  ].filter(Boolean).join(' '),
   canonical: withQuery(basePath, {
     character: Number.isFinite(characterId) ? characterId : undefined,
     page: page > 1 ? page : undefined,

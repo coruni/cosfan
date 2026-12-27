@@ -77,7 +77,11 @@ const overview = article.summary?.trim() || galleryContext;
 
 const seo = ctx.seo({
   title: article.title,
-  description: overview || `${article.title} - ${locale === 'zh' ? '高清图集' : 'HD Gallery'}`,
+  description: [
+    article.summary?.trim() || article.title,
+    galleryContext,
+    imageCount > 0 && (locale === 'zh' ? `本组 Cosplay 图集共 ${imageCount} 张照片。` : `View ${imageCount} cosplay photos in this gallery.`),
+  ].filter(Boolean).join(' '),
   keywords: [
     ...new Set(
       mergeKeywords(
