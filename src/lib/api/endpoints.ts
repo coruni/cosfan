@@ -2178,7 +2178,7 @@ export async function adminList<T>(
       [rows, total] = await Promise.all([
         db.article.findMany({
           where,
-          include: { author: true, coser: true, work: true, character: { select: { id: true, name: true, workId: true, work: { select: { name: true } } } } },
+          include: { author: true, coser: true, work: true, character: { select: { id: true, name: true } } },
           orderBy: recentOrder,
           skip,
           take: limit,

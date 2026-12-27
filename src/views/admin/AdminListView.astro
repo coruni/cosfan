@@ -13,6 +13,7 @@ import Avatar from '@/components/ui/Avatar.astro';
 import Input from '@/components/ui/Input.astro';
 import Textarea from '@/components/ui/Textarea.astro';
 import Label from '@/components/ui/Label.astro';
+import Sheet from '@/components/ui/Sheet.astro';
 import Select from '@/components/ui/Select.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Dialog from '@/components/ui/Dialog.astro';
@@ -138,15 +139,6 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
         <h1 class="text-3xl font-bold">{title}</h1>
         <p class="text-muted-foreground">{resource.description}</p>
       </div>
-      {resourceKey === 'articles' && list.data.length > 0 && (
-        <div class="flex flex-wrap items-center gap-3">
-          <span class="text-sm text-muted-foreground" role="status" data-review-summary></span>
-          <Button type="button" variant="outline" data-review-page data-lang={locale}
-            title={locale === 'zh' ? '核对本页标题与角色、作品、Coser，不改变发布状态' : 'Check metadata on this page without publishing'}>
-            {locale === 'zh' ? '快捷审核' : 'Quick check'}
-          </Button>
-        </div>
-      )}
       {['characters', 'parodies'].includes(resourceKey) && (
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-muted-foreground text-sm" role="status" data-alias-status></span>
@@ -297,15 +289,14 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
                               <div>
                                 <span class="block max-w-[220px] truncate font-medium" title={text}>{text}</span>
                                 {resourceKey === 'articles' && (
-                                  <div data-review-item={JSON.stringify({
-                                    title: row.title, coser: row.coserId, work: row.workId,
-                                    character: row.characterId, parent: pick(row, 'character.workId'),
-                                    parentName: pick(row, 'character.work.name'),
-                                  })}>
-                                    <button type="button" class="text-xs text-primary hover:underline disabled:opacity-50" data-review-one>
-                                      {locale === 'zh' ? '核对本条' : 'Check article'}
-                                    </button>
-                                  </div>
+                                  <button type="button" class="block text-xs font-medium text-primary hover:underline"
+                                    data-sheet-open="article-review" data-review-item={JSON.stringify({
+                                      id: String(row.id), title: row.title, version: row.updatedAt,
+                                      ...Object.fromEntries(['coser','work','character'].map(key => [key,
+                                        row[key] ? { id: String(pick(row, key + '.id')), name: pick(row, key + '.name') } : null])),
+                                    })}>
+                                    {locale === 'zh' ? '快捷审核' : 'Quick review'}
+                                  </button>
                                 )}
                               </div>
                             </div>
@@ -371,9 +362,8 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
                             </span>
                           )}
 
-                          {(!column.type || column.type === 'text') && <span>{text}</span>}
-                          {resourceKey === 'articles' && ['coser.name','work.name','character.name'].includes(column.key) && (
-                            <div class="max-w-40 whitespace-normal break-words text-xs" data-review-field={column.key.split('.')[0]}></div>
+                          {(!column.type || column.type === 'text') && (
+                            <span data-review-field={resourceKey === 'articles' ? column.key.split('.')[0] : undefined}>{text}</span>
                           )}
                         </TableCell>
                       );
@@ -446,6 +436,39 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
       </CardContent>
     </Card>
   </div>
+  {resourceKey === 'articles' && (
+    <Sheet id="article-review" side="right" title={locale === 'zh' ? '快捷审核' : 'Quick review'}>
+      <form data-review-form data-lang={locale} class="flex min-h-full flex-col gap-5 p-5">
+        <div class="rounded-lg bg-muted p-3">
+          <p class="text-muted-foreground text-xs" data-review-id></p>
+          <h2 class="mt-1 break-words text-sm font-semibold" data-review-title></h2>
+        </div>
+        {[
+          ['coser', 'Coser *', 'cosers'],
+          ['work', locale === 'zh' ? '作品' : 'Work', 'works'],
+          ['character', locale === 'zh' ? '角色' : 'Character', 'characters'],
+        ].map(([field, label, path]) => (
+          <div class="space-y-2">
+            <div class="flex justify-between">
+              <Label for={'review-' + field}>{label}</Label>
+              {field !== 'coser' && <button type="button" class="text-xs text-muted-foreground hover:underline" data-review-clear={field}>
+                {locale === 'zh' ? '清空' : 'Clear'}
+              </button>}
+            </div>
+            <Select id={'review-' + field} name={field} remote={'/api/admin-options/' + path}
+              options={[]} placeholder={locale === 'zh' ? '输入名称搜索' : 'Search by name'} />
+          </div>
+        ))}
+        <p class="text-xs text-muted-foreground">{locale === 'zh' ? '更换作品后请重新选择角色。保存仅更新这三项，不改变发布状态。' : 'Reselect the character after changing work. Publishing status stays unchanged.'}</p>
+        <p role="alert" class="text-sm text-destructive"></p>
+        <div class="mt-auto flex flex-wrap justify-end gap-2 border-t pt-4">
+          <Button type="button" variant="outline" data-sheet-close>{locale === 'zh' ? '取消' : 'Cancel'}</Button>
+          <Button type="submit" variant="outline">{locale === 'zh' ? '保存' : 'Save'}</Button>
+          <Button type="submit" value="next">{locale === 'zh' ? '保存并下一条' : 'Save & next'}</Button>
+        </div>
+      </form>
+    </Sheet>
+  )}
 </AdminLayout>
 
 {
