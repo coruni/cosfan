@@ -10,3 +10,7 @@ export function parseReviewIds(body: Record<string, unknown>) {
 export function workMatches(workId: bigint | null, character: { workId: bigint | null } | null) {
   return character !== null && character.workId === workId;
 }
+
+export function reviewUpdate(ids: NonNullable<ReturnType<typeof parseReviewIds>>, publish: unknown) {
+  return publish === true ? { ...ids, status: 'PUBLISHED' } : ids;
+}

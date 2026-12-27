@@ -525,6 +525,21 @@ function initArticleForm(): void {
     else if (characterSelect) touched.add(characterSelect);
   });
 
+  form.querySelectorAll<HTMLButtonElement>('[data-clear-relation]').forEach(button => {
+    button.addEventListener('click', () => {
+      closeAll();
+      if (button.dataset.clearRelation === 'work' && workSelect) {
+        touched.add(workSelect);
+        setOptions(workSelect, [], '');
+        configureCharacters('');
+      }
+      if (characterSelect) {
+        touched.add(characterSelect);
+        setOptions(characterSelect, [], '');
+      }
+    });
+  });
+
   // ---------------------------------------------------------------- 内联新建 Coser / 作品 / 角色
   const quickDialog = document.getElementById('quick-create-dialog') as HTMLDialogElement | null;
   const quickForm = document.querySelector<HTMLFormElement>('[data-quick-create-form]');
@@ -560,6 +575,7 @@ function initArticleForm(): void {
       '[data-quick-create]',
     );
     if (!trigger || !quickForm || !quickDialog) return;
+    trigger.closest<HTMLElement>('[data-dropdown]')?.setAttribute('data-open', 'false');
 
     const target = trigger.dataset.quickCreate ?? '';
     if (!targetSelects[target]) return;
@@ -819,8 +835,8 @@ function initArticleForm(): void {
       content: readValue('content'),
       coserId,
       coserName,
-      workId: readValue('workId') ? Number(readValue('workId')) : undefined,
-      characterId,
+      workId: readValue('workId') ? Number(readValue('workId')) : null,
+      characterId: characterId ?? null,
       characterName,
       cover: autoCover ? state.images[0] ?? '' : readValue('cover').trim(),
       status: readValue('status') || 'PUBLISHED',

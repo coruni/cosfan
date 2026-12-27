@@ -14,6 +14,8 @@ import Input from '@/components/ui/Input.astro';
 import Textarea from '@/components/ui/Textarea.astro';
 import Label from '@/components/ui/Label.astro';
 import Sheet from '@/components/ui/Sheet.astro';
+import DropdownMenu from '@/components/ui/DropdownMenu.astro';
+import DropdownItem from '@/components/ui/DropdownItem.astro';
 import Select from '@/components/ui/Select.astro';
 import Icon from '@/components/ui/Icon.astro';
 import Dialog from '@/components/ui/Dialog.astro';
@@ -288,16 +290,6 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
                               )}
                               <div>
                                 <span class="block max-w-[220px] truncate font-medium" title={text}>{text}</span>
-                                {resourceKey === 'articles' && (
-                                  <button type="button" class="block text-xs font-medium text-primary hover:underline"
-                                    data-sheet-open="article-review" data-review-item={JSON.stringify({
-                                      id: String(row.id), title: row.title, version: row.updatedAt,
-                                      ...Object.fromEntries(['coser','work','character'].map(key => [key,
-                                        row[key] ? { id: String(pick(row, key + '.id')), name: pick(row, key + '.name') } : null])),
-                                    })}>
-                                    {locale === 'zh' ? '快捷审核' : 'Quick review'}
-                                  </button>
-                                )}
                               </div>
                             </div>
                           )}
@@ -318,6 +310,7 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
 
                           {column.type === 'badge' && (
                             <Badge
+                              data-review-status={resourceKey === 'articles' && column.key === 'status' ? 'yes' : undefined}
                               variant={column.map?.[String(value)]?.variant ?? 'outline'}
                             >
                               {column.map?.[String(value)]?.label ?? (text === '-' ? '-' : String(value))}
@@ -371,6 +364,27 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
 
                     {hasActions && (
                       <TableCell class="text-right">
+                        {resourceKey === 'articles' ? (
+                          <DropdownMenu width="w-40">
+                            <Button slot="trigger" type="button" size="icon" variant="ghost" data-dropdown-trigger
+                              aria-haspopup="menu" aria-label={t('admin.actions') + ' · ' + row.title}>
+                              <Icon name="more-horizontal" size={18} />
+                            </Button>
+                            <DropdownItem data-sheet-open="article-review" data-review-item={JSON.stringify({
+                              id: String(row.id), title: row.title, version: row.updatedAt, status: row.status,
+                              ...Object.fromEntries(['coser','work','character'].map(key => [key,
+                                row[key] ? { id: String(pick(row, key + '.id')), name: pick(row, key + '.name') } : null])),
+                            })}>
+                              <Icon name="eye" size={16} />{locale === 'zh' ? '快捷审核' : 'Quick review'}
+                            </DropdownItem>
+                            {resource.editHref && <DropdownItem href={localizePath(resource.editHref(row), locale)}>
+                              <Icon name="pencil" size={16} />{t('admin.edit')}
+                            </DropdownItem>}
+                            {resource.canDelete && <DropdownItem class="border-t text-destructive" data-admin-delete="articles-delete" data-row={rowJson(row)}>
+                              <Icon name="trash-2" size={16} />{t('admin.delete')}
+                            </DropdownItem>}
+                          </DropdownMenu>
+                        ) : (
                         <div class="inline-flex items-center gap-1">
                           {resource.detailColumns && (
                             <Button
@@ -416,6 +430,7 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
                             </Button>
                           )}
                         </div>
+                        )}
                       </TableCell>
                     )}
                   </TableRow>
@@ -438,7 +453,7 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
   </div>
   {resourceKey === 'articles' && (
     <Sheet id="article-review" side="right" title={locale === 'zh' ? '快捷审核' : 'Quick review'}>
-      <form data-review-form data-lang={locale} class="flex min-h-full flex-col gap-5 p-5">
+      <form data-review-form data-lang={locale} data-published={t('status.published')} class="flex min-h-full flex-col gap-5 p-5">
         <div class="rounded-lg bg-muted p-3">
           <p class="text-muted-foreground text-xs" data-review-id></p>
           <h2 class="mt-1 break-words text-sm font-semibold" data-review-title></h2>
@@ -451,20 +466,31 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
           <div class="space-y-2">
             <div class="flex justify-between">
               <Label for={'review-' + field}>{label}</Label>
-              {field !== 'coser' && <button type="button" class="text-xs text-muted-foreground hover:underline" data-review-clear={field}>
-                {locale === 'zh' ? '清空' : 'Clear'}
-              </button>}
+              <div class="flex gap-3">
+                <button type="button" data-review-create={field} class="text-xs text-primary hover:underline">{locale === 'zh' ? '+ 创建' : '+ Create'}</button>
+                {field !== 'coser' && <button type="button" class="text-xs text-muted-foreground hover:underline" data-review-clear={field}>
+                  {locale === 'zh' ? '清空' : 'Clear'}
+                </button>}
+              </div>
+            </div>
+            <div hidden data-new-relation={field}>
+              <div class="flex gap-2">
+                <input class="min-w-0 flex-1 rounded-md border px-2 text-sm" maxlength="100" aria-label={label}
+                  placeholder={locale === 'zh' ? '输入新名称' : 'New name'} />
+                <Button type="button" size="sm" data-add-relation={field}>{locale === 'zh' ? '创建并选中' : 'Create & select'}</Button>
+              </div>
             </div>
             <Select id={'review-' + field} name={field} remote={'/api/admin-options/' + path}
               options={[]} placeholder={locale === 'zh' ? '输入名称搜索' : 'Search by name'} />
           </div>
         ))}
-        <p class="text-xs text-muted-foreground">{locale === 'zh' ? '更换作品后请重新选择角色。保存仅更新这三项，不改变发布状态。' : 'Reselect the character after changing work. Publishing status stays unchanged.'}</p>
+        <p class="text-xs text-muted-foreground">{locale === 'zh' ? '仅保存会保留原状态。发布会通过人工审核，更换作品后请重选角色。' : 'Save keeps the current status. Publish approves the article. Reselect the character after changing work.'}</p>
         <p role="alert" class="text-sm text-destructive"></p>
         <div class="mt-auto flex flex-wrap justify-end gap-2 border-t pt-4">
-          <Button type="button" variant="outline" data-sheet-close>{locale === 'zh' ? '取消' : 'Cancel'}</Button>
-          <Button type="submit" variant="outline">{locale === 'zh' ? '保存' : 'Save'}</Button>
-          <Button type="submit" value="next">{locale === 'zh' ? '保存并下一条' : 'Save & next'}</Button>
+          <Button type="button" variant="ghost" size="sm" data-sheet-close>{locale === 'zh' ? '取消' : 'Cancel'}</Button>
+          <Button type="submit" size="sm" variant="outline" value="save">{locale === 'zh' ? '仅保存' : 'Save only'}</Button>
+          <Button type="submit" size="sm" value="publish">{locale === 'zh' ? '保存并发布' : 'Save & publish'}</Button>
+          <Button type="submit" size="sm" value="next">{locale === 'zh' ? '发布并下一条' : 'Publish & next'}</Button>
         </div>
       </form>
     </Sheet>

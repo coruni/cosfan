@@ -359,7 +359,12 @@ const STATUS_OPTIONS = [
           </CardHeader>
           <CardContent class="space-y-4">
             <div class="space-y-2">
-              <Label for="workId">{locale === 'zh' ? '作品' : 'Work'}</Label>
+              <div class="flex items-center justify-between">
+                <Label for="workId">{locale === 'zh' ? '作品' : 'Work'}</Label>
+                <button type="button" data-clear-relation="work" class="text-xs text-muted-foreground hover:underline">
+                  {locale === 'zh' ? '清空' : 'Clear'}
+                </button>
+              </div>
               <div class="flex items-start gap-2">
                 <Select
                   id="workId"
@@ -383,7 +388,12 @@ const STATUS_OPTIONS = [
               </div>
             </div>
             <div class="space-y-2">
-              <Label for="characterId">{locale === 'zh' ? '角色' : 'Character'}</Label>
+              <div class="flex items-center justify-between">
+                <Label for="characterId">{locale === 'zh' ? '角色' : 'Character'}</Label>
+                <button type="button" data-clear-relation="character" class="text-xs text-muted-foreground hover:underline">
+                  {locale === 'zh' ? '清空' : 'Clear'}
+                </button>
+              </div>
               <div class="flex items-start gap-2">
                 <Select
                   id="characterId"

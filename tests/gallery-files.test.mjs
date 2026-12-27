@@ -98,3 +98,10 @@ test('quick review only accepts explicit relation values and checks character ow
   assert.equal(workMatches(null, { workId: null }), true);
   assert.equal(workMatches(null, null), false);
 });
+
+test('only an explicit publication request changes article status', async () => {
+  const { reviewUpdate } = await import('../src/lib/article-review.ts');
+  const ids = { coserId: 1n, workId: null, characterId: null };
+  for (const flag of [undefined, false, 'true', 'false']) assert.deepEqual(reviewUpdate(ids, flag), ids);
+  assert.deepEqual(reviewUpdate(ids, true), { ...ids, status: 'PUBLISHED' });
+});
