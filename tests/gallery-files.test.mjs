@@ -87,3 +87,19 @@ test('tool titles normalize separators and select the character within the match
   assert.equal((await findTitleMatches(db, '白 雪', '', true)).character, undefined);
   assert.equal((await findTitleMatches(db, '星空', '', true)).character, undefined);
 });
+
+test('quick review separates inferred work, ambiguous names, missing fields and conflicts', async () => {
+  const { reviewMetadata } = await import('../src/lib/article-review.ts');
+  const row = { coser: 1, work: 2, character: 3, parent: 2, parentName: '作品甲' };
+  const character = { id: '3', name: '角色甲', workId: '2', workName: '作品甲' };
+  const matches = matchTitleRelations('角色甲', [], [character]);
+  const full = { ...matches, coser: { id: '1', name: '作者甲' } };
+  assert.deepEqual(reviewMetadata(row, full).map(r => r.state), ['match', 'match', 'match']);
+  const ambiguous = matchTitleRelations('角色甲', [], [character, { ...character, id: '5', workId: '4' }]);
+  assert.equal(reviewMetadata(row, ambiguous)[2].state, 'unknown');
+  const issues = reviewMetadata({ ...row, coser: null, work: 4 }, full);
+  assert.match(issues[0].label, /未填写.*作者甲/);
+  assert.match(issues[1].label, /作品甲/);
+  assert.match(issues[2].label, /所属作品.*作品甲/);
+  assert.equal(reviewMetadata({ ...row, work: 4 }, {})[2].state, 'issue');
+});

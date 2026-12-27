@@ -138,6 +138,15 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
         <h1 class="text-3xl font-bold">{title}</h1>
         <p class="text-muted-foreground">{resource.description}</p>
       </div>
+      {resourceKey === 'articles' && list.data.length > 0 && (
+        <div class="flex flex-wrap items-center gap-3">
+          <span class="text-sm text-muted-foreground" role="status" data-review-summary></span>
+          <Button type="button" variant="outline" data-review-page data-lang={locale}
+            title={locale === 'zh' ? '核对本页标题与角色、作品、Coser，不改变发布状态' : 'Check metadata on this page without publishing'}>
+            {locale === 'zh' ? '快捷审核' : 'Quick check'}
+          </Button>
+        </div>
+      )}
       {['characters', 'parodies'].includes(resourceKey) && (
         <div class="flex flex-wrap items-center gap-2">
           <span class="text-muted-foreground text-sm" role="status" data-alias-status></span>
@@ -285,7 +294,20 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
                                   <Icon name="image" size={14} class="text-muted-foreground" />
                                 </div>
                               )}
-                              <span class="max-w-[220px] truncate font-medium">{text}</span>
+                              <div>
+                                <span class="block max-w-[220px] truncate font-medium" title={text}>{text}</span>
+                                {resourceKey === 'articles' && (
+                                  <div data-review-item={JSON.stringify({
+                                    title: row.title, coser: row.coserId, work: row.workId,
+                                    character: row.characterId, parent: pick(row, 'character.workId'),
+                                    parentName: pick(row, 'character.work.name'),
+                                  })}>
+                                    <button type="button" class="text-xs text-primary hover:underline disabled:opacity-50" data-review-one>
+                                      {locale === 'zh' ? '核对本条' : 'Check article'}
+                                    </button>
+                                  </div>
+                                )}
+                              </div>
                             </div>
                           )}
 
@@ -350,6 +372,9 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
                           )}
 
                           {(!column.type || column.type === 'text') && <span>{text}</span>}
+                          {resourceKey === 'articles' && ['coser.name','work.name','character.name'].includes(column.key) && (
+                            <div class="max-w-40 whitespace-normal break-words text-xs" data-review-field={column.key.split('.')[0]}></div>
+                          )}
                         </TableCell>
                       );
                     })}
@@ -695,4 +720,5 @@ const hasActions = Boolean(resource.editFields || resource.detailColumns || reso
 
 <script>
   import '@/scripts/admin-form';
+  import '@/scripts/article-review';
 </script>

@@ -282,6 +282,7 @@ export function createResources(t: Translator): Record<string, AdminResource> {
         { key: 'author', label: t('articles.table.author'), type: 'user' },
         { key: 'coser.name', label: t('articles.table.category'), type: 'text' },
         { key: 'work.name', label: t('parodyPage.title'), type: 'text' },
+        { key: 'character.name', label: t('admin.characters.table.character'), type: 'text' },
         { key: 'views', label: t('articles.table.viewsLikesComments'), type: 'text' },
         { key: 'status', label: t('users.table.status'), type: 'badge', map: {...map,PENDING:{label:t('status.pendingReview'),variant:'secondary'}} },
         { key: 'createdAt', label: t('articles.table.createdAt'), type: 'date' },
