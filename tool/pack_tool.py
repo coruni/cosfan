@@ -32,7 +32,8 @@ import tempfile
 import subprocess
 import threading
 import time
-from concurrent.futures import ThreadPoolExecutor, as_completed
+from collections import OrderedDict
+from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path, PurePosixPath
 
 import tkinter as tk
@@ -59,9 +60,6 @@ except Exception:  # noqa: BLE001
     tg = None
 
 APP_TITLE = "图包打包工具"
-PROCESS_WORKERS = FILE_PARALLEL
-# Keep CPU/disk-heavy external work serialized while allowing other entries to
-# scan, prepare paths, and wait for downloads concurrently.
 HEAVY_STAGE_LOCK = threading.Lock()
 
 
@@ -412,7 +410,6 @@ def make_web_avif(files, web_dir, quality, ffmpeg, log, speed=None, workers=4,
     max_edge>0 时按长边等比缩放(只缩小不放大), 用于网页瘦身。
     失败不中断主流程, 只记警告。
     """
-    from concurrent.futures import ThreadPoolExecutor
 
     images = [p for p in files if p.suffix.lower() in IMAGE_EXTS]
     if not images:
@@ -730,6 +727,53 @@ def _process_one(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
 # GUI
 # ---------------------------------------------------------------------------
 
+class PackQueue:
+    """One consumer, with a reorderable waiting list shared with the UI."""
+    def __init__(self, entries, streaming=False):
+        self.condition = threading.Condition()
+        self.waiting = OrderedDict()
+        self.streaming = streaming
+        self.current = None
+        self.finished = False
+        self.total = 0
+        self.attempted = set()
+        for entry in entries:
+            self.put(entry)
+
+    def put(self, entry):
+        with self.condition:
+            if entry is None:
+                self.streaming = False
+            else:
+                key = input_key(entry)
+                if self.finished or key == self.current or key in self.waiting:
+                    return False
+                self.waiting[key] = str(entry)
+                self.total += 1
+            self.condition.notify()
+            return True
+
+    def prioritize(self, entry, *, check_only=False):
+        key = input_key(entry)
+        with self.condition:
+            if key not in self.waiting:
+                return False
+            if not check_only:
+                self.waiting.move_to_end(key, last=False)
+            return True
+
+    def get(self):
+        with self.condition:
+            self.current = None
+            self.condition.wait_for(lambda: self.waiting or not self.streaming)
+            if not self.waiting:
+                self.finished = True
+                return None
+            self.current, entry = self.waiting.popitem(last=False)
+            self.attempted.add(self.current)
+            return entry
+
+
 class App:
     def __init__(self, root):
         self.root = root
@@ -741,7 +785,7 @@ class App:
         self.code_answer = queue.Queue()  # 验证码/密码回调: 线程等待, 主线程填入
         self.tg_busy = False
         self.tg_wait_until = 0
-        self.tg_stream_queue = None
+        self.pack_queue = None
         self.tg_stream_active = False
         self.tg_monitor_stop = None
         self.tg_monitoring = False
@@ -1437,10 +1481,12 @@ class App:
             return True
         if self.transfers.get(entry) in ("下载失败", "下载中断"):
             return self.tg_monitoring or not self.tg_busy
-        return self.pack_states.get(entry) == "处理失败" and (not self.running or self.tg_monitoring)
+        return self.pack_states.get(entry) == "处理失败" and (
+            not self.running or self.tg_monitoring or input_key(entry) in self.pack_queue.attempted
+        )
 
-    def _retry_selected(self):
-        selected = self.lst.selection() or self.lst.get_children()
+    def _retry_selected(self, entry=None):
+        selected = [entry] if entry is not None else (self.lst.selection() or self.lst.get_children())
         failed = [e for e in selected if self._retryable(e)]
         if not failed:
             self._log("没有可重试的失败任务。可取消选择后重试全部失败项。")
@@ -1457,10 +1503,12 @@ class App:
                 self._tg_download(retry_paths=downloads, extra_entries=local)
                 return
         if local:
-            if self.tg_monitoring:
+            if self.running:
                 for entry in local:
-                    self.pack_states[entry] = "等待重试"
-                    self.tg_stream_queue.put(entry)
+                    if self.pack_queue.put(entry):
+                        self.pack_states[entry] = "等待重试"
+                    else:
+                        self._log(f"未加入重试队列，请稍后重试 {entry}")
                 self._sync_list()
             else:
                 self._start_pack(local, source="失败重试", clear_log=False)
@@ -1572,9 +1620,23 @@ class App:
 
     def _queue_count(self):
         failed = sum(state in ("下载中断", "下载失败") for state in self.transfers.values())
-        failed += sum(state.endswith("失败") for state in self.pack_states.values())
+        remaining = 0
+        for entry in self.entries:
+            if entry in self.transfers:
+                continue
+            if self.pack_states.get(entry, "").endswith("失败"):
+                failed += 1
+            else:
+                remaining += 1
         suffix = f" · 失败 {failed}" if failed else ""
-        self.var_count.set(f"下载 {len(self.transfers)} · 处理 {len(self.entries)}{suffix}")
+        self.var_count.set(f"下载 {len(self.transfers)} · 剩余 {remaining} 个条目{suffix}")
+
+    def _mark_queued(self, entries):
+        for entry in entries:
+            self.pack_states[entry] = "待处理"
+            if self.lst.exists(entry):
+                self.lst.set(entry, "status", "待处理")
+        self._queue_count()
 
     def _transfer_state(self, entry, status):
         if status is None:
@@ -1606,6 +1668,24 @@ class App:
         except OSError as exc:
             messagebox.showerror("打开目录", str(exc))
 
+    def _can_prioritize(self, row):
+        if (row not in self.entries or row in self.pending or self._waiting_for_download(Path(row))
+                or self.pack_states.get(row) == "处理失败" or not Path(row).exists()):
+            return False
+        return not self.running or self.pack_queue.prioritize(row, check_only=True)
+
+    def _prioritize(self, row):
+        if not self._can_prioritize(row):
+            return
+        if self.running and not self.pack_queue.prioritize(row):
+            return
+        self.entries.remove(row)
+        self.entries.insert(0, row)
+        self.lst.move(row, "", 0)
+        self.lst.see(row)
+        self._schedule_config_save()
+        self._log(f"[优先处理] {row}")
+
     def _queue_menu(self, event):
         row = self.lst.identify_row(event.y)
         if row and row not in self.lst.selection():
@@ -1618,7 +1698,11 @@ class App:
             for item in selected)
         menu = self.queue_popup
         menu.delete(0, "end")
-        menu.add_command(label="重试失败步骤", command=self._retry_selected,
+        menu.add_command(label="优先处理", command=lambda: self._prioritize(row),
+                         state="normal" if row and self._can_prioritize(row) else "disabled")
+        menu.add_command(label="单个重试", command=lambda: self._retry_selected(row),
+                         state="normal" if row and self._retryable(row) else "disabled")
+        menu.add_command(label="重试选中失败项", command=self._retry_selected,
                          state="normal" if any(self._retryable(p) for p in selected) else "disabled")
         menu.add_command(label="处理选中项", state="normal" if ready else "disabled",
                          command=lambda: self._start_pack(list(selected), clear_log=False))
@@ -1695,7 +1779,7 @@ class App:
                 if from_tg:
                     self.tg_entries.add(str(candidate))
                 if not from_tg and self.tg_monitoring and self.tg_stream_active:
-                    self.tg_stream_queue.put(str(candidate))
+                    self.pack_queue.put(str(candidate))
                 groups.add(key)
                 added += 1
         self._sync_list()
@@ -2141,16 +2225,17 @@ class App:
         ):
             return False
 
-        self.tg_stream_queue = queue.Queue()
+        self.pack_queue = PackQueue(local_entries, streaming=True)
+        self._mark_queued(local_entries)
         self.tg_stream_active = True
         self.running = True
         self.btn_run.configure(state="disabled", text="处理中...")
         self.var_status.set("处理中 (本地 + Telegram)...")
-        stream_queue = self.tg_stream_queue
+        stream_queue = self.pack_queue
         t = threading.Thread(
-            target=self._tg_stream_worker,
+            target=self._worker,
             args=(
-                local_entries, self.var_pwd.get(), self.var_unzip_pwd.get(),
+                stream_queue, self.var_pwd.get(), self.var_unzip_pwd.get(),
                 self.var_ffmpeg.get().strip().strip('"'), self.sevenzip,
                 self.var_strip.get(), self.var_delete.get(), self.var_avif.get(),
                 int(self.var_avif_q.get()),
@@ -2158,7 +2243,7 @@ class App:
                  "原画质": AVIF_SPEED_QUALITY}.get(self.var_avif_speed.get(), AVIF_SPEED_FAST),
                 {"长边1080": 1080, "长边1200": 1200, "长边1600": 1600,
                  "长边2000": 2000, "原尺寸": 0}.get(self.var_avif_edge.get(), 1080),
-                stream_queue, drive,
+                drive,
             ),
             daemon=True,
         )
@@ -2189,58 +2274,6 @@ class App:
             self.q.put(("pack_state", (entry, "处理失败")))
             self._log(f"[失败] {entry} -> {exc}")
             return False
-
-    def _tg_stream_worker(self, local_entries, password, unzip_pwd, ffmpeg,
-                          sevenzip, do_strip, delete, do_avif, avif_q,
-                          avif_speed, avif_edge, stream_queue, drive):
-        """Run a small processing pool while Telegram continues downloading."""
-        seen = set()
-
-        def process(entry, index):
-            entry = str(entry)
-            self._log(f"\n===== [本地+TG {index}] {entry} =====")
-            return self._process_entry(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
-                                       delete, do_avif, avif_q, avif_speed, avif_edge, drive)
-
-        index = 0
-        ok = fail = 0
-
-        results_lock = threading.Lock()
-
-        def record(future, key):
-            nonlocal ok, fail
-            with results_lock:
-                seen.discard(key)
-                if future.result():
-                    ok += 1
-                else:
-                    fail += 1
-
-        try:
-            with ThreadPoolExecutor(max_workers=PROCESS_WORKERS, thread_name_prefix="pack-item") as pool:
-                for entry in local_entries:
-                    key = input_key(entry)
-                    with results_lock:
-                        if key in seen:
-                            continue
-                        seen.add(key)
-                    index += 1
-                    pool.submit(process, entry, index).add_done_callback(lambda f, k=key: record(f, k))
-                while True:
-                    entry = stream_queue.get()
-                    if entry is None:
-                        break
-                    key = input_key(entry)
-                    with results_lock:
-                        if key in seen:
-                            continue
-                        seen.add(key)
-                    index += 1
-                    pool.submit(process, entry, index).add_done_callback(lambda f, k=key: record(f, k))
-            self.q.put(("status", f"完成: 成功 {ok}, 失败 {fail}"))
-            self._log(f"=== 本地 + Telegram 处理结束: 成功 {ok}, 失败 {fail} ===")
-        finally:
-            self.q.put(("done", None))
 
     # ---- 日志 ----
     def _log(self, msg):
@@ -2336,8 +2369,8 @@ class App:
                     self._sync_list()
                 elif kind == "tg_file_ready":
                     self._add_paths([payload], from_tg=True)
-                    if self.tg_stream_active and self.tg_stream_queue is not None:
-                        self.tg_stream_queue.put(payload)
+                    if self.tg_stream_active and self.pack_queue is not None:
+                        self.pack_queue.put(payload)
                 elif kind == "tg_login_ok":
                     self.tg_busy = False
                     self.btn_tg_login.configure(state="normal", text="登录")
@@ -2362,8 +2395,8 @@ class App:
                     files = payload or []
                     self._refresh_tg_dl_btn()
                     self._log(f"[TG] 下载完成，共 {len(files)} 个文件。")
-                    if self.tg_stream_active and self.tg_stream_queue is not None:
-                        self.tg_stream_queue.put(None)
+                    if self.tg_stream_active and self.pack_queue is not None:
+                        self.pack_queue.put(None)
                 elif kind == "tg_dl_fail":
                     self.tg_busy = False
                     self.tg_paused = False
@@ -2375,8 +2408,8 @@ class App:
                     self.var_tg_prog_text.set("下载失败")
                     self._refresh_tg_dl_btn()
                     self._log(f"[TG] 下载失败: {payload}")
-                    if self.tg_stream_active and self.tg_stream_queue is not None:
-                        self.tg_stream_queue.put(None)
+                    if self.tg_stream_active and self.pack_queue is not None:
+                        self.pack_queue.put(None)
                     messagebox.showerror("Telegram 下载失败", payload)
                 elif kind == "tg_monitor_fail":
                     self._log(f"[TG监听] 监听失败: {payload}")
@@ -2398,12 +2431,12 @@ class App:
                     self.btn_tg_dl.configure(state="normal")
                     self.var_tg_prog_text.set("监听已停止")
                     self._refresh_tg_dl_btn()
-                    if self.tg_stream_active and self.tg_stream_queue is not None:
-                        self.tg_stream_queue.put(None)
+                    if self.tg_stream_active and self.pack_queue is not None:
+                        self.pack_queue.put(None)
                 elif kind == "done":
                     self.running = False
                     self.tg_stream_active = False
-                    self.tg_stream_queue = None
+                    self.pack_queue = None
                     self.btn_run.configure(state="normal", text="开始打包")
         except queue.Empty:
             pass
@@ -2504,6 +2537,8 @@ class App:
         self.tabs.select(self.queue_tab)
         self.btn_run.configure(state="disabled", text="处理中...")
         self.var_status.set(f"处理中 ({source})...")
+        self.pack_queue = PackQueue(entries)
+        self._mark_queued(entries)
         if clear_log:
             self.txt.configure(state="normal")
             self.txt.delete("1.0", "end")
@@ -2511,27 +2546,24 @@ class App:
 
         t = threading.Thread(
             target=self._worker,
-            args=(list(entries), password, unzip_pwd, ffmpeg,
+            args=(self.pack_queue, password, unzip_pwd, ffmpeg,
                   self.sevenzip, do_strip, delete, do_avif, avif_q, avif_speed,
                   avif_edge, drive),
             daemon=True,
         )
         t.start()
 
-    def _worker(self, entries, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
+    def _worker(self, tasks, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
                 delete, do_avif, avif_q, avif_speed, avif_edge, drive):
-        def process(index, entry):
-            self._log(f"\n===== [{index}/{len(entries)}] {entry} =====")
-            return self._process_entry(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
-                                       delete, do_avif, avif_q, avif_speed, avif_edge, drive)
-
+        ok = fail = 0
         try:
-            with ThreadPoolExecutor(max_workers=PROCESS_WORKERS, thread_name_prefix="pack-item") as pool:
-                futures = [pool.submit(process, idx, entry)
-                           for idx, entry in enumerate(entries, 1)]
-                outcomes = [future.result() for future in as_completed(futures)]
-            ok = sum(outcomes)
-            fail = len(outcomes) - ok
+            while (entry := tasks.get()) is not None:
+                self._log(f"\n===== [{ok + fail + 1}/{tasks.total}] {entry} =====")
+                if self._process_entry(entry, password, unzip_pwd, ffmpeg, sevenzip, do_strip,
+                                       delete, do_avif, avif_q, avif_speed, avif_edge, drive):
+                    ok += 1
+                else:
+                    fail += 1
             status = f"完成: 成功 {ok}, 失败 {fail}"
             self.q.put(("status", status))
             self._log(f"=== 全部结束: 成功 {ok}, 失败 {fail} ===")
