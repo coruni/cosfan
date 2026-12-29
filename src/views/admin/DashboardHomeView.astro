@@ -120,17 +120,17 @@ const quickActions = [
 
     <section aria-labelledby="site-statistics">
       <h2 id="site-statistics" class="mb-3 text-lg font-semibold">{t('dashboard.stats.siteTitle')}</h2>
-      <div class="grid grid-cols-2 gap-4 lg:grid-cols-4">
+      <div class="grid grid-cols-[repeat(auto-fit,minmax(min(100%,10rem),1fr))] gap-3 xl:grid-cols-4">
         {
           stats.map((stat) => (
             <Card>
-              <CardHeader class="flex flex-row items-center justify-between pb-2">
+              <CardHeader class="flex flex-row items-center justify-between gap-2 p-4 pb-2">
                 <CardTitle class="text-muted-foreground text-sm font-medium">{stat.title}</CardTitle>
                 <div class={`rounded-lg p-2 ${stat.bg}`}>
                   <Icon name={stat.icon} size={16} class={stat.color} />
                 </div>
               </CardHeader>
-              <CardContent>
+              <CardContent class="px-4 pb-4">
                 <div class="text-2xl font-bold tabular-nums">{formatCount.format(stat.value)}</div>
                 {stat.description && <p class="text-muted-foreground mt-1 text-xs">{stat.description}</p>}
               </CardContent>
@@ -156,7 +156,7 @@ const quickActions = [
                 </div>
               ))}
             </dl>
-            <table class="w-full border-collapse text-sm">
+            <div class="overflow-x-auto"><table class="w-full min-w-96 border-collapse text-sm">
               <thead class="text-muted-foreground">
                 <tr class="border-b">
                   <th scope="col" class="py-2 text-left font-medium">{t('dashboard.traffic.date')}</th>
@@ -182,7 +182,7 @@ const quickActions = [
                   </tr>
                 ))}
               </tbody>
-            </table>
+            </table></div>
             <p class="text-muted-foreground text-xs">{t('dashboard.traffic.notes')}</p>
           </>
         ) : (
@@ -191,7 +191,7 @@ const quickActions = [
       </CardContent>
     </Card>
 
-    <div class="grid gap-4 md:grid-cols-2">
+    <div class="grid gap-4 lg:grid-cols-2">
       <Card>
         <CardHeader>
           <CardTitle>{t('dashboard.quickActions.title')}</CardTitle>

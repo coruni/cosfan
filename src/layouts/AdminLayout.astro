@@ -66,12 +66,12 @@ const navClass = (current: boolean) =>
 ---
 
 <BaseLayout {seo} {locale} path="/dashboard" bodyClass="bg-background">
-  <div data-admin-root class="flex h-screen">
+  <div data-admin-root class="flex h-dvh">
     {/* 桌面侧边栏 */}
     <aside
       data-admin-sidebar
       data-collapsed="false"
-      class="bg-background hidden h-full w-64 flex-col border-r transition-all duration-300 data-[collapsed=true]:w-16 md:flex"
+      class="bg-background hidden h-full w-56 shrink-0 flex-col border-r xl:w-64 transition-[width] duration-300 data-[collapsed=true]:w-16 md:flex"
     >
       <div class="flex h-16 flex-shrink-0 items-center justify-between border-b p-4">
         <a
@@ -152,9 +152,9 @@ const navClass = (current: boolean) =>
     </Sheet>
 
     {/* 主内容：宽度与前台共用 PAGE_WIDTHS.default（1728px），保证左右边界一致 */}
-    <main class="flex-1 overflow-hidden">
-      <div class="h-full overflow-y-auto pt-14 md:pt-0">
-        <div class={cn('mx-auto h-full w-full p-4 md:p-6 lg:p-8', PAGE_WIDTHS.default)}>
+    <main class="min-w-0 flex-1 overflow-hidden">
+      <div class="h-full overflow-auto overscroll-contain pt-14 md:pt-0">
+        <div class={cn('mx-auto h-full w-full p-3 sm:p-5 xl:p-8', PAGE_WIDTHS.default)}>
           <slot />
         </div>
       </div>

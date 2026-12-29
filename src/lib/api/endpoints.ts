@@ -252,8 +252,8 @@ async function allowsOriginalNsfwImages(auth?: AuthContext): Promise<boolean> {
 }
 
 /** 列表和详情统一替换图片，未生成烘焙图时使用占位图。 */
-async function applyNsfwMedia(
-  articles: Article[],
+export async function applyNsfwMedia(
+  articles: Pick<Article, 'images' | 'cover' | 'nsfwBlurred' | 'blurredImages'>[],
   auth?: AuthContext,
   allowOriginal?: boolean,
 ): Promise<void> {
