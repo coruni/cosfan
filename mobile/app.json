@@ -18,7 +18,8 @@
     },
     "plugins": [
       "expo-router",
-      "expo-image"
+      "expo-image",
+      "./withBundledDebug"
     ],
     "scheme": "cosfan"
   }
