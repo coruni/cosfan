@@ -1,3 +1,4 @@
+import { privateGet, privateSet } from '../cache/private';
 import { timingSafeEqual } from 'node:crypto';
 import { getDb } from '../db/client';
 import { INGEST_TOKEN_KEY } from '../ingest/auth';
@@ -6,12 +7,14 @@ import { INGEST_TOKEN_KEY } from '../ingest/auth';
  * 对外查询接口（Open API）的密钥。
  *
  * 读取顺序：configs.open_api_token → 为空时回退 configs.ingest_token。
- * 不缓存：后台改完密钥立即生效；一次主键索引查询对读接口可以忽略。
+ * 后台保存配置时统一清理加密缓存。
  * 两条都未配置时 fail-closed（一律 401），不会把站点数据裸奔暴露出去。
  */
 export const OPEN_API_TOKEN_KEY = 'open_api_token';
 
 export async function readOpenApiToken(): Promise<string> {
+  const hit = await privateGet<string>('config:private:open-api');
+  if (hit !== null) return hit;
   const db = getDb();
   if (!db) return '';
   try {
@@ -20,7 +23,9 @@ export async function readOpenApiToken(): Promise<string> {
       select: { key: true, value: true },
     });
     const values = new Map(rows.map((row) => [row.key, (row.value ?? '').trim()]));
-    return values.get(OPEN_API_TOKEN_KEY) || values.get(INGEST_TOKEN_KEY) || '';
+    const token = values.get(OPEN_API_TOKEN_KEY) || values.get(INGEST_TOKEN_KEY) || '';
+    await privateSet('config:private:open-api', token);
+    return token;
   } catch {
     return '';
   }

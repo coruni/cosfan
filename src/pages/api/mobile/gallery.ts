@@ -1,13 +1,21 @@
 import type { APIRoute } from "astro";
-import { PUBLIC_ARTICLE } from "@/lib/article-visibility";
-import { applyNsfwMedia } from "@/lib/api/endpoints";
+import { SFW_ARTICLE } from "@/lib/article-visibility";
+import { getSession } from "@/lib/auth/context";
+import { redeemable } from "@/lib/membership";
+import {
+  applyNsfwMedia,
+  getArticle,
+  getPublicConfig,
+  recordArticleView,
+} from "@/lib/api/endpoints";
 import { getDb } from "@/lib/db/client";
 import { articleSearch } from "@/lib/db/search";
 import { thumbUrl } from "@/lib/media/thumb-url";
 
 export const prerender = false;
 
-export const GET: APIRoute = async ({ url }) => {
+export const GET: APIRoute = async (context) => {
+  const { url } = context;
   const params = url.searchParams;
   const id = params.get("id");
   const q = params.get("q")?.trim() || "";
@@ -24,25 +32,70 @@ export const GET: APIRoute = async ({ url }) => {
   }
   const db = getDb();
   if (!db) return Response.json({ error: "unavailable" }, { status: 503 });
-  const where = { ...PUBLIC_ARTICLE, images: { some: {} } };
+  const { auth, user } = await getSession(context);
+  const send = (data: object, status = 200) =>
+    Response.json(data, {
+      status,
+      headers: { "Cache-Control": "private, no-store", Vary: "Cookie" },
+    });
+  const scope = params.get("scope");
+  const ref = params.get("ref");
+  if (
+    scope &&
+    (!ref ||
+      !/^\d{1,15}$/.test(ref) ||
+      !["cosers", "works", "characters"].includes(scope))
+  )
+    return send({ error: "invalid_scope" }, 400);
+  const where = {
+    status: "PUBLISHED",
+    images: { some: {} },
+    requirePayment: false,
+    requireFollow: false,
+    ...(!user
+      ? { ...SFW_ARTICLE, listRequireLogin: false, requireLogin: false }
+      : {}),
+    ...(scope && ref
+      ? {
+          [scope === "cosers"
+            ? "coserId"
+            : scope === "works"
+              ? "workId"
+              : "characterId"]: BigInt(ref),
+        }
+      : {}),
+  };
   const orderBy = [{ sort: "asc" }, { id: "asc" }] as const;
   if (id) {
-    const row = await db.article.findFirst({
-      where: { ...where, id: BigInt(id) },
-      select: {
-        title: true,
-        images: { orderBy: [...orderBy], select: { url: true } },
-      },
-    });
-    if (!row) return Response.json({ error: "not_found" }, { status: 404 });
-    const album = { images: row.images.map((i) => i.url) };
-    await applyNsfwMedia([album]);
-    return Response.json({
-      title: row.title,
-      images: album.images.map((src) => ({
+    const a = await getArticle(id, auth);
+    if (
+      !a ||
+      a.requireFollow ||
+      a.requirePayment ||
+      (!user && (a.requireLogin || a.listRequireLogin))
+    )
+      return send({ message: "图集不存在或无访问权限" }, 404);
+    const cost =
+      a.membershipLocked && redeemable(a)
+        ? Number((await getPublicConfig()).membership_gallery_points) || 0
+        : 0;
+    if (user) await recordArticleView(a.id, auth);
+    return send({
+      title: a.title,
+      summary: a.summary,
+      total: a.imageCount,
+      locked: !!a.membershipLocked,
+      cost,
+      liked: !!a.isLiked,
+      favorited: !!a.isFavorited,
+      likes: a.likes,
+      comments: a.commentCount,
+      downloads: a.downloadCount,
+      images: a.images.map((src, i) => ({
         src,
         preview: thumbUrl(src, 960),
         thumb: thumbUrl(src, 320),
+        imageId: a.blurredImageIds?.[i],
       })),
     });
   }
@@ -59,6 +112,7 @@ export const GET: APIRoute = async ({ url }) => {
       id: true,
       title: true,
       cover: true,
+      requireMembership: true,
       coser: { select: { name: true } },
       images: { take: 1, orderBy: [...orderBy], select: { url: true } },
       _count: { select: { images: true } },
@@ -69,17 +123,19 @@ export const GET: APIRoute = async ({ url }) => {
     title: row.title,
     name: row.coser?.name,
     count: row._count.images,
+    vip: row.requireMembership,
     cover: row.cover || row.images[0]?.url,
     images: [] as string[],
   }));
-  await applyNsfwMedia(cards);
-  return Response.json({
+  await applyNsfwMedia(cards, auth);
+  return send({
     more: rows.length > limit,
-    items: cards.map(({ id, title, name, count, cover }) => ({
+    items: cards.map(({ id, title, name, count, cover, vip }) => ({
       id,
       title,
       name,
       count,
+      vip,
       cover: thumbUrl(cover, 480),
     })),
   });

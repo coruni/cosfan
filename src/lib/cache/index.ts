@@ -14,45 +14,38 @@ interface CacheState {
 }
 
 let state: CacheState | null = null;
-let initPromise: Promise<CacheState> | null = null;
-
 const memory = new MemoryCache();
+let redis: RedisCache | undefined;
+let connecting: Promise<void> | undefined;
+let retryAfter = 0;
 
-/**
- * 获取缓存实例。
- * 策略：配置了 REDIS_URL 且连接成功 → Redis；
- * 未配置 / 连接失败 / 运行期报错 → 自动回退进程内内存缓存（无 Redis 也能跑）。
- */
+/** Security checks and leases must never silently switch to a private Map. */
+export async function sharedRedis() {
+  if (!env.redisUrl) throw new Error('REDIS_URL required');
+  if (Date.now() < retryAfter) throw new Error('Redis temporarily unavailable');
+  const driver = redis ??= new RedisCache({ url: env.redisUrl, prefix: env.redisPrefix });
+  if (!connecting && driver.client.status !== 'ready') {
+    connecting = driver.ready().catch(error => {
+      retryAfter = Date.now() + 2000;
+      throw error;
+    }).finally(() => { connecting = undefined; });
+  }
+  await connecting;
+  return driver;
+}
+
 export async function initCache(): Promise<CacheState> {
-  if (state) return state;
-  if (initPromise) return initPromise;
-
-  initPromise = (async () => {
-    if (!env.redisUrl) {
-      state = { driver: memory, mode: 'memory', reason: 'REDIS_URL 未配置' };
-      return state;
-    }
-
-    const redis = new RedisCache({ url: env.redisUrl, prefix: env.redisPrefix });
-    try {
-      await redis.ready();
-      state = { driver: redis, mode: 'redis' };
-      console.info('[cache] 已连接 Redis，启用 Redis 缓存');
-      return state;
-    } catch (error) {
-      const reason = error instanceof Error ? error.message : String(error);
-      console.warn(`[cache] Redis 不可用（${reason}），已回退到内存缓存`);
-      await redis.quit().catch(() => {});
-      state = { driver: memory, mode: 'memory', reason };
-      return state;
-    }
-  })();
-
-  return initPromise;
+  if (!env.redisUrl) return state = { driver: memory, mode: 'memory', reason: 'REDIS_URL 未配置' };
+  try {
+    return state = { driver: await sharedRedis(), mode: 'redis' };
+  } catch {
+    return state = { driver: memory, mode: 'memory', reason: 'Redis 暂时不可用' };
+  }
 }
 
 export async function getCache(): Promise<CacheDriver> {
-  return (await initCache()).driver;
+  // On outage, skip caching so stale local entries cannot survive a remote invalidation.
+  return env.redisUrl ? sharedRedis() : memory;
 }
 
 export async function getCacheState(): Promise<CacheState> {
@@ -68,8 +61,7 @@ export async function cacheGet<T>(key: string): Promise<T | null> {
   try {
     const driver = await getCache();
     return await driver.get<T>(key);
-  } catch (error) {
-    console.warn('[cache] get 失败:', key, error);
+  } catch {
     return null;
   }
 }
@@ -83,8 +75,8 @@ export async function cacheSet<T>(
   try {
     const driver = await getCache();
     await driver.set(key, value, ttlSeconds);
-  } catch (error) {
-    console.warn('[cache] set 失败:', key, error);
+  } catch {
+    // Cache fills are optional.
   }
 }
 
@@ -133,7 +125,7 @@ export async function cacheHit(key: string, ttlSeconds = 60): Promise<number> {
     const driver = await getCache();
     return await driver.incr(key, ttlSeconds);
   } catch {
-    return 1;
+    return Infinity;
   }
 }
 

@@ -73,7 +73,9 @@ export class MemoryCache implements CacheDriver {
   }
 
   async incr(key: string, ttlSeconds?: number): Promise<number> {
-    const current = (await this.get<number>(key)) ?? 0;
+    const entry = this.#store.get(key);
+    if (entry?.expiresAt && entry.expiresAt <= Date.now()) this.#store.delete(key);
+    const current = Number(this.#store.get(key)?.value ?? 0);
     const next = current + 1;
     const existing = this.#store.get(key);
     const expiresAt =
@@ -83,6 +85,7 @@ export class MemoryCache implements CacheDriver {
           ? Date.now() + ttlSeconds * 1000
           : 0;
     this.#store.set(key, { value: next, expiresAt });
+    this.#evictIfNeeded();
     return next;
   }
 

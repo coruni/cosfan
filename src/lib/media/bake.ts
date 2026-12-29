@@ -1,3 +1,4 @@
+import { withLease } from '../cache/lease';
 /**
  * 烘焙模糊图（派生图）生成。
  *
@@ -361,7 +362,7 @@ export function enqueueBake(url: string, articleId: number | null = null): Promi
   if (running) return running;
 
   const task = bakeChain
-    .then(() => ensureBakedIfNeeded(url, articleId))
+    .then(() => withLease('bake:' + url, () => ensureBakedIfNeeded(url, articleId)))
     .catch((error): BakeOnDemandResult => {
       const message = error instanceof Error ? error.message : String(error);
       console.warn('[media] 上传后烘焙失败', url, message);

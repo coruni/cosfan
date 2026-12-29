@@ -1,3 +1,5 @@
+import { cacheGet, cacheSet } from '../cache';
+import { withLease, fingerprint } from '../cache/lease';
 import { loadStorageConfig } from './config';
 import { storeImage } from './index';
 
@@ -6,20 +8,19 @@ import { storeImage } from './index';
  * 走站点的存储策略（本地 uploads/ 或多 S3 轮询），返回站内可访问的 URL。
  *
  * - 失败时保留原始 URL（只告警），不阻断资料保存；
- * - 同一 URL 在进程内缓存 1 小时，避免 enrich 后保存时重复下载；
+ * - 同一 URL 在共享缓存 1 小时，避免 enrich 后保存时重复下载；
  * - 只接受常见位图格式，拒绝 SVG（防止脚本注入）。
  */
 
 const MAX_BYTES = 10 * 1024 * 1024;
 const TIMEOUT_MS = 12_000;
-const MEMO_TTL_MS = 60 * 60 * 1000;
+
 
 export interface LocalizeOptions {
   /** 单张图下载超时；enrich 这类「用户正在等按钮」的场景可调短 */
   timeoutMs?: number;
 }
 
-const memo = new Map<string, { url: string; at: number }>();
 /** 同一 URL 并发下载去重（角色头像与背景常是同一张图） */
 const inflight = new Map<string, Promise<string>>();
 
@@ -138,13 +139,16 @@ export async function localizeRemoteImage(
   if (!/^https?:\/\//i.test(url)) return url;
   if (await isInternalUrl(url)) return url;
 
-  const cached = memo.get(url);
-  if (cached && Date.now() - cached.at < MEMO_TTL_MS) return cached.url;
+  const key = 'config:remote-image:' + fingerprint(url);
+  const cached = await cacheGet<string>(key);
+  if (cached) return cached;
 
   const running = inflight.get(url);
   if (running) return running;
 
-  const task = (async (): Promise<string> => {
+  const task = withLease(key, async (): Promise<string> => {
+    const hit = await cacheGet<string>(key);
+    if (hit) return hit;
     try {
       const response = await downloadImage(url, options.timeoutMs);
 
@@ -184,14 +188,14 @@ export async function localizeRemoteImage(
         throw new Error(stored.message || '写入存储失败');
       }
 
-      memo.set(url, { url: stored.url, at: Date.now() });
+      await cacheSet(key, stored.url, 3600);
       return stored.url;
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
       console.warn(`[storage] 外部图片入库失败，保留原地址 ${url}: ${message}`);
       return url;
     }
-  })();
+  });
 
   inflight.set(url, task);
   try {

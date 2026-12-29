@@ -1,3 +1,4 @@
+import { withLease } from '../cache/lease';
 /**
  * 上传图片 / 缩略图的统一读取与响应。
  *
@@ -195,9 +196,14 @@ export async function serveUpload(
   if (width && THUMBNABLE_EXT.has(ext)) {
     const relKey = path.relative(ROOT, abs).replace(/\\/g, '/');
     const key = `${abs}:${width}`;
+    const existing = thumbCachePath(relKey, width);
+    const existingInfo = await fileInfoOf(existing);
+    if (existingInfo && existingInfo.mtimeMs >= info.mtimeMs) {
+      return fileResponse(context, existing, existingInfo, 'image/webp', options.includeBody);
+    }
     let task = inflight.get(key);
     if (!task) {
-      task = buildThumb(abs, relKey, width, info.mtimeMs);
+      task = withLease('thumb:' + relKey + ':' + width, () => buildThumb(abs, relKey, width, info.mtimeMs));
       inflight.set(key, task);
       void task.finally(() => {
         if (inflight.get(key) === task) inflight.delete(key);

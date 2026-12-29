@@ -1,3 +1,4 @@
+import { authLimit } from '@/lib/auth/limits';
 import type { APIContext } from 'astro';
 import { json, localeOf, readBody, translateFieldErrors } from '@/lib/api/handler';
 import { loginSchema } from '@/lib/validation/forms';
@@ -13,6 +14,8 @@ export const prerender = false;
 export async function POST(context: APIContext): Promise<Response> {
   const body = await readBody(context);
   const locale = localeOf(context, body);
+  const limited = await authLimit('login', context.clientAddress, locale);
+  if (limited) return limited;
   const t = createTranslator(locale);
 
   const parsed = loginSchema.safeParse(body);

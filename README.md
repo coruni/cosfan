@@ -23,7 +23,7 @@
 | 适配器 | `@astrojs/node` standalone | `node ./dist/server/entry.mjs` 常驻运行 |
 | 样式 | Tailwind CSS 4（`@tailwindcss/vite`） | 不经 PostCSS，避免探到上层目录遗留配置 |
 | 数据库 | PostgreSQL + Prisma 7 | schema 不写 `url`，走 `prisma.config.ts` + `@prisma/adapter-pg` |
-| 缓存 | ioredis / 内存 Map | 未配置或连接失败自动降级，业务不报错 |
+| 缓存 | ioredis / 内存 Map | 未配置时使用内存，故障策略见下文 |
 | 校验 | Zod 4 | `looseObject` + `safeParse`，上游字段漂移不回白屏 |
 | 类型 | TypeScript 6 + `astro check` | 构建前零错误校验 |
 
@@ -268,7 +268,9 @@ npm warn install-scripts   prisma@7.10.1 (preinstall)
 | :-- | :-: | :-- | :-- |
 | `DATABASE_URL` | ✅ | — | PostgreSQL 连接串；数据层唯一数据源 |
 | `PUBLIC_SITE_URL` | ✅ | `http://localhost:4321` | 站点对外地址，用于 canonical、`og:url`、`/sitemap.xml`、`/robots.txt` 和 `/llms.txt` |
-| `REDIS_URL` | ⬜ | 空 | 留空或不填 → 直接使用内存缓存 |
+| `REDIS_URL` | ⬜ | 空 | 留空时普通缓存使用内存，网页下载验证不可用 |
+| `REDIS_ENCRYPTION_KEY` | ⬜ | 空 | 所有实例使用相同的 64 位十六进制随机密钥，未设置时敏感配置直接查库 |
+| `REQUESTS_PER_MINUTE` | ⬜ | 600 | 每 IP 每分钟动态请求总量，0 关闭总量限制 |
 | `REDIS_PREFIX` | ⬜ | `cosfan:` | 键前缀 |
 | `CACHE_TTL` | ⬜ | `60` | 默认缓存秒数 |
 | `X_BEARER_TOKEN` | ⬜ | 空 | X 官方 API v2；留空回退 fxtwitter 公共镜像 |
@@ -329,7 +331,7 @@ cosfan-astro/
     │   └── seo/JsonLd.astro
     ├── scripts/                  # 客户端原生 TS（构建时打包，零框架）
     │   ├── interactions.ts       # data-ajax-form / data-autosubmit / 主题 / 下拉 / Sheet
-    │   ├── gallery.ts  image-crop.ts  turnstile.ts
+    │   ├── gallery.ts  image-crop.ts  download-proof.ts
     │   ├── admin-form.ts         # 后台行操作、上传、删除确认
     │   └── article-form.ts       # 文章表单：图集增删、下载资源、作品→角色级联
     ├── lib/
@@ -370,17 +372,22 @@ cosfan-astro/
 
 ## 缓存与降级
 
-`src/lib/cache/index.ts` 是唯一入口，业务只调 `cached(key, ttl, loader)` / `cacheInvalidate(prefix)`：
+`src/lib/cache/index.ts` 管理共享连接，普通缓存使用 `cached(key, ttl, loader)` / `cacheInvalidate(prefix)`：
 
 | 场景 | 行为 |
 | :-- | :-- |
-| 配置了 `REDIS_URL` 且连接成功 | 使用 Redis（`lazyConnect` + 有限重试） |
+| 配置了 `REDIS_URL` 且连接成功 | 共享 Redis 连接，断开后按需重连，失败冷却 2 秒 |
 | 未配置 `REDIS_URL` | 直接用进程内 `Map`（TTL + LRU 上限） |
-| Redis 连不上 / 运行期报错 | 打印告警，静默降级为内存缓存，请求不失败 |
+| Redis 连不上 / 运行期报错 | 普通读取直接查库，下载验证和账户限流返回 503，邮件验证码由数据库继续限流 |
 | `loader` 抛错 | 不写缓存，异常上抛由页面兜底 |
 | 任意 `get/set/del/flushPrefix` 异常 | 吞掉异常，按缓存未命中处理 |
 
-缓存键统一由 `cacheKey` 生成（`config:public`、`article:list:*`、`cosers:*` …），写操作后按前缀批量失效。降级原因记录在 `peekCacheState().reason`。
+缓存键统一由 `cacheKey` 生成（`config:public`、`article:list:*`、`cosers:*` …），写操作后按前缀批量失效。
+
+- 站点总限流跳过静态资源目录、上传文件读取、缩略图、支付回调与健康检查。登录每 IP 每分钟 30 次，注册、重置密码和改密各 10 次，移动端与网页共用。反向代理必须让服务器获得真实客户端地址。总限流在 Redis 故障时跳过。
+- 生产多实例配置相同的 Redis 地址、前缀与加密密钥。用 `node -p "require('node:crypto').randomBytes(32).toString('hex')"` 生成密钥。支付、存储、采集、Open API 和用户偏好加密缓存 30 秒。后台保存时按前缀失效，失效失败时以 TTL 为准。
+- PostgreSQL 保存会话、验证码、访问统计、媒体记录和 S3 用量。Redis 缓存会话失效标记、邮件发送冷却和统计查询结果。有效会话每次仍查库。媒体上传、远程图片、缩略图和烘焙使用 Redis 租约合并并发工作，文件仍需共享存储。Redis 不可用时媒体去重退回本机，S3 用量预占暂停。
+- Redis 需要 GET、SET、DEL、INCR、EXPIRE、SCAN、EVAL 和 PING 权限。使用独立环境前缀，避免与其他应用共用键空间。配置 REDIS_URL 后，`npm test` 会使用隔离的测试前缀进行集成测试。
 
 ---
 
@@ -487,7 +494,7 @@ pages/api/admin/[resource]  →  统一承接 _action=create|update|delete，写
 | `/nsfw` | NSFW 专区（未登录显示锁定卡） |
 | `/parody` | 作品浏览（作品卡片 + 关联角色头像/昵称） |
 | `/parody/[id]` | 作品详情 + 角色筛选 + 图集分页 |
-| `/download/cosplay/[id]` | 下载页（Turnstile 人机验证 → 网盘链接 / 提取码复制） |
+| `/download/cosplay/[id]` | 下载页（本地 PoW → 网盘链接 / 提取码复制） |
 | `/vip` | 会员套餐（按配置过滤价格、三种支付方式） |
 | `/profile` | 个人中心（资料/统计/历史/点赞/收藏，头像裁剪上传） |
 | `/settings` | 设置（账号安全、会员、主题、语言、通知开关） |
@@ -505,7 +512,7 @@ pages/api/admin/[resource]  →  统一承接 _action=create|update|delete，写
 POST /api/auth/{login,register,logout,send-code,change-password}
 POST /api/profile/update        POST /api/settings/notifications
 POST /api/vip/order             POST /api/comments
-POST /api/upload                POST /api/turnstile/verify
+POST /api/upload                POST /api/download-proof
 POST /api/admin/[resource]      PATCH /api/admin-config/group
 POST /api/admin-quick-create    # 文章表单内联新建 Coser / 作品 / 角色
 GET  /api/admin-options/cosers?q=          # Coser 远程检索
@@ -582,4 +589,4 @@ NSFW 页面排除出 Sitemap，页面带 `noindex`。正式站点使用 Bing Web
 - Radix Dialog → 原生 `<dialog>` + `showModal()`；Dropdown / Sheet / Tabs / Switch → `data-*` 属性 + 事件委托 / 服务端 `?tab=` 切换；
 - Lucide SVG 路径由 `icon-data.ts` 和 `icon-extra.ts` 提供，无额外运行时依赖。
 - `react-avatar-editor` → `scripts/image-crop.ts`（Canvas，支持拖拽、滚轮/双指缩放、90° 旋转、圆形预览/方形导出）；
-- `@marsidev/react-turnstile` → `scripts/turnstile.ts`（单次加载 SDK，服务端二次校验）。
+- 网页下载默认启用本地 PoW，无需外部密钥。浏览器 Worker 计算 SHA-256 工作量证明（19 位前导零），服务端一次性核验。挑战有效期 120 秒，每个 IP 每分钟最多领取 20 次。下载验证必须配置 REDIS_URL，所有实例共用同一 Redis 和 REDIS_PREFIX，无需粘性会话。Redis 不可用时返回 503，恢复后自动重连。Redis 用户需有 EVAL、GET、INCR、EXPIRE、SET 和 DEL 权限，反向代理需确保 clientAddress 能区分访客。

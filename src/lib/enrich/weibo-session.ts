@@ -1,7 +1,9 @@
+import { cacheDel, cacheGet, cacheSet } from '../cache';
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto';
 import { getDb } from '../db/client';
 import { env } from '../env';
 
+const cacheKey = 'config:private:weibo';
 export const WEIBO_SESSION_CONFIG = 'weibo_private_sessions';
 export type WeiboChannel = 'desktop' | 'mobile';
 export type WeiboSessions = Partial<Record<WeiboChannel, string>>;
@@ -22,13 +24,15 @@ export function normalizeWeiboCookie(input: string): string {
   return cookie;
 }
 
-async function storedSessions(): Promise<WeiboSessions> {
+async function storedSessions(fresh = false): Promise<WeiboSessions> {
   const key = sessionKey();
   if (!key) return {};
-  const row = await getDb()?.config.findUnique({
+  const hit = fresh ? null : await cacheGet<{value: string}>(cacheKey);
+  const row = hit ?? await getDb()?.config.findUnique({
     where: { key: WEIBO_SESSION_CONFIG }, select: { value: true },
   });
   if (!row?.value) return {};
+  if (!fresh && !hit) await cacheSet(cacheKey, row, 30);
   const [iv, tag, ciphertext] = row.value.split('.');
   try {
     const decipher = createDecipheriv('aes-256-gcm', key, Buffer.from(iv, 'base64url'));
@@ -65,9 +69,10 @@ export async function saveWeiboSessions(sessions: WeiboSessions | null): Promise
   if (!key || !db) throw new Error('后台保存微博凭据需要配置 WEIBO_SESSION_KEY 和数据库。');
   if (!sessions) {
     await db.config.deleteMany({ where: { key: WEIBO_SESSION_CONFIG } });
+    await cacheDel(cacheKey);
     return;
   }
-  const values = { ...await storedSessions(), ...sessions };
+  const values = { ...await storedSessions(true), ...sessions };
   const iv = randomBytes(12);
   const cipher = createCipheriv('aes-256-gcm', key, iv);
   const ciphertext = Buffer.concat([cipher.update(JSON.stringify(values), 'utf8'), cipher.final()]);
@@ -77,4 +82,5 @@ export async function saveWeiboSessions(sessions: WeiboSessions | null): Promise
     create: { key: WEIBO_SESSION_CONFIG, value, group: 'private' },
     update: { value },
   });
+  await cacheDel(cacheKey);
 }

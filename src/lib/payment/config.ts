@@ -1,10 +1,12 @@
+import { privateGet, privateSet } from '../cache/private';
+import { cacheDel } from '../cache';
 /**
  * 支付凭证配置读取。
  *
  * 注意：不能走 getPublicConfig —— siteConfigSchema 只白名单了 payment_*_enabled
  * 这几个开关，app_id / 私钥 / mch_id 等敏感凭证根本没进 schema，会被过滤掉。
  * 支付是服务端行为，这些键也绝不该暴露给前端，所以这里直接按前缀查 configs 表，
- * 并且加进程内缓存 + 短 TTL，避免每次下单都打一次库。
+ * 并且使用加密共享缓存 + 短 TTL，避免每次下单都打一次库。
  */
 import { getDb } from '../db/client';
 
@@ -39,8 +41,6 @@ export interface PaymentConfig {
   };
 }
 
-const TTL_MS = 30_000;
-let cache: { at: number; value: PaymentConfig } | null = null;
 
 function str(map: Map<string, string>, key: string): string {
   return (map.get(key) ?? '').trim();
@@ -76,9 +76,10 @@ const EMPTY: PaymentConfig = {
   },
 };
 
-/** 读取支付配置（含进程内短缓存） */
+/** 读取支付配置（含加密共享短缓存） */
 export async function loadPaymentConfig(force = false): Promise<PaymentConfig> {
-  if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.value;
+  const hit = force ? null : await privateGet<PaymentConfig>('config:private:payment');
+  if (hit !== null) return hit;
 
   const db = getDb();
   if (!db) return EMPTY;
@@ -127,13 +128,13 @@ export async function loadPaymentConfig(force = false): Promise<PaymentConfig> {
     },
   };
 
-  cache = { at: Date.now(), value };
+  await privateSet('config:private:payment', value);
   return value;
 }
 
 /** 配置保存后调用，让下次下单读到最新凭证 */
-export function invalidatePaymentConfig(): void {
-  cache = null;
+export function invalidatePaymentConfig() {
+  return cacheDel('config:private:payment');
 }
 
 /**

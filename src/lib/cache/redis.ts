@@ -9,7 +9,7 @@ export interface RedisCacheOptions {
 /**
  * Redis 缓存驱动。
  * 连接采用 lazyConnect，首次使用时才建立连接；
- * 任何连接/命令异常都会向上抛出，由上层 CacheManager 降级到内存实现。
+ * 任何连接/命令异常都会向上抛出，由调用方按业务处理故障。
  */
 export class RedisCache implements CacheDriver {
   readonly name = 'redis' as const;
@@ -21,10 +21,11 @@ export class RedisCache implements CacheDriver {
     this.#prefix = prefix;
     this.#client = new Redis(url, {
       lazyConnect: true,
-      maxRetriesPerRequest: 1,
+      maxRetriesPerRequest: 0,
+      commandTimeout: 2500,
       enableOfflineQueue: false,
       connectTimeout: 1500,
-      retryStrategy: (times) => (times > 3 ? null : Math.min(times * 200, 1000)),
+      retryStrategy: () => null,
     });
     // 阻止未捕获的 error 事件导致进程崩溃
     this.#client.on('error', () => {});
@@ -67,11 +68,11 @@ export class RedisCache implements CacheDriver {
 
   async incr(key: string, ttlSeconds?: number): Promise<number> {
     const full = this.#key(key);
-    const value = await this.#client.incr(full);
-    if (value === 1 && ttlSeconds && ttlSeconds > 0) {
-      await this.#client.expire(full, ttlSeconds);
-    }
-    return value;
+    if (!ttlSeconds) return this.#client.incr(full);
+    return Number(await this.#client.eval(
+      "local n = redis.call('INCR', KEYS[1]); if n == 1 then redis.call('EXPIRE', KEYS[1], ARGV[1]) end; return n",
+      1, full, ttlSeconds,
+    ));
   }
 
   async flushPrefix(prefix: string): Promise<void> {

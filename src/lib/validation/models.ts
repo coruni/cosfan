@@ -163,8 +163,6 @@ export const siteConfigSchema = z
     invite_code_enabled: z.boolean().nullish(),
     invite_code_required: z.boolean().nullish(),
     content_nsfw_blur_min_exposure: z.string().nullish(),
-    turnstile_enabled: z.union([z.boolean(), z.string()]).nullish(),
-    turnstile_site_key: z.string().nullish(),
     membership_preview_images: z.coerce.number().int().nonnegative().nullish(),
     membership_gallery_points: z.coerce.number().nullish(),
     membership_price_1m: z.coerce.number().nullish(),

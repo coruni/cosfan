@@ -1,3 +1,5 @@
+import { cacheGet, cacheSet } from '../cache';
+import { fingerprint } from '../cache/lease';
 import { randomBytes } from 'node:crypto';
 import { getDb } from '../db/client';
 
@@ -39,8 +41,13 @@ export async function resolveSession(sid: string) {
   const db = getDb();
   if (!db || !sid) return null;
 
+  const denied = 'session:denied:' + fingerprint(sid);
+  if (await cacheGet(denied)) return null;
   const session = await db.session.findUnique({ where: { id: sid } });
-  if (!session) return null;
+  if (!session) {
+    if (/^[a-f0-9]{64}$/.test(sid)) await cacheSet(denied, true, 60);
+    return null;
+  }
 
   if (session.expiresAt.getTime() < Date.now()) {
     await db.session.delete({ where: { id: sid } }).catch(() => {});
@@ -63,6 +70,7 @@ export async function resolveSession(sid: string) {
 export async function deleteSession(sid: string): Promise<void> {
   const db = getDb();
   if (!db || !sid) return;
+  await cacheSet('session:denied:' + fingerprint(sid), true, SESSION_TTL_SECONDS);
   await db.session.delete({ where: { id: sid } }).catch(() => {});
 }
 

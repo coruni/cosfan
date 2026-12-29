@@ -1,3 +1,5 @@
+import { privateGet, privateSet } from '../cache/private';
+import { withLease } from '../cache/lease';
 import { activeMember, galleryEvent, previewLimit, redeemable } from '../membership';
 import { mergeAliases } from '../aliases';
 import { articleSearch, characterSearch, workSearch } from '../db/search';
@@ -36,7 +38,6 @@ import { WEIBO_SESSION_CONFIG } from '../enrich/weibo-session';
 import { ensureDefaultConfigsOnce } from '../config/bootstrap';
 import { clean, createWorkWithCast, ensureCategory, ensureCharacter } from '../db/entities';
 import { localizeProfileImages } from '../storage/remote';
-import { verifyTurnstileToken } from '../turnstile';
 import { indexNowArticleSelect, submitIndexNowArticle, submitIndexNowDeletion } from '../indexnow';
 import * as M from '../db/mappers';
 import type { AuthContext } from './auth-context';
@@ -1126,17 +1127,6 @@ export async function changePassword(
   return { ok: true, message: '密码已更新' };
 }
 
-/**
- * 人机验证 token 校验。
- * - 后台未开启 Turnstile 时直接放行（skipped）；
- * - 开启后走 Cloudflare siteverify，失败即拒绝。
- * 具体实现见 lib/turnstile，这里保留旧签名以免上层调用方改动。
- */
-export async function verifyTurnstile(token: string, remoteIp?: string): Promise<boolean> {
-  const result = await verifyTurnstileToken(token, remoteIp);
-  return result.ok;
-}
-
 // ---------------------------------------------------------------- 站点配置
 
 const BOOL_CONFIG_KEYS = new Set([
@@ -1152,7 +1142,6 @@ const BOOL_CONFIG_KEYS = new Set([
   'user_email_verification',
   'invite_code_enabled',
   'invite_code_required',
-  'turnstile_enabled',
   'payment_alipay_enabled',
   'payment_wechat_enabled',
   'payment_epay_enabled',
@@ -1267,7 +1256,7 @@ export async function getConfigGroup(group: string, auth?: AuthContext): Promise
   const legacyAudit =
     group === 'audit' ? await db.config.findUnique({ where: { key: 'content_comment_audit' } }) : null;
   return rows
-    .filter((row) => row.key !== WEIBO_SESSION_CONFIG && row.key !== 'content_comment_audit' && !retiredConfidenceKeys.has(row.key))
+    .filter((row) => !row.key.startsWith('turnstile_') && row.key !== WEIBO_SESSION_CONFIG && row.key !== 'content_comment_audit' && !retiredConfidenceKeys.has(row.key))
     .map((row) => ({
       id: Number(row.id),
       key: row.key,
@@ -1329,15 +1318,20 @@ function userConfigKey(userId: number): string {
   return `user_config:${userId}`;
 }
 
-export async function getUserConfig(auth: AuthContext) {
+export async function getUserConfig(auth: AuthContext, fresh = false) {
   const db = getDb();
   const userId = await userIdOfSession(auth.token);
   if (!db || !userId) return {};
 
-  const row = await db.config.findUnique({ where: { key: userConfigKey(userId) } });
+  const key = userConfigKey(userId);
+  const hit = fresh ? null : await privateGet<Record<string, unknown>>(key);
+  if (hit) return hit;
+  const row = await db.config.findUnique({ where: { key } });
   if (!row?.value) return {};
   try {
-    return JSON.parse(row.value) as Record<string, unknown>;
+    const value = JSON.parse(row.value) as Record<string, unknown>;
+    await privateSet(key, value);
+    return value;
   } catch {
     return {};
   }
@@ -1348,7 +1342,7 @@ export async function updateUserConfig(body: Record<string, unknown>, auth: Auth
   const userId = await userIdOfSession(auth.token);
   if (!db || !userId) return false;
 
-  const current = await getUserConfig(auth);
+  const current = await getUserConfig(auth, true);
   const next = { ...current, ...body };
 
   await db.config.upsert({
@@ -1356,6 +1350,7 @@ export async function updateUserConfig(body: Record<string, unknown>, auth: Auth
     create: { key: userConfigKey(userId), value: JSON.stringify(next), group: 'user' },
     update: { value: JSON.stringify(next) },
   });
+  await cacheDel(userConfigKey(userId));
   return true;
 }
 
@@ -1958,7 +1953,7 @@ export async function saveUpload(file: File): Promise<SaveUploadResult> {
     return { ...result, dedup: true };
   }
 
-  const task = (async () => {
+  const task = withLease('upload:' + contentHash, async () => {
     // 已落盘的相同内容：直接复用旧 URL，跳过压缩与落盘
     const existing = await findMediaByHash(contentHash);
     if (existing) {
@@ -1972,7 +1967,7 @@ export async function saveUpload(file: File): Promise<SaveUploadResult> {
       };
     }
     return saveUploadCore(file, raw, contentHash);
-  })();
+  });
 
   uploadInflight.set(contentHash, task);
   try {

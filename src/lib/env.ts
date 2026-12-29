@@ -69,7 +69,9 @@ export const env = {
   /** PostgreSQL 连接串（Prisma 使用） */
   databaseUrl: read('DATABASE_URL'),
 
-  /** Redis 连接串；缺失或连接失败时自动回退到进程内内存缓存 */
+  requestLimit: Number(read('REQUESTS_PER_MINUTE') ?? 600),
+  redisEncryptionKey: read('REDIS_ENCRYPTION_KEY'),
+  /** Redis 连接串；未配置时普通缓存使用进程内存 */
   redisUrl: read('REDIS_URL'),
 
   /** Redis key 前缀，便于多环境共用一个实例 */

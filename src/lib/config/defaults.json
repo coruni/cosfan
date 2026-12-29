@@ -396,24 +396,6 @@
     "remark": "全站广告样式"
   },
   {
-    "key": "turnstile_enabled",
-    "value": "false",
-    "group": "security",
-    "remark": "启用 Turnstile 人机校验"
-  },
-  {
-    "key": "turnstile_site_key",
-    "value": "",
-    "group": "security",
-    "remark": "Turnstile Site Key"
-  },
-  {
-    "key": "turnstile_secret_key",
-    "value": "",
-    "group": "security",
-    "remark": "Turnstile Secret Key"
-  },
-  {
     "key": "ingest_token",
     "value": "",
     "group": "security",

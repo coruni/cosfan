@@ -1,0 +1,135 @@
+import assert from "node:assert/strict";
+import { randomUUID } from "node:crypto";
+import pg from "pg";
+import test from "node:test";
+
+// Explicitly opt in against a local dev database and its local Astro server.
+test(
+  "mobile sessions, membership preview and private lists",
+  { skip: process.env.TEST_MOBILE_LOCAL !== "1" },
+  async () => {
+    const connectionString = process.env.DATABASE_URL;
+    assert.ok(
+      ["localhost", "127.0.0.1"].includes(new URL(connectionString).hostname),
+    );
+    const db = new pg.Client({ connectionString });
+    await db.connect();
+    const username = "test" + randomUUID().slice(0, 12),
+      password = randomUUID();
+    const cookies = new Map();
+    async function call(path, body, status = 200) {
+      const res = await fetch("http://127.0.0.1:4321/api/mobile/" + path, {
+        method: body ? "POST" : "GET",
+        redirect: "error",
+        headers: {
+          "Content-Type": "application/json",
+          Cookie: [...cookies].map(([k, v]) => k + "=" + v).join("; "),
+        },
+        body: body ? JSON.stringify(body) : undefined,
+      });
+      for (const header of res.headers.getSetCookie()) {
+        const [k, v] = header.split(";")[0].split("=");
+        cookies.set(k, v);
+      }
+      const data = await res.json();
+      assert.equal(
+        res.status,
+        status,
+        path + " " + (data.message || res.status),
+      );
+      return data;
+    }
+    let id;
+    try {
+      assert.equal((await call("account")).user, null);
+      for (const path of [
+        "orders",
+        "messages",
+        "favorites",
+        "likes",
+        "history",
+        "points",
+        "invites",
+        "reports",
+        "status",
+      ])
+        await call(path, null, 401);
+      await call("gallery?id=bad", null, 400);
+      await call("register", {
+        username,
+        email: username + "@example.com",
+        password,
+      });
+      const me = await call("account");
+      assert.equal(me.user.username, username);
+      await call("profile", { nickname: "Test" });
+      assert.equal((await call("account")).user.nickname, "Test");
+      await call("notifications", {
+        enableSystemNotification: true,
+        enableLikeNotification: false,
+      });
+      assert.equal((await call("account")).prefs.enableLikeNotification, false);
+      await call("order", { plan: "invalid" }, 422);
+      await call("community", { action: "resolve", id: 1 }, 422);
+      await call("logout", {});
+      assert.equal((await call("account")).user, null);
+      await call("login", { account: username, password });
+      id = (
+        await db.query(
+          "insert into articles(title,status,require_membership,updated_at) values ($1,'PUBLISHED',true,now()) returning id",
+          [username],
+        )
+      ).rows[0].id;
+      await db.query(
+        "insert into article_images(article_id,url,sort) select $1,'/uploads/test-'||i||'.jpg',i from generate_series(1,80) i",
+        [id],
+      );
+      const preview = await call("gallery?id=" + id);
+      assert.equal(preview.locked, true);
+      assert.ok(preview.images.length < 80);
+      assert.ok(!JSON.stringify(preview).includes("test-80.jpg"));
+      await db.query(
+        "update users set is_member=true where id=$1 and username=$2",
+        [me.user.id, username],
+      );
+      const full = await call("gallery?id=" + id);
+      assert.equal(full.images.length, 80);
+      for (const [action, list] of [
+        ["favorite", "favorites"],
+        ["like", "likes"],
+      ]) {
+        assert.equal(
+          (await call("engage", { action, articleId: id })).active,
+          true,
+        );
+        assert.equal((await call(list)).items[0].id, id);
+      }
+      assert.equal((await call("history")).items[0].id, id);
+      await call("logout", {});
+      await call("orders", null, 401);
+    } finally {
+      if (id)
+        await db.query("delete from articles where id=$1 and title=$2", [
+          id,
+          username,
+        ]);
+      const row = (
+        await db.query("select id from users where username=$1 and email=$2", [
+          username,
+          username + "@example.com",
+        ])
+      ).rows[0];
+      if (row) {
+        await db.query("delete from messages where user_id=$1", [row.id]);
+        await db.query("delete from configs where key=$1", [
+          "user_config:" + row.id,
+        ]);
+        await db.query("delete from users where id=$1 and username=$2", [
+          row.id,
+          username,
+        ]);
+      }
+      await db.end();
+    }
+  },
+);

@@ -1,3 +1,4 @@
+import { getCache, cacheGet, cacheSet, cacheDel } from '../cache';
 import { createHmac, randomInt } from 'node:crypto';
 import nodemailer from 'nodemailer';
 import { z } from 'zod';
@@ -25,9 +26,17 @@ export async function sendCode(email: string, purpose: Purpose, ip: string) {
   const now = Date.now();
   const code = String(randomInt(100000, 1000000));
   const hash = digest(key, code);
+  // PostgreSQL still enforces both limits if Redis is unavailable or evicts a key.
+  const bucket = 'ip:' + digest('ip', ip) + ':' + Math.floor(now / 3600000);
+  const cooldown = 'email:cooldown:' + digest('email', key);
+  try {
+    if (await (await getCache()).incr('limit:email:' + bucket, 3600) > 30) return false;
+  } catch {
+    // The transaction below is authoritative.
+  }
+  if (await cacheGet(cooldown)) return false;
   const reserved = await db.$transaction(async (tx) => {
     await tx.emailChallenge.deleteMany({ where: { createdAt: { lt: new Date(now - 3600000) } } });
-    const bucket = 'ip:' + digest('ip', ip) + ':' + Math.floor(now / 3600000);
     const limit = await tx.emailChallenge.upsert({
       where: { key: bucket },
       create: { key: bucket, digest: '', attempts: 1 },
@@ -41,6 +50,7 @@ export async function sendCode(email: string, purpose: Purpose, ip: string) {
     );
   });
   if (!reserved) return false;
+  await cacheSet(cooldown, true, 60);
   if (
     purpose === 'reset' &&
     !(await db.user.findFirst({ where: { email: { equals: email, mode: 'insensitive' } } }))
@@ -68,6 +78,7 @@ export async function sendCode(email: string, purpose: Purpose, ip: string) {
     });
     return true;
   } catch {
+    await cacheDel(cooldown);
     await db.emailChallenge.deleteMany({ where: { key, digest: hash } });
     return false;
   }

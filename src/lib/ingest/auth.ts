@@ -1,3 +1,5 @@
+import { privateGet, privateSet } from '../cache/private';
+import { cacheDel } from '../cache';
 import { timingSafeEqual } from 'node:crypto';
 import { getDb } from '../db/client';
 
@@ -7,14 +9,13 @@ export const INGEST_TOKEN_KEY = 'ingest_token';
 /**
  * 读取采集工具密钥。
  *
- * 与 turnstile 同一套思路：不走 publicConfig（那份配置是白名单，会漏字段），
- * 直接查 configs 表。30 秒进程内缓存，避免每张图都打一次库。
+ * 不走 publicConfig（那份配置是白名单，会漏字段），
+ * 直接查 configs 表。30 秒加密共享缓存，避免每张图都打一次库。
  */
-let cached: { value: string; at: number } | null = null;
-const CACHE_MS = 30_000;
 
 export async function readIngestToken(force = false): Promise<string> {
-  if (!force && cached && Date.now() - cached.at < CACHE_MS) return cached.value;
+  const hit = force ? null : await privateGet<string>('config:private:ingest');
+  if (hit !== null) return hit;
 
   const db = getDb();
   if (!db) return '';
@@ -22,15 +23,15 @@ export async function readIngestToken(force = false): Promise<string> {
   try {
     const row = await db.config.findUnique({ where: { key: INGEST_TOKEN_KEY } });
     const value = (row?.value ?? '').trim();
-    cached = { value, at: Date.now() };
+    await privateSet('config:private:ingest', value);
     return value;
   } catch {
     return '';
   }
 }
 
-export function invalidateIngestToken(): void {
-  cached = null;
+export function invalidateIngestToken() {
+  return cacheDel('config:private:ingest', 'config:private:open-api');
 }
 
 /**

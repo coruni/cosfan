@@ -1,0 +1,353 @@
+import {
+  Appbar,
+  Button as PaperButton,
+  TextInput,
+  List,
+  Surface,
+  ActivityIndicator,
+} from "react-native-paper";
+import { useFeedback } from "./theme";
+import { type ReactNode, useCallback, useState, useRef } from "react";
+import {
+  View,
+  Text,
+  StyleSheet,
+  ScrollView,
+  KeyboardAvoidingView,
+  Platform,
+} from "react-native";
+import { router, useFocusEffect } from "expo-router";
+import { SafeAreaView } from "react-native-safe-area-context";
+import Ionicons from "@expo/vector-icons/Ionicons";
+import { request, RequestError } from "./api";
+export const pink = "#ffb0c8";
+export const ui = StyleSheet.create({
+  screen: { flex: 1, backgroundColor: "#151216" },
+  body: { padding: 18, gap: 14, paddingBottom: 40 },
+  row: { flexDirection: "row", alignItems: "center", gap: 12 },
+  title: { fontSize: 23, fontWeight: "800", color: "#faf9ff" },
+  label: { fontSize: 16, fontWeight: "600", color: "#f7f6fa" },
+  muted: { color: "#d0c2c8", fontSize: 14, lineHeight: 21 },
+  box: {
+    backgroundColor: "#241f24",
+    padding: 16,
+    borderRadius: 28,
+    gap: 12,
+    overflow: "hidden",
+  },
+  link: { fontWeight: "600", color: pink, fontSize: 15, paddingVertical: 6 },
+});
+export function Panel({
+  children,
+  style,
+}: {
+  children: ReactNode;
+  style?: React.ComponentProps<typeof Surface>["style"];
+}) {
+  return (
+    <Surface elevation={0} style={[ui.box, style]}>
+      {children}
+    </Surface>
+  );
+}
+export function Header({
+  title,
+  back = true,
+  right,
+}: {
+  title: string;
+  back?: boolean;
+  right?: ReactNode;
+}) {
+  return (
+    <Appbar.Header
+      statusBarHeight={0}
+      style={{
+        backgroundColor: "transparent",
+        paddingHorizontal: back ? 4 : 12,
+      }}
+    >
+      {back && (
+        <Appbar.BackAction
+          accessibilityLabel="返回"
+          onPress={() =>
+            router.canGoBack() ? router.back() : router.replace("/")
+          }
+        />
+      )}
+      <Appbar.Content
+        title={title}
+        titleStyle={{
+          fontSize: back ? 20 : 27,
+          fontWeight: back ? "600" : "800",
+        }}
+      />
+      {right}
+    </Appbar.Header>
+  );
+}
+export function Page({
+  title,
+  children,
+  back = true,
+  right,
+  scroll = true,
+}: {
+  title: string;
+  children: ReactNode;
+  back?: boolean;
+  right?: ReactNode;
+  scroll?: boolean;
+}) {
+  return (
+    <SafeAreaView
+      edges={
+        back ? ["top", "bottom", "left", "right"] : ["top", "left", "right"]
+      }
+      style={ui.screen}
+    >
+      <Header title={title} back={back} right={right} />
+      <KeyboardAvoidingView
+        style={{ flex: 1 }}
+        behavior={Platform.OS === "ios" ? "padding" : undefined}
+      >
+        {scroll ? (
+          <ScrollView
+            keyboardShouldPersistTaps="handled"
+            contentContainerStyle={ui.body}
+          >
+            {children}
+          </ScrollView>
+        ) : (
+          children
+        )}
+      </KeyboardAvoidingView>
+    </SafeAreaView>
+  );
+}
+export function Button({
+  text,
+  onPress,
+  busy = false,
+  soft = false,
+}: {
+  text: string;
+  onPress: () => void;
+  busy?: boolean;
+  soft?: boolean;
+}) {
+  return (
+    <PaperButton
+      mode={soft ? "contained-tonal" : "contained"}
+      disabled={busy}
+      loading={busy}
+      onPress={onPress}
+      style={{ borderRadius: 32, overflow: "hidden" }}
+      contentStyle={{ minHeight: 50 }}
+      labelStyle={{ fontSize: 15, fontWeight: "600" }}
+    >
+      {text}
+    </PaperButton>
+  );
+}
+export function Field({
+  placeholder,
+  style,
+  ...props
+}: React.ComponentProps<typeof TextInput>) {
+  return (
+    <TextInput
+      mode="outlined"
+      autoCapitalize="none"
+      autoCorrect={false}
+      label={placeholder}
+      outlineStyle={{ borderRadius: 24 }}
+      contentStyle={{ paddingHorizontal: 20 }}
+      {...props}
+      style={[{ backgroundColor: "#211d22" }, style]}
+    />
+  );
+}
+export function Row({
+  title,
+  note,
+  onPress,
+  icon,
+}: {
+  title: string;
+  note?: string;
+  onPress: () => void;
+  icon?: React.ComponentProps<typeof Ionicons>["name"];
+}) {
+  return (
+    <List.Item
+      title={title}
+      titleNumberOfLines={2}
+      onPress={onPress}
+      style={{
+        minHeight: 56,
+        justifyContent: "center",
+        paddingRight: 0,
+        borderRadius: 26,
+        overflow: "hidden",
+      }}
+      left={
+        icon ? () => <Ionicons name={icon} size={21} color={pink} /> : undefined
+      }
+      right={() => (
+        <View style={ui.row}>
+          {note && <Text style={ui.muted}>{note}</Text>}
+          <Ionicons name="chevron-forward" size={18} color="#baa7b0" />
+        </View>
+      )}
+    />
+  );
+}
+export function Segments({
+  labels,
+  active,
+  onSelect,
+}: {
+  labels: string[];
+  active: string;
+  onSelect: (v: string) => void;
+}) {
+  return (
+    <View style={[ui.row, { gap: 6 }]}>
+      {labels.map((t) => (
+        <PaperButton
+          key={t}
+          mode={active === t ? "contained-tonal" : "text"}
+          accessibilityRole="tab"
+          accessibilityState={{ selected: active === t }}
+          onPress={() => onSelect(t)}
+          buttonColor={active === t ? "#613848" : "#241f24"}
+          textColor={active === t ? "#ffe1ea" : "#d0c2c8"}
+          style={{
+            borderRadius: 28,
+            overflow: "hidden",
+            flex: 1,
+            minWidth: 0,
+            backgroundColor: active === t ? "#613848" : "#241f24",
+          }}
+          contentStyle={{ minHeight: 48 }}
+          labelStyle={{
+            fontSize: 14,
+            marginHorizontal: 2,
+            fontWeight: active === t ? "700" : "500",
+          }}
+        >
+          {t}
+        </PaperButton>
+      ))}
+    </View>
+  );
+}
+export function State({
+  error,
+  retry,
+  empty,
+}: {
+  error?: string;
+  retry?: () => void;
+  empty?: string;
+}) {
+  return (
+    <View style={{ padding: 24, gap: 12, alignItems: "center" }}>
+      {error || empty ? (
+        <Text style={ui.muted}>{error || empty}</Text>
+      ) : (
+        <ActivityIndicator color={pink} />
+      )}
+      {error && retry && <Button text="重新加载" soft onPress={retry} />}
+    </View>
+  );
+}
+export function useAction() {
+  const feedback = useFeedback();
+  const lock = useRef(false);
+  const [busy, setBusy] = useState(false);
+  async function run(fn: () => Promise<void>) {
+    if (lock.current) return;
+    lock.current = true;
+    setBusy(true);
+    try {
+      await fn();
+    } catch (e) {
+      if (
+        e instanceof RequestError &&
+        e.status === 401 &&
+        e.message === "请先登录"
+      )
+        router.push("/auth");
+      else feedback("操作未完成", (e as Error).message);
+    } finally {
+      lock.current = false;
+      setBusy(false);
+    }
+  }
+  return { run, busy, feedback };
+}
+export function useList<T>(path: string) {
+  const [items, setItems] = useState<T[]>([]),
+    [more, setMore] = useState(false),
+    [error, setError] = useState(""),
+    [busy, setBusy] = useState(true);
+  const ctrl = useRef<AbortController | null>(null),
+    page = useRef(0);
+  const fetchPage = useCallback(
+    async (n: number) => {
+      ctrl.current?.abort();
+      const c = new AbortController();
+      ctrl.current = c;
+      setBusy(true);
+      setError("");
+      if (n === 1) {
+        setItems([]);
+        page.current = 0;
+      }
+      try {
+        const data = await request<{ items: T[]; more: boolean }>(
+          path + (path.includes("?") ? "&" : "?") + "page=" + n,
+          undefined,
+          c.signal,
+        );
+        if (!c.signal.aborted) {
+          page.current = n;
+          setMore(data.more);
+          setItems((prev) => (n === 1 ? data.items : prev.concat(data.items)));
+        }
+      } catch (e) {
+        if (!c.signal.aborted) setError((e as Error).message);
+      } finally {
+        if (!c.signal.aborted) setBusy(false);
+      }
+    },
+    [path],
+  );
+  useFocusEffect(
+    useCallback(() => {
+      void fetchPage(1);
+      return () => ctrl.current?.abort();
+    }, [fetchPage]),
+  );
+  return {
+    items,
+    busy,
+    error,
+    more,
+    refresh: () => fetchPage(1),
+    next: () => fetchPage(page.current + 1),
+  };
+}
+export function Footer({ data }: { data: ReturnType<typeof useList> }) {
+  return data.busy || data.error || !data.items.length ? (
+    <State
+      error={data.error}
+      retry={data.next}
+      empty={data.busy ? "" : "暂无记录"}
+    />
+  ) : data.more ? (
+    <Button text="加载更多" onPress={data.next} soft />
+  ) : null;
+}

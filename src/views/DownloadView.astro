@@ -1,6 +1,6 @@
 ---
 /**
- * 下载页：图集信息 + Cloudflare Turnstile 人机验证 + 网盘下载入口。
+ * 下载页：图集信息 + 本地工作量证明 + 网盘下载入口。
  * 验证通过后由脚本显示下载面板，密码 / 提取码支持一键复制。
  */
 import GalleryRedemption from '@/components/article/GalleryRedemption.astro';
@@ -11,7 +11,6 @@ import Button from '@/components/ui/Button.astro';
 import { pageContext } from '@/lib/page';
 import { localizePath } from '@/lib/i18n';
 import { pageContainer } from '@/lib/layout';
-import { loadTurnstileConfig } from '@/lib/turnstile';
 import type { Article } from '@/lib/validation/models';
 
 interface Props {
@@ -33,14 +32,6 @@ const seo = ctx.seo({
   canonical: localizePath(`/download/cosplay/${id}`, locale),
   noIndex: true,
 });
-
-const turnstileEnabled =
-  config?.turnstile_enabled === true || config?.turnstile_enabled === 'true';
-const siteKey = typeof config?.turnstile_site_key === 'string' ? config.turnstile_site_key : '';
-// 前端能渲染 + 服务端能校验，两者齐备才认为验证可用；
-// 只有 site key 而缺 secret key 时，用户过完验证也会被接口拒绝。
-const turnstileConfig = await loadTurnstileConfig();
-const verifierAvailable = turnstileEnabled && Boolean(siteKey) && Boolean(turnstileConfig.secretKey);
 
 // 下载资源只在「验证通过 + 服务端下发」后才有：这里只取数量用于判断有无，
 // 地址 / 提取码绝不进首屏 HTML（否则 View Source 就能绕过门禁）。
@@ -117,66 +108,51 @@ const headerTags = [article?.work?.name, article?.character?.name].filter(Boolea
                 <a class="text-primary underline" href={localizePath('/login', locale)}>{t('article.loginToView')}</a>
               ) : downloadCount === 0 ? (
                 <p class="text-muted-foreground text-sm">{t('article.noDownloadResources')}</p>
-              ) : !verifierAvailable ? (
-                <p class="text-destructive text-sm">
-                  {t('article.downloadVerifyNotConfigured')}
-                </p>
               ) : (
                 <>
                   {/* 验证区 */}
                   <div
-                    data-turnstile
-                    data-sitekey={siteKey}
+                    data-download-proof
                     data-article-id={id}
-                    data-verify-url="/api/turnstile/verify"
                     data-locale={locale}
                     data-msg-failed={t('article.downloadVerifyFailed')}
-                    data-msg-required={t('article.downloadVerifyRequired')}
                     data-msg-loading={t('article.downloadVerifyLoading')}
-                    data-msg-retry={t('article.downloadVerifyRetry')}
-                    data-msg-powered={t('article.downloadVerifyPoweredBy')}
-                    data-msg-verified={t('article.downloadVerifiedHint')}
                     data-msg-password={t('article.password')}
                     data-msg-extraction-code={t('article.extractionCode')}
                     data-msg-copied={t('article.passwordCopied')}
                     class="w-full"
                   >
-                    <div data-turnstile-gate class="flex flex-col items-center gap-3">
+                    <div data-download-proof-gate class="flex flex-col items-center gap-3">
                       <p class="text-muted-foreground text-sm">
                         {t('article.downloadVerifyRequired')}
                       </p>
-                      <div class="flex min-h-[65px] w-full max-w-[380px] items-center justify-center">
-                        <div data-turnstile-widget class="flex justify-center"></div>
-                      </div>
-                      <p data-turnstile-status class="text-muted-foreground hidden text-xs"></p>
+                      <p role="status" data-download-proof-status class="text-muted-foreground hidden text-xs"></p>
                       <Button
                         type="button"
                         variant="link"
                         size="xs"
-                        data-turnstile-retry
+                        data-download-proof-retry
                         hidden
                         class="gap-1 text-xs"
                       >
                         <Icon name="refresh-cw" size={12} />
                         {t('article.downloadVerifyRetry')}
                       </Button>
-                      <p class="text-muted-foreground/70 text-[11px]">
-                        {t('article.downloadVerifyPoweredBy')}
-                      </p>
+
                     </div>
 
                     {/* 验证通过后展示：下载项由接口返回后动态插入，
                         首屏 HTML 里不含任何网盘地址 / 提取码 */}
-                    <div data-turnstile-result hidden class="flex flex-col items-center gap-4">
+                    <div data-download-proof-result hidden class="flex flex-col items-center gap-4">
                       <p class="text-muted-foreground text-sm">
                         {t('article.downloadVerifiedHint')}
                       </p>
                       <div
-                        data-turnstile-downloads
+                        data-download-proof-downloads
                         class="flex flex-col items-center gap-4 empty:hidden"
                       >
                       </div>
-                      <p data-turnstile-downloads-error hidden class="text-destructive text-sm"></p>
+                      <p data-download-proof-downloads-error hidden class="text-destructive text-sm"></p>
                     </div>
                   </div>
                 </>
@@ -190,13 +166,13 @@ const headerTags = [article?.work?.name, article?.character?.name].filter(Boolea
 </MainLayout>
 
 <script>
-  import { initTurnstileGate } from '@/scripts/turnstile';
+  import { initDownloadProofGate } from '@/scripts/download-proof';
 
   /** 脚本可能在 DOM 解析完成前执行（dev 下模块顺序不稳定），就绪后再初始化 */
   if (document.readyState === 'loading') {
-    document.addEventListener('DOMContentLoaded', () => initTurnstileGate(), { once: true });
+    document.addEventListener('DOMContentLoaded', () => initDownloadProofGate(), { once: true });
   } else {
-    initTurnstileGate();
+    initDownloadProofGate();
   }
 
   document.addEventListener('click', async (event) => {

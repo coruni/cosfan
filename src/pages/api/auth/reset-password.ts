@@ -1,3 +1,4 @@
+import { authLimit } from '@/lib/auth/limits';
 import type { APIContext } from 'astro';
 import { z } from 'zod';
 import { json, localeOf, readBody } from '@/lib/api/handler';
@@ -10,6 +11,8 @@ import { clearAuthCookies } from '@/lib/auth/session';
 export async function POST(ctx: APIContext) {
   const body = await readBody(ctx);
   const locale = localeOf(ctx, body);
+  const limited = await authLimit('reset', ctx.clientAddress, locale);
+  if (limited) return limited;
   const input = z
     .object({
       email: z.email().max(120),

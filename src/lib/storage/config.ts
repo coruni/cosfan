@@ -1,10 +1,12 @@
+import { privateGet, privateSet } from '../cache/private';
+import { cacheDel } from '../cache';
 /**
  * 图片上传存储配置。
  *
- * 与 turnstile / payment 一样，不能走 getPublicConfig：
+ * 与 payment 一样，不能走 getPublicConfig：
  * S3 的 access key / secret key 只应该留在服务端，且 siteConfigSchema
- * 并不白名单这些键。这里按具体的 storage_* 键直查 configs 表，加进程内
- * 短缓存；后台保存后由路由调用 invalidateStorageConfig() 立即失效。
+ * 并不白名单这些键。这里按具体的 storage_* 键直查 configs 表，使用加密共享
+ * 短缓存；后台保存后由路由清理 config: 前缀 立即失效。
  */
 import { getDb } from '../db/client';
 
@@ -41,8 +43,6 @@ export interface StorageConfig {
   backends: S3BackendConfig[];
 }
 
-const TTL_MS = 30_000;
-let cache: { at: number; value: StorageConfig } | null = null;
 
 export const EMPTY_STORAGE_CONFIG: StorageConfig = {
   mode: 'local',
@@ -161,9 +161,10 @@ function parseConfig(map: Map<string, string>): StorageConfig {
   };
 }
 
-/** 读取存储配置（进程内 30s 缓存）。 */
+/** 读取存储配置（加密共享 30s 缓存）。 */
 export async function loadStorageConfig(force = false): Promise<StorageConfig> {
-  if (!force && cache && Date.now() - cache.at < TTL_MS) return cache.value;
+  const hit = force ? null : await privateGet<StorageConfig>('config:private:storage');
+  if (hit !== null) return hit;
 
   const db = getDb();
   if (!db) return EMPTY_STORAGE_CONFIG;
@@ -182,11 +183,11 @@ export async function loadStorageConfig(force = false): Promise<StorageConfig> {
   for (const row of rows) map.set(row.key, row.value ?? '');
 
   const value = parseConfig(map);
-  cache = { at: Date.now(), value };
+  await privateSet('config:private:storage', value);
   return value;
 }
 
 /** 后台保存存储配置后调用。 */
-export function invalidateStorageConfig(): void {
-  cache = null;
+export function invalidateStorageConfig() {
+  return cacheDel('config:private:storage');
 }

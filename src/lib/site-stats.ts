@@ -1,3 +1,4 @@
+import { cached } from './cache';
 import { createHash } from 'node:crypto';
 import { getDb } from './db/client';
 
@@ -41,9 +42,13 @@ export async function recordPageVisit(deviceId: string, now = new Date()): Promi
 }
 
 export async function getTrafficStats(now = new Date()) {
+  const today = reportingDay(now);
+  return cached('stats:traffic:' + today.getTime(), 15, () => loadTrafficStats(today));
+}
+
+async function loadTrafficStats(today: Date) {
   const db = getDb();
   if (!db) return null;
-  const today = reportingDay(now);
   const start = today.getTime() - (period - 1) * dayMs;
   try {
     const rows = await db.siteVisitDaily.groupBy({
@@ -68,6 +73,10 @@ export async function getTrafficStats(now = new Date()) {
 }
 
 export async function getSiteStats() {
+  return cached('stats:site', 15, loadSiteStats);
+}
+
+async function loadSiteStats() {
   const db = getDb();
   if (!db) return null;
   const [users, articles, works, orders, cosers, characters, images] = await Promise.all([

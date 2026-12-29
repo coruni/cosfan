@@ -1,3 +1,4 @@
+import { authLimit } from '@/lib/auth/limits';
 import type { APIContext } from 'astro';
 import { json, localeOf, readBody, translateFieldErrors } from '@/lib/api/handler';
 import { createTranslator } from '@/lib/i18n';
@@ -11,6 +12,8 @@ export async function POST(context: APIContext): Promise<Response> {
   const session = await getSession(context);
   const body = await readBody(context);
   const locale = localeOf(context, body);
+  const limited = await authLimit('password', context.clientAddress, locale);
+  if (limited) return limited;
   const t = createTranslator(locale);
 
   if (!session.isAuthenticated) {

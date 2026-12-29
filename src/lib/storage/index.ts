@@ -1,3 +1,4 @@
+import { withLease } from '../cache/lease';
 /**
  * 图片存储：本地 uploads/ 或多 S3 轮询。
  *
@@ -7,7 +8,7 @@
  *   全部不可用时按 storage_s3_fallback_local 决定回退本地还是报错。
  *
  * 用量统计存在 configs 表保留键 storage_state_usage（group=storage_state），
- * 不显示在后台设置分组里；进程内用互斥锁串行化“选后端 + 预占字节 + 保存”，
+ * 不显示在后台设置分组里；使用 Redis 租约和本地互斥锁串行化“选后端 + 预占字节 + 保存”，
  * 上传网络请求本身不持锁。首次使用某个后端时用 ListObjectsV2 校准已有用量。
  */
 import { randomBytes } from 'node:crypto';
@@ -65,7 +66,7 @@ async function withLock<T>(task: () => Promise<T>): Promise<T> {
   });
   await previous;
   try {
-    return await task();
+    return await withLease('storage:rotation', task, true);
   } finally {
     release();
   }
@@ -94,24 +95,17 @@ function normalizeState(raw: unknown): RotationState {
 async function loadState(): Promise<RotationState> {
   const db = getDb();
   if (!db) return memoryState;
-  try {
-    const row = await db.config.findUnique({ where: { key: STATE_KEY }, select: { value: true } });
-    if (!row?.value) {
-      // 行被删除（后台重置 / 首次使用）时清掉进程内旧状态，避免把旧游标/冷却写回去
-      memoryState = { version: 1, cursor: 0, backends: {} };
-      return memoryState;
-    }
-    memoryState = normalizeState(JSON.parse(row.value));
-  } catch {
-    /* 读取失败就沿用内存状态 */
-  }
-  return memoryState;
+  const row = await db.config.findUnique({ where: { key: STATE_KEY }, select: { value: true } });
+  // Never overwrite another instance's reservations with stale state after a DB error.
+  return normalizeState(row?.value ? JSON.parse(row.value) : null);
 }
 
 async function saveState(state: RotationState): Promise<void> {
-  memoryState = state;
   const db = getDb();
-  if (!db) return;
+  if (!db) {
+    memoryState = state;
+    return;
+  }
   try {
     const value = JSON.stringify(state);
     await db.config.upsert({
@@ -126,6 +120,7 @@ async function saveState(state: RotationState): Promise<void> {
     });
   } catch (error) {
     console.warn('[storage] 保存用量状态失败', error);
+    throw error;
   }
 }
 
@@ -298,7 +293,13 @@ export async function storeImageWithConfig(
   const maxAttempts = cfg.backends.length;
 
   for (let attempt = 0; attempt < maxAttempts; attempt += 1) {
-    const reservation = await reserve(input.buffer.length, ext, now, tried, cfg);
+    let reservation: Reservation | null;
+    try {
+      reservation = await reserve(input.buffer.length, ext, now, tried, cfg);
+    } catch {
+      lastError = '暂时无法预占 S3 存储用量';
+      break;
+    }
     if (!reservation) break;
     tried.add(reservation.backend.id);
 
@@ -319,7 +320,12 @@ export async function storeImageWithConfig(
 
     lastError = result.message || 'S3 上传失败';
     console.warn(`[storage] S3 ${reservation.backend.id} 上传失败: ${lastError}`);
-    await refund(reservation.backend.id, reservation.reservedBytes, Boolean(result.full));
+    try {
+      await refund(reservation.backend.id, reservation.reservedBytes, Boolean(result.full));
+    } catch {
+      console.warn('[storage] 无法退回 S3 预占用量', reservation.backend.id);
+      break;
+    }
   }
 
   if (!cfg.fallbackLocal) {
@@ -341,8 +347,5 @@ export async function storeImageWithConfig(
 
 /** 读取当前用量状态的只读快照（后台/测试展示用）。 */
 export async function storageUsageSnapshot(): Promise<RotationState> {
-  return withLock(async () => {
-    const state = await loadState();
-    return JSON.parse(JSON.stringify(state)) as RotationState;
-  });
+  return structuredClone(await loadState());
 }

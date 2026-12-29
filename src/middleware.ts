@@ -1,3 +1,4 @@
+import { trafficLimit } from '@/lib/auth/limits';
 import { getPublicConfig } from '@/lib/api/endpoints';
 import { getSession } from '@/lib/auth/context';
 import { isAdmin } from '@/lib/auth/session';
@@ -62,6 +63,14 @@ export const onRequest = defineMiddleware(async (context, next) => {
     }
     return response;
   };
+
+  // Localized requests re-enter middleware after rewriting to the default path.
+  const exempt = /^\/(?:_astro|uploads|api\/(?:thumb|pay|health))(?:\/|$)/.test(bare);
+  if (!context.locals.trafficChecked && !exempt && !context.isPrerendered) {
+    context.locals.trafficChecked = true;
+    const limited = await trafficLimit(context.clientAddress, locale);
+    if (limited) return limited;
+  }
 
   // 预置 device_id（与旧版中间件行为一致）
   // 公开抓取文件不需要访客标识，保留维护模式和安全响应头检查。
