@@ -81,17 +81,17 @@ export function AlbumActions({ id, album, index, update, reload }: Props) {
           accessibilityLabel={label}
           rippleColor="#ffffff20"
           style={{
-            minHeight: 52,
+            minHeight: 48,
             borderRadius: 28,
             overflow: "hidden",
             alignItems: "center",
             justifyContent: "center",
-            gap: 2,
+            gap: 1,
           }}
           onPress={onPress}
         >
-          <View style={{ alignItems: "center", gap: 2 }}>
-            <Icon name={icon} color={selected ? pink : "#eadddf"} size={22} />
+          <View style={{ alignItems: "center", gap: 1 }}>
+            <Icon name={icon} color={selected ? pink : "#eadddf"} size={20} />
             <Text style={{ color: selected ? pink : "#eadddf", fontSize: 12 }}>
               {label}
             </Text>
@@ -102,7 +102,7 @@ export function AlbumActions({ id, album, index, update, reload }: Props) {
   }
   if (legacy)
     return (
-      <View style={[ui.row, { marginVertical: 6 }]}>
+      <View style={[ui.row, { marginVertical: 0, gap: 4 }]}>
         {action("message-text-outline", "详情与评论", () =>
           router.push("/website?page=article&id=" + id),
         )}
@@ -132,7 +132,7 @@ export function AlbumActions({ id, album, index, update, reload }: Props) {
           onPress={() => show(true)}
         />
       )}
-      <View style={[ui.row, { marginVertical: 6 }]}>
+      <View style={[ui.row, { marginVertical: 0, gap: 4 }]}>
         {action(
           album.liked ? "heart" : "heart-outline",
           album.likes ? String(album.likes) : "点赞",

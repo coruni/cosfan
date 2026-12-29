@@ -52,7 +52,7 @@ export default function Library() {
   const [tab, setTab] = useState(account?.user ? "收藏" : "本机");
   return (
     <Page title="我的收藏" back={false} scroll={false}>
-      <View style={{ padding: 16 }}>
+      <View style={{ paddingHorizontal: 12, paddingVertical: 8 }}>
         <Segments
           labels={Object.keys(sections)}
           active={tab}

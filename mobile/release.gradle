@@ -1,0 +1,10 @@
+// The APK is signed separately, outside Gradle, using the private release key.
+beforeProject { project ->
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.androidComponents.finalizeDsl { android ->
+                android.buildTypes.release.signingConfig = null
+            }
+        }
+    }
+}

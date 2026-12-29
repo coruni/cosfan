@@ -31,7 +31,7 @@ const Tile = memo(function Tile({
     <View
       style={{
         width: "48.6%",
-        marginBottom: 14,
+        marginBottom: 9,
         overflow: "hidden",
         borderRadius: 26,
       }}
@@ -69,7 +69,7 @@ const Tile = memo(function Tile({
             </PaperButton>
           )}
         </View>
-        <View style={{ paddingHorizontal: 12, paddingBottom: 14 }}>
+        <View style={{ paddingHorizontal: 10, paddingBottom: 9 }}>
           <Text numberOfLines={2} style={s.title}>
             {item.title}
           </Text>
@@ -84,7 +84,7 @@ const Tile = memo(function Tile({
         icon={saved ? "bookmark" : "bookmark-outline"}
         iconColor={saved ? "#ffb0c8" : "white"}
         containerColor="#121015a8"
-        size={22}
+        size={19}
         style={{
           position: "absolute",
           right: 2,
@@ -200,7 +200,7 @@ function GalleryGrid({
   }
   return (
     <SafeAreaView
-      style={{ flex: 1, paddingHorizontal: 16 }}
+      style={{ flex: 1, paddingHorizontal: 12 }}
       edges={offline ? [] : ["top", "left", "right"]}
     >
       {!local && (
@@ -213,7 +213,7 @@ function GalleryGrid({
                 accessibilityLabel="会员中心"
                 icon="crown-outline"
                 iconColor="#ffcf90"
-                size={26}
+                size={22}
                 onPress={() => router.push("/vip")}
               />
             }
@@ -226,9 +226,15 @@ function GalleryGrid({
             returnKeyType="search"
             onClearIconPress={() => reset(tab, "")}
             onSubmitEditing={() => reset(tab, text.trim())}
-            style={{ marginBottom: 14, borderRadius: 32, overflow: "hidden" }}
+            inputStyle={{ minHeight: 44, fontSize: 15, paddingVertical: 0 }}
+            style={{
+              minHeight: 44,
+              marginBottom: 9,
+              borderRadius: 32,
+              overflow: "hidden",
+            }}
           />
-          <View style={{ marginBottom: 14 }}>
+          <View style={{ marginBottom: 9 }}>
             <Segments
               labels={["最新", "热门"]}
               active={tab}
@@ -288,13 +294,13 @@ function GalleryGrid({
   );
 }
 const s = StyleSheet.create({
-  meta: { color: "#a5a6b4", marginTop: 5, fontSize: 13 },
+  meta: { color: "#a5a6b4", marginTop: 3, fontSize: 13 },
   title: {
     fontWeight: "600",
     color: "#f5f4fa",
     fontSize: 15,
     lineHeight: 21,
-    marginTop: 8,
+    marginTop: 6,
   },
   cover: {
     aspectRatio: 0.75,

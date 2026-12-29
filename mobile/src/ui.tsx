@@ -23,16 +23,16 @@ import { request, RequestError } from "./api";
 export const pink = "#ffb0c8";
 export const ui = StyleSheet.create({
   screen: { flex: 1, backgroundColor: "#151216" },
-  body: { padding: 18, gap: 14, paddingBottom: 40 },
+  body: { padding: 14, gap: 10, paddingBottom: 24 },
   row: { flexDirection: "row", alignItems: "center", gap: 12 },
   title: { fontSize: 23, fontWeight: "800", color: "#faf9ff" },
   label: { fontSize: 16, fontWeight: "600", color: "#f7f6fa" },
   muted: { color: "#d0c2c8", fontSize: 14, lineHeight: 21 },
   box: {
     backgroundColor: "#241f24",
-    padding: 16,
-    borderRadius: 28,
-    gap: 12,
+    padding: 12,
+    borderRadius: 24,
+    gap: 8,
     overflow: "hidden",
   },
   link: { fontWeight: "600", color: pink, fontSize: 15, paddingVertical: 6 },
@@ -98,7 +98,8 @@ export function Header({
       statusBarHeight={0}
       style={{
         backgroundColor: "transparent",
-        paddingHorizontal: back ? 4 : 12,
+        height: 50,
+        paddingHorizontal: back ? 2 : 8,
       }}
     >
       {back && (
@@ -112,7 +113,7 @@ export function Header({
       <Appbar.Content
         title={title}
         titleStyle={{
-          fontSize: back ? 20 : 27,
+          fontSize: back ? 18 : 23,
           fontWeight: back ? "600" : "800",
         }}
       />
@@ -178,8 +179,8 @@ export function Button({
         loading={busy}
         onPress={onPress}
         style={{ borderRadius: 32, overflow: "hidden" }}
-        contentStyle={{ minHeight: 50 }}
-        labelStyle={{ fontSize: 15, fontWeight: "600" }}
+        contentStyle={{ minHeight: 40 }}
+        labelStyle={{ fontSize: 14, marginVertical: 8, fontWeight: "600" }}
       >
         {text}
       </PaperButton>
@@ -193,6 +194,7 @@ export function Field({
 }: React.ComponentProps<typeof TextInput>) {
   return (
     <TextInput
+      dense
       mode="outlined"
       autoCapitalize="none"
       autoCorrect={false}
@@ -222,7 +224,8 @@ export function Row({
         titleNumberOfLines={2}
         onPress={onPress}
         style={{
-          minHeight: 56,
+          minHeight: 48,
+          paddingVertical: 4,
           justifyContent: "center",
           paddingRight: 0,
           borderRadius: 26,
@@ -269,10 +272,11 @@ export function Segments({
               minWidth: 0,
               backgroundColor: active === t ? "#613848" : "#241f24",
             }}
-            contentStyle={{ minHeight: 48 }}
+            contentStyle={{ minHeight: 36 }}
             labelStyle={{
               fontSize: 14,
               marginHorizontal: 2,
+              marginVertical: 7,
               fontWeight: active === t ? "700" : "500",
             }}
           >

@@ -1,6 +1,6 @@
 import { Tabs } from "expo-router";
 import { type ComponentProps } from "react";
-import { Pressable } from "react-native";
+import { Pressable, View } from "react-native";
 import { BottomNavigation } from "react-native-paper";
 import { useSession } from "../../session";
 const tabs = {
@@ -41,7 +41,9 @@ function NavigationBar({ state, emitter, navigateToTab, insets }: BarProps) {
           accessibilityRole={tab.accessibilityRole}
           accessibilityState={tab.accessibilityState}
         >
-          {tab.children}
+          <View pointerEvents="none" style={{ marginVertical: -8 }}>
+            {tab.children}
+          </View>
         </Pressable>
       )}
       style={{

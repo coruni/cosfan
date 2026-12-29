@@ -345,6 +345,7 @@ function Reader() {
                 images?.length ? (
                   <Button
                     mode="contained-tonal"
+                    labelStyle={{ marginVertical: 6, fontSize: 13 }}
                     compact
                     accessibilityLabel="跳转到指定图片"
                     onPress={() => setPage("")}
@@ -406,7 +407,7 @@ const s = StyleSheet.create({
     backgroundColor: "#161215df",
     borderRadius: 32,
     marginHorizontal: 6,
-    marginVertical: 4,
+    marginVertical: 2,
     left: 0,
     right: 0,
     paddingHorizontal: 6,
