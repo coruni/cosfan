@@ -1,4 +1,5 @@
-import { Panel , Page, ui, Footer, useAction, useList } from "../ui";
+import { LinkButton, Panel, Page, ui, Footer, useAction, useList } from "../ui";
+
 import { Text, FlatList } from "react-native";
 import { useLocalSearchParams } from "expo-router";
 import { request } from "../api";
@@ -57,13 +58,9 @@ export default function Records() {
       scroll={false}
       right={
         route === "messages" ? (
-          <Text style={ui.link} onPress={() => act("readAll")}>
-            全部已读
-          </Text>
+          <LinkButton onPress={() => act("readAll")}>全部已读</LinkButton>
         ) : route === "invites" ? (
-          <Text style={ui.link} onPress={() => act("invite")}>
-            生成邀请码
-          </Text>
+          <LinkButton onPress={() => act("invite")}>生成邀请码</LinkButton>
         ) : undefined
       }
     >
@@ -102,14 +99,12 @@ export default function Records() {
               </Text>
             )}
             {i.isRead === false && (
-              <Text style={ui.link} onPress={() => act("read", i.id)}>
+              <LinkButton onPress={() => act("read", i.id)}>
                 标为已读
-              </Text>
+              </LinkButton>
             )}
             {route === "activities" && (
-              <Text style={ui.link} onPress={() => act("claim", i.id)}>
-                领取
-              </Text>
+              <LinkButton onPress={() => act("claim", i.id)}>领取</LinkButton>
             )}
             {i.code &&
               (i.usedAt ? (

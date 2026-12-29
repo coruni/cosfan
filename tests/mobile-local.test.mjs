@@ -40,6 +40,8 @@ test(
       return data;
     }
     let id;
+    const original = "/uploads/" + username + ".jpg";
+    const blurred = "https://example.invalid/" + username + "-blur.jpg";
     try {
       assert.equal((await call("account")).user, null);
       for (const path of [
@@ -84,6 +86,18 @@ test(
         "insert into article_images(article_id,url,sort) select $1,'/uploads/test-'||i||'.jpg',i from generate_series(1,80) i",
         [id],
       );
+      await db.query(
+        "update article_images set url=$1 where article_id=$2 and sort=1",
+        [original, id],
+      );
+      await db.query("update articles set cover=$1 where id=$2", [
+        original,
+        id,
+      ]);
+      await db.query(
+        "with asset as (insert into media_assets(url,exposure,updated_at) values ($1,'PARTIAL',now()) returning id) insert into media_assets(url,is_baked,baked_from_id,updated_at) select $2,true,id,now() from asset",
+        [original, blurred],
+      );
       const preview = await call("gallery?id=" + id);
       assert.equal(preview.locked, true);
       assert.ok(preview.images.length < 80);
@@ -105,9 +119,35 @@ test(
         assert.equal((await call(list)).items[0].id, id);
       }
       assert.equal((await call("history")).items[0].id, id);
+      for (const nsfwView of [false, true, false]) {
+        await call("sensitive", { nsfwView });
+        assert.equal((await call("account")).prefs.nsfwView, nsfwView);
+        const photo = (await call("gallery?id=" + id)).images[0];
+        assert.equal(photo.src.split("?")[0], nsfwView ? original : blurred);
+        assert.equal(Boolean(photo.imageId), !nsfwView);
+        for (const path of [
+          "gallery?q=" + username,
+          "history",
+          "favorites",
+          "likes",
+        ]) {
+          const card = (await call(path)).items.find((c) => c.id === id);
+          assert.ok(
+            card &&
+              decodeURIComponent(card.cover).includes(
+                nsfwView ? original : blurred,
+              ),
+            path,
+          );
+        }
+      }
       await call("logout", {});
       await call("orders", null, 401);
     } finally {
+      await db.query("delete from media_assets where url in ($1,$2)", [
+        original,
+        blurred,
+      ]);
       if (id)
         await db.query("delete from articles where id=$1 and title=$2", [
           id,

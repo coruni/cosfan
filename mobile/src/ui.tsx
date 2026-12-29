@@ -37,6 +37,40 @@ export const ui = StyleSheet.create({
   },
   link: { fontWeight: "600", color: pink, fontSize: 15, paddingVertical: 6 },
 });
+// Clip the native Android ripple on a separate, non-flattened parent.
+export function RippleClip({
+  children,
+  radius = 28,
+  flex,
+}: {
+  children: ReactNode;
+  radius?: number;
+  flex?: number;
+}) {
+  return (
+    <View
+      collapsable={false}
+      style={{ borderRadius: radius, overflow: "hidden", flex }}
+    >
+      {children}
+    </View>
+  );
+}
+export function LinkButton({
+  children,
+  onPress,
+}: {
+  children: ReactNode;
+  onPress: () => void;
+}) {
+  return (
+    <RippleClip>
+      <PaperButton compact onPress={onPress} textColor={pink}>
+        {children}
+      </PaperButton>
+    </RippleClip>
+  );
+}
 export function Panel({
   children,
   style,
@@ -137,17 +171,19 @@ export function Button({
   soft?: boolean;
 }) {
   return (
-    <PaperButton
-      mode={soft ? "contained-tonal" : "contained"}
-      disabled={busy}
-      loading={busy}
-      onPress={onPress}
-      style={{ borderRadius: 32, overflow: "hidden" }}
-      contentStyle={{ minHeight: 50 }}
-      labelStyle={{ fontSize: 15, fontWeight: "600" }}
-    >
-      {text}
-    </PaperButton>
+    <RippleClip radius={32}>
+      <PaperButton
+        mode={soft ? "contained-tonal" : "contained"}
+        disabled={busy}
+        loading={busy}
+        onPress={onPress}
+        style={{ borderRadius: 32, overflow: "hidden" }}
+        contentStyle={{ minHeight: 50 }}
+        labelStyle={{ fontSize: 15, fontWeight: "600" }}
+      >
+        {text}
+      </PaperButton>
+    </RippleClip>
   );
 }
 export function Field({
@@ -180,27 +216,31 @@ export function Row({
   icon?: React.ComponentProps<typeof Ionicons>["name"];
 }) {
   return (
-    <List.Item
-      title={title}
-      titleNumberOfLines={2}
-      onPress={onPress}
-      style={{
-        minHeight: 56,
-        justifyContent: "center",
-        paddingRight: 0,
-        borderRadius: 26,
-        overflow: "hidden",
-      }}
-      left={
-        icon ? () => <Ionicons name={icon} size={21} color={pink} /> : undefined
-      }
-      right={() => (
-        <View style={ui.row}>
-          {note && <Text style={ui.muted}>{note}</Text>}
-          <Ionicons name="chevron-forward" size={18} color="#baa7b0" />
-        </View>
-      )}
-    />
+    <RippleClip radius={26}>
+      <List.Item
+        title={title}
+        titleNumberOfLines={2}
+        onPress={onPress}
+        style={{
+          minHeight: 56,
+          justifyContent: "center",
+          paddingRight: 0,
+          borderRadius: 26,
+          overflow: "hidden",
+        }}
+        left={
+          icon
+            ? () => <Ionicons name={icon} size={21} color={pink} />
+            : undefined
+        }
+        right={() => (
+          <View style={ui.row}>
+            {note && <Text style={ui.muted}>{note}</Text>}
+            <Ionicons name="chevron-forward" size={18} color="#baa7b0" />
+          </View>
+        )}
+      />
+    </RippleClip>
   );
 }
 export function Segments({
@@ -215,30 +255,30 @@ export function Segments({
   return (
     <View style={[ui.row, { gap: 6 }]}>
       {labels.map((t) => (
-        <PaperButton
-          key={t}
-          mode={active === t ? "contained-tonal" : "text"}
-          accessibilityRole="tab"
-          accessibilityState={{ selected: active === t }}
-          onPress={() => onSelect(t)}
-          buttonColor={active === t ? "#613848" : "#241f24"}
-          textColor={active === t ? "#ffe1ea" : "#d0c2c8"}
-          style={{
-            borderRadius: 28,
-            overflow: "hidden",
-            flex: 1,
-            minWidth: 0,
-            backgroundColor: active === t ? "#613848" : "#241f24",
-          }}
-          contentStyle={{ minHeight: 48 }}
-          labelStyle={{
-            fontSize: 14,
-            marginHorizontal: 2,
-            fontWeight: active === t ? "700" : "500",
-          }}
-        >
-          {t}
-        </PaperButton>
+        <RippleClip key={t} flex={1}>
+          <PaperButton
+            mode={active === t ? "contained-tonal" : "text"}
+            accessibilityRole="tab"
+            accessibilityState={{ selected: active === t }}
+            onPress={() => onSelect(t)}
+            buttonColor={active === t ? "#613848" : "#241f24"}
+            textColor={active === t ? "#ffe1ea" : "#d0c2c8"}
+            style={{
+              borderRadius: 28,
+              overflow: "hidden",
+              minWidth: 0,
+              backgroundColor: active === t ? "#613848" : "#241f24",
+            }}
+            contentStyle={{ minHeight: 48 }}
+            labelStyle={{
+              fontSize: 14,
+              marginHorizontal: 2,
+              fontWeight: active === t ? "700" : "500",
+            }}
+          >
+            {t}
+          </PaperButton>
+        </RippleClip>
       ))}
     </View>
   );

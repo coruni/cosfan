@@ -28,7 +28,14 @@ const Tile = memo(function Tile({
   const [broken, setBroken] = useState(false);
   const [attempt, retry] = useState(0);
   return (
-    <View style={{ width: "48.6%", marginBottom: 14 }}>
+    <View
+      style={{
+        width: "48.6%",
+        marginBottom: 14,
+        overflow: "hidden",
+        borderRadius: 26,
+      }}
+    >
       <PaperCard
         mode="contained"
         style={{
@@ -46,7 +53,7 @@ const Tile = memo(function Tile({
             key={attempt}
             onError={() => setBroken(true)}
             source={url(item.cover)}
-            recyclingKey={item.id}
+            recyclingKey={item.id + ":" + item.cover}
             cachePolicy="memory-disk"
           />
           {broken && (
@@ -78,7 +85,13 @@ const Tile = memo(function Tile({
         iconColor={saved ? "#ffb0c8" : "white"}
         containerColor="#121015a8"
         size={22}
-        style={{ position: "absolute", right: 2, top: 2 }}
+        style={{
+          position: "absolute",
+          right: 2,
+          top: 2,
+          borderRadius: 24,
+          overflow: "hidden",
+        }}
         onPress={() => toggle(item)}
       />
     </View>

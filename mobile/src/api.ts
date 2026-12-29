@@ -72,12 +72,15 @@ export async function request<T = { message?: string }>(
   signal?.addEventListener("abort", cancel);
   const timeout = setTimeout(cancel, 25000);
   try {
-    const response = await fetch(base + "/api/mobile/" + path, {
+    const endpoint =
+      path === "download-proof" ? "/api/download-proof" : "/api/mobile/" + path;
+    const response = await fetch(base + endpoint, {
       credentials: "include",
       signal: ctrl.signal,
       method: body ? "POST" : "GET",
       headers: {
         Accept: "application/json",
+        "Cache-Control": "no-cache",
         ...(body instanceof FormData
           ? {}
           : { "Content-Type": "application/json" }),

@@ -12,8 +12,8 @@ const Context = createContext<{
   account?: Account;
   legacy?: boolean;
   error: string;
-  refresh: () => Promise<void>;
-}>({ error: "", refresh: async () => {} });
+  refresh: () => Promise<Account | undefined>;
+}>({ error: "", refresh: async () => undefined });
 export const useSession = () => useContext(Context);
 export function Session({ children }: { children: ReactNode }) {
   const [account, setAccount] = useState<Account>();
@@ -28,6 +28,7 @@ export function Session({ children }: { children: ReactNode }) {
         setLegacy(false);
         setAccount(a);
         setError("");
+        return a;
       }
     } catch (e) {
       if (seq.current === n) {

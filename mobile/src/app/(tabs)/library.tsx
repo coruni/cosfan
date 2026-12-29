@@ -33,7 +33,7 @@ function Remote({ path }: { path: string }) {
         >
           <Image
             source={url(item.cover)}
-            recyclingKey={item.id}
+            recyclingKey={item.id + ":" + item.cover}
             style={{ width: 76, height: 92, borderRadius: 21 }}
           />
           <View style={{ flex: 1, gap: 8 }}>

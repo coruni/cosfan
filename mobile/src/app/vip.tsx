@@ -1,4 +1,16 @@
-import { Panel , Page, Button, Row, State, ui, useAction, pink } from "../ui";
+import {
+  LinkButton,
+  RippleClip,
+  Panel,
+  Page,
+  Button,
+  Row,
+  State,
+  ui,
+  useAction,
+  pink,
+} from "../ui";
+
 import { Card, RadioButton } from "react-native-paper";
 import { Site } from "../Site";
 import { useEffect, useState } from "react";
@@ -109,11 +121,7 @@ function NativeScreen() {
   return (
     <Page
       title="会员中心"
-      right={
-        <Text style={ui.link} onPress={refresh}>
-          刷新
-        </Text>
-      }
+      right={<LinkButton onPress={refresh}>刷新</LinkButton>}
     >
       <Panel
         style={[ui.box, { backgroundColor: "#362b25", paddingVertical: 24 }]}
@@ -173,38 +181,44 @@ function NativeScreen() {
           ) : (
             <>
               {account.plans.map((p) => (
-                <Card
-                  key={p.plan}
-                  mode="contained"
-                  style={{
-                    borderRadius: 30,
-                    overflow: "hidden",
-                    backgroundColor: plan === p ? "#51303e" : "#241f24",
-                  }}
-                  onPress={() => select(p.plan)}
-                >
-                  <View
-                    style={[
-                      ui.row,
-                      { paddingHorizontal: 14, paddingVertical: 12 },
-                    ]}
+                <RippleClip key={p.plan} radius={30}>
+                  <Card
+                    mode="contained"
+                    style={{
+                      borderRadius: 30,
+                      overflow: "hidden",
+                      backgroundColor: plan === p ? "#51303e" : "#241f24",
+                    }}
+                    onPress={() => select(p.plan)}
                   >
-                    <RadioButton.Android
-                      value={p.plan}
-                      status={plan === p ? "checked" : "unchecked"}
-                      onPress={() => select(p.plan)}
-                    />
-                    <Text style={[ui.label, { flex: 1 }]}>{plans[p.plan]}</Text>
-                    <Text
+                    <View
                       style={[
-                        ui.title,
-                        { color: plan === p ? pink : "white", marginRight: 6 },
+                        ui.row,
+                        { paddingHorizontal: 14, paddingVertical: 12 },
                       ]}
                     >
-                      ¥{p.price}
-                    </Text>
-                  </View>
-                </Card>
+                      <RadioButton.Android
+                        value={p.plan}
+                        status={plan === p ? "checked" : "unchecked"}
+                        onPress={() => select(p.plan)}
+                      />
+                      <Text style={[ui.label, { flex: 1 }]}>
+                        {plans[p.plan]}
+                      </Text>
+                      <Text
+                        style={[
+                          ui.title,
+                          {
+                            color: plan === p ? pink : "white",
+                            marginRight: 6,
+                          },
+                        ]}
+                      >
+                        ¥{p.price}
+                      </Text>
+                    </View>
+                  </Card>
+                </RippleClip>
               ))}
               {!user ? (
                 <Button

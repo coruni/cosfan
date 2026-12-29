@@ -5,7 +5,7 @@ import { router } from "expo-router";
 import Icon from "@expo/vector-icons/MaterialCommunityIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "./session";
-import { ui, pink, Button, Row, useAction } from "./ui";
+import { RippleClip, ui, pink, Button, Row, useAction } from "./ui";
 import { type AlbumData, request, url } from "./api";
 type Props = {
   id: string;
@@ -76,27 +76,28 @@ export function AlbumActions({ id, album, index, update, reload }: Props) {
     selected = false,
   ) {
     return (
-      <TouchableRipple
-        accessibilityLabel={label}
-        rippleColor="#ffffff20"
-        style={{
-          minHeight: 52,
-          borderRadius: 28,
-          overflow: "hidden",
-          flex: 1,
-          alignItems: "center",
-          justifyContent: "center",
-          gap: 2,
-        }}
-        onPress={onPress}
-      >
-        <View style={{ alignItems: "center", gap: 2 }}>
-          <Icon name={icon} color={selected ? pink : "#eadddf"} size={22} />
-          <Text style={{ color: selected ? pink : "#eadddf", fontSize: 12 }}>
-            {label}
-          </Text>
-        </View>
-      </TouchableRipple>
+      <RippleClip flex={1}>
+        <TouchableRipple
+          accessibilityLabel={label}
+          rippleColor="#ffffff20"
+          style={{
+            minHeight: 52,
+            borderRadius: 28,
+            overflow: "hidden",
+            alignItems: "center",
+            justifyContent: "center",
+            gap: 2,
+          }}
+          onPress={onPress}
+        >
+          <View style={{ alignItems: "center", gap: 2 }}>
+            <Icon name={icon} color={selected ? pink : "#eadddf"} size={22} />
+            <Text style={{ color: selected ? pink : "#eadddf", fontSize: 12 }}>
+              {label}
+            </Text>
+          </View>
+        </TouchableRipple>
+      </RippleClip>
     );
   }
   if (legacy)

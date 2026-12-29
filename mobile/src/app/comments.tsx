@@ -1,4 +1,15 @@
-import { Panel , Page, Button, Field, Footer, ui, useList, useAction } from "../ui";
+import {
+  LinkButton,
+  Panel,
+  Page,
+  Button,
+  Field,
+  Footer,
+  ui,
+  useList,
+  useAction,
+} from "../ui";
+
 import { useState } from "react";
 import { View, Text, FlatList } from "react-native";
 import { router, useLocalSearchParams } from "expo-router";
@@ -26,9 +37,7 @@ export default function Comments() {
           {c.content}
         </Text>
         <View style={ui.row}>
-          <Text style={ui.link} onPress={() => reply(c)}>
-            回复
-          </Text>
+          <LinkButton onPress={() => reply(c)}>回复</LinkButton>
           <Text
             style={ui.muted}
             onPress={() => router.push("/report?target=comment&id=" + c.id)}
@@ -57,9 +66,9 @@ export default function Comments() {
       />
       <Panel style={ui.box}>
         {parent && (
-          <Text style={ui.link} onPress={() => reply(undefined)}>
+          <LinkButton onPress={() => reply(undefined)}>
             回复 {who(parent)} · 取消
-          </Text>
+          </LinkButton>
         )}
         {account?.user ? (
           <View style={ui.row}>

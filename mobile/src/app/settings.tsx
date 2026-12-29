@@ -1,5 +1,5 @@
 import { launchImageLibraryAsync } from "expo-image-picker";
-import { Panel , Page, Field, Button, Row, ui, useAction } from "../ui";
+import { Panel, Page, Field, Button, Row, ui, useAction } from "../ui";
 import { Site } from "../Site";
 import { Switch } from "react-native-paper";
 import { useState } from "react";
@@ -25,7 +25,7 @@ function NativeScreen() {
   const [nickname, setName] = useState(u?.nickname || ""),
     [bio, setBio] = useState(u?.description || ""),
     [avatar, setAvatar] = useState(u?.avatar || "");
-  const [prefs, setPrefs] = useState(account?.prefs || {});
+  const prefs = account?.prefs || {};
   const { run, busy, feedback } = useAction();
   const [password, setPassword] = useState<Record<string, string>>({});
   function choosePhoto() {
@@ -105,10 +105,11 @@ function NativeScreen() {
                       const next = { ...prefs, [key]: value };
                       await request(
                         key === "nsfwView" ? "sensitive" : "notifications",
-                        next,
+                        key === "nsfwView" ? { nsfwView: value } : next,
                       );
-                      setPrefs(next);
-                      await refresh();
+                      const current = await refresh();
+                      if (current?.prefs?.[key] !== value)
+                        throw Error("设置未同步，请刷新账户后重试");
                     })
                   }
                 />

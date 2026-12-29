@@ -1,4 +1,5 @@
-import { Panel , Page, Row, Button, ui, State } from "../../ui";
+import { LinkButton, Panel, Page, Row, Button, ui, State } from "../../ui";
+
 import { Text, View } from "react-native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
@@ -45,9 +46,7 @@ export default function Me() {
       title="我的"
       back={false}
       right={
-        <Text style={ui.link} onPress={() => router.push("/settings")}>
-          设置
-        </Text>
+        <LinkButton onPress={() => router.push("/settings")}>设置</LinkButton>
       }
     >
       {error ? (
@@ -71,9 +70,9 @@ export default function Me() {
               <Text style={ui.title}>{u.nickname || u.username}</Text>
               <Text style={ui.muted}>{u.email || "ID " + u.id}</Text>
             </View>
-            <Text style={ui.link} onPress={() => router.push("/settings")}>
+            <LinkButton onPress={() => router.push("/settings")}>
               编辑
-            </Text>
+            </LinkButton>
           </View>
         ) : (
           <>

@@ -1,4 +1,10 @@
-import { TouchableRipple, ActivityIndicator } from "react-native-paper";
+import {
+  Button,
+  Dialog,
+  Portal,
+  TextInput,
+  ActivityIndicator,
+} from "react-native-paper";
 import { useCallback, useEffect, useRef, useState, memo } from "react";
 import {
   FlatList,
@@ -49,6 +55,18 @@ const Frame = memo(function Frame({
     x = useSharedValue(0),
     y = useSharedValue(0);
   const height = useSharedValue(0);
+  const ratio = useSharedValue(0);
+  function move(next: number, tx: number, ty: number) {
+    "worklet";
+    const h = height.value;
+    const wFit = ratio.value ? Math.min(width, h * ratio.value) : width;
+    const hFit = ratio.value ? Math.min(h, width / ratio.value) : h;
+    const dx = Math.max(0, (wFit * next - width) / 2);
+    const dy = Math.max(0, (hFit * next - h) / 2);
+    x.value = Math.max(-dx, Math.min(dx, tx));
+    y.value = Math.max(-dy, Math.min(dy, ty));
+    scale.value = next;
+  }
   const [loaded, setLoaded] = useState(false);
   const [failed, setFailed] = useState(false);
   const [attempt, setAttempt] = useState(0);
@@ -57,22 +75,34 @@ const Frame = memo(function Frame({
     enabled: active,
     onUpdate: (e) => {
       "worklet";
-      scale.value = Math.max(1, Math.min(5, scale.value * e.scaleChange));
+      const next = Math.max(1, Math.min(5, scale.value * e.scaleChange));
+      const delta = next / scale.value - 1;
+      move(
+        next,
+        x.value + (width / 2 + x.value - e.focalX) * delta,
+        y.value + (height.value / 2 + y.value - e.focalY) * delta,
+      );
     },
     onDeactivate: () => {
       "worklet";
+      if (scale.value < 1.05) move(1, 0, 0);
       scheduleOnRN(onZoom, scale.value > 1);
     },
   });
   const tap = useTapGesture({
     enabled: active,
     numberOfTaps: 2,
+    maxDistance: 8,
+    maxDelay: 240,
+    maxDuration: 230,
     onActivate: (e) => {
       "worklet";
       const next = scale.value > 1 ? 1 : 2.5;
-      scale.value = next;
-      x.value = (width / 2 - e.x) * (next - 1);
-      y.value = (height.value / 2 - e.y) * (next - 1);
+      move(
+        next,
+        (width / 2 - e.x) * (next - 1),
+        (height.value / 2 - e.y) * (next - 1),
+      );
       scheduleOnRN(onZoom, next > 1);
     },
   });
@@ -80,13 +110,13 @@ const Frame = memo(function Frame({
     enabled: zoomed,
     onUpdate: (e) => {
       "worklet";
-      const dx = ((scale.value - 1) * width) / 2,
-        dy = ((scale.value - 1) * height.value) / 2;
-      x.value = Math.max(-dx, Math.min(dx, x.value + e.changeX));
-      y.value = Math.max(-dy, Math.min(dy, y.value + e.changeY));
+      if (e.numberOfPointers === 1)
+        move(scale.value, x.value + e.changeX, y.value + e.changeY);
     },
   });
   const single = useTapGesture({
+    maxDistance: 8,
+    maxDuration: 230,
     enabled: active,
     onActivate: () => {
       "worklet";
@@ -127,7 +157,10 @@ const Frame = memo(function Frame({
               contentFit="contain"
               cachePolicy="memory-disk"
               priority={active ? "high" : "normal"}
-              onLoad={() => setLoaded(true)}
+              onLoad={({ source }) => {
+                ratio.set(source.width / source.height);
+                setLoaded(true);
+              }}
               onError={() => setPreviewError(true)}
             />
             {hd && photo.preview !== photo.src && (
@@ -140,7 +173,8 @@ const Frame = memo(function Frame({
                 priority="high"
                 transition={100}
                 onError={() => setFailed(true)}
-                onLoad={() => {
+                onLoad={({ source }) => {
+                  ratio.set(source.width / source.height);
                   setPreviewError(false);
                   setLoaded(true);
                 }}
@@ -169,7 +203,11 @@ export default function Album() {
   const { account } = useSession();
   return (
     <Reader
-      key={String(account?.user?.id) + "-" + String(account?.user?.isMember)}
+      key={JSON.stringify([
+        account?.user?.id,
+        account?.user?.isMember,
+        account?.prefs?.nsfwView,
+      ])}
     />
   );
 }
@@ -182,9 +220,13 @@ function Reader() {
   const [index, setIndex] = useState(0);
   const [hd, setHd] = useState(-1);
   const [immersive, setImmersive] = useState(false);
-  const toggle = useCallback(() => setImmersive((v) => !v), []);
+  const swiping = useRef(false);
+  const toggle = useCallback(() => {
+    if (!swiping.current) setImmersive((v) => !v);
+  }, []);
   const [zoom, setZoom] = useState(false);
-  const strip = useRef<FlatList<Photo>>(null);
+  const [page, setPage] = useState<string | null>(null);
+  const previous = useRef(0);
   const list = useRef<FlatList<Photo>>(null);
   const images = album?.images;
   useEffect(() => {
@@ -201,162 +243,183 @@ function Reader() {
   }, [id, retry]);
   useEffect(() => {
     if (!images?.length) return;
-    strip.current?.scrollToIndex({ index, viewPosition: 0.5, animated: false });
+    const direction = index < previous.current ? -1 : 1;
+    previous.current = index;
     const timer = setTimeout(() => {
       setHd(index);
-      const next = images[index + 2];
+      const next = images[index + 2 * direction];
       if (next) void Image.prefetch(url(next.preview), "disk").catch(() => {});
-    }, 260);
+    }, 180);
     return () => clearTimeout(timer);
   }, [index, images]);
-  function jump(i: number) {
+  const valid =
+    !!images &&
+    Number(page) >= 1 &&
+    Number(page) <= images.length &&
+    Number.isInteger(Number(page));
+  function jump() {
+    if (!valid) return;
+    const i = Number(page) - 1;
+    setPage(null);
     setZoom(false);
     setIndex(i);
     list.current?.scrollToIndex({ index: i, animated: false });
   }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#08090b" }}>
-      {!immersive && (
-        <Header
-          title={album?.title || "图集"}
-          right={
-            <Text style={s.count}>
-              {images?.length ? index + 1 + " / " + images.length : ""}
+      <View style={{ flex: 1 }}>
+        {!images ? (
+          error ? (
+            <Text
+              style={s.action}
+              onPress={() => {
+                setError(false);
+                setRetry((n) => n + 1);
+              }}
+            >
+              图集暂不可用 · 重试
             </Text>
-          }
-        />
-      )}
-      {!images ? (
-        error ? (
-          <Text
-            style={s.action}
-            onPress={() => {
-              setError(false);
-              setRetry((n) => n + 1);
-            }}
-          >
-            图集暂不可用 · 重试
-          </Text>
+          ) : (
+            <ActivityIndicator />
+          )
+        ) : !images.length ? (
+          <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
+            <Text style={ui.title}>会员专享图集</Text>
+          </View>
         ) : (
-          <ActivityIndicator />
-        )
-      ) : !images.length ? (
-        <View style={{ flex: 1, justifyContent: "center", padding: 24 }}>
-          <Text style={ui.title}>会员专享图集</Text>
-        </View>
-      ) : (
-        <>
-          <FlatList
-            key={width}
-            ref={list}
-            data={images}
-            keyExtractor={(_, i) => String(i)}
-            horizontal
-            pagingEnabled
-            scrollEnabled={!zoom}
-            showsHorizontalScrollIndicator={false}
-            initialScrollIndex={index}
-            initialNumToRender={1}
-            windowSize={3}
-            maxToRenderPerBatch={2}
-            getItemLayout={(_, i) => ({
-              length: width,
-              offset: i * width,
-              index: i,
-            })}
-            onMomentumScrollEnd={(e) =>
-              setIndex(
-                Math.max(
-                  0,
-                  Math.min(
-                    images.length - 1,
-                    Math.round(e.nativeEvent.contentOffset.x / width),
-                  ),
-                ),
-              )
-            }
-            renderItem={({ item, index: i }) => (
-              <Frame
-                photo={item}
-                width={width}
-                active={i === index}
-                hd={i === index && hd === i}
-                zoomed={zoom && i === index}
-                onZoom={setZoom}
-                onToggle={toggle}
-              />
-            )}
-          />
-          {zoom && !immersive && (
-            <Text style={s.action} onPress={() => setZoom(false)}>
-              还原大小
-            </Text>
-          )}
-          {!immersive && (
+          <>
             <FlatList
-              ref={strip}
-              initialScrollIndex={index}
-              style={{ flexGrow: 0, height: 78 }}
+              key={width}
+              ref={list}
               data={images}
+              keyExtractor={(item, i) => i + ":" + item.src}
               horizontal
-              initialNumToRender={5}
-              maxToRenderPerBatch={3}
+              onTouchStart={() => {
+                swiping.current = false;
+              }}
+              onScrollBeginDrag={() => {
+                swiping.current = true;
+              }}
+              pagingEnabled
+              scrollEnabled={!zoom}
+              showsHorizontalScrollIndicator={false}
+              initialScrollIndex={index}
+              initialNumToRender={1}
               windowSize={3}
-              keyExtractor={(_, i) => String(i)}
+              maxToRenderPerBatch={2}
               getItemLayout={(_, i) => ({
-                length: 60,
-                offset: 60 * i,
+                length: width,
+                offset: i * width,
                 index: i,
               })}
+              onMomentumScrollEnd={(e) =>
+                setIndex(
+                  Math.max(
+                    0,
+                    Math.min(
+                      images.length - 1,
+                      Math.round(e.nativeEvent.contentOffset.x / width),
+                    ),
+                  ),
+                )
+              }
               renderItem={({ item, index: i }) => (
-                <TouchableRipple
-                  onPress={() => jump(i)}
-                  style={{
-                    width: 54,
-                    marginRight: 6,
-                    height: 70,
-                    borderRadius: 18,
-                    overflow: "hidden",
-                  }}
-                >
-                  <Image
-                    source={url(item.thumb)}
-                    priority="low"
-                    recyclingKey={item.thumb}
-                    cachePolicy="memory-disk"
-                    style={[s.thumb, i === index && { borderColor: "#ffb0c8" }]}
-                  />
-                </TouchableRipple>
+                <Frame
+                  photo={item}
+                  width={width}
+                  active={i === index}
+                  hd={i === index && hd === i}
+                  zoomed={zoom && i === index}
+                  onZoom={setZoom}
+                  onToggle={toggle}
+                />
               )}
             />
-          )}
-        </>
-      )}
-      {album && !zoom && !immersive && (
-        <AlbumActions
-          id={id}
-          album={album}
-          index={index}
-          update={setAlbum}
-          reload={() => setRetry((n) => n + 1)}
-        />
-      )}
+          </>
+        )}
+        {!immersive && (
+          <View style={[s.bar, { top: 0 }]}>
+            <Header
+              title={album?.title || "图集"}
+              right={
+                images?.length ? (
+                  <Button
+                    mode="contained-tonal"
+                    compact
+                    accessibilityLabel="跳转到指定图片"
+                    onPress={() => setPage("")}
+                  >
+                    {index + 1} / {images.length}
+                  </Button>
+                ) : undefined
+              }
+            />
+          </View>
+        )}
+        {zoom && !immersive && (
+          <Button
+            style={[s.bar, { bottom: 12, alignSelf: "center" }]}
+            onPress={() => setZoom(false)}
+          >
+            还原大小
+          </Button>
+        )}
+        <Portal>
+          <Dialog visible={page !== null} onDismiss={() => setPage(null)}>
+            <Dialog.Title>跳转到第几张？</Dialog.Title>
+            <Dialog.Content>
+              <TextInput
+                mode="outlined"
+                label={`1 – ${images?.length ?? 0}`}
+                value={page ?? ""}
+                keyboardType="number-pad"
+                onChangeText={setPage}
+                onSubmitEditing={jump}
+              />
+            </Dialog.Content>
+            <Dialog.Actions>
+              <Button onPress={() => setPage(null)}>取消</Button>
+              <Button disabled={!valid} onPress={jump}>
+                跳转
+              </Button>
+            </Dialog.Actions>
+          </Dialog>
+        </Portal>
+        {album && !zoom && !immersive && (
+          <View style={[s.bar, { bottom: 0 }]}>
+            <AlbumActions
+              id={id}
+              album={album}
+              index={index}
+              update={setAlbum}
+              reload={() => setRetry((n) => n + 1)}
+            />
+          </View>
+        )}
+      </View>
     </SafeAreaView>
   );
 }
 const s = StyleSheet.create({
-  count: { color: "#b7b8c2", marginLeft: 12, fontVariant: ["tabular-nums"] },
+  bar: {
+    position: "absolute",
+    backgroundColor: "#161215df",
+    borderRadius: 32,
+    marginHorizontal: 6,
+    marginVertical: 4,
+    left: 0,
+    right: 0,
+    paddingHorizontal: 6,
+  },
   action: {
+    backgroundColor: "#20171bee",
+    borderRadius: 28,
+    position: "absolute",
+    top: "55%",
+    alignSelf: "center",
     color: "#ffabc0",
     padding: 16,
     textAlign: "center",
     fontWeight: "600",
-  },
-  thumb: {
-    width: 54,
-    height: 70,
-    borderWidth: 2,
-    borderColor: "transparent",
-    borderRadius: 18,
   },
 });
