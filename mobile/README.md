@@ -26,3 +26,22 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 $env:TEST_MOBILE_LOCAL='1'
 node --env-file=.env --test tests/mobile-local.test.mjs
 ~~~
+
+## ARM64 正式签名包
+
+已创建密钥的电脑在 mobile 目录运行以下 PowerShell 7 命令。需要 JDK 17、ANDROID_HOME 和 Android Build Tools 36.0.0。release.gradle 移除模板默认的调试签名，最终 APK 由 sign-release.ps1 单独签名。
+
+~~~powershell
+$env:EXPO_PUBLIC_API_URL='https://www.foode.cc'
+$env:NODE_ENV='production'
+Push-Location android
+try {
+  ./gradlew.bat :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=arm64-v8a -I ../release.gradle
+  if ($LASTEXITCODE) { throw 'Release build failed' }
+} finally {
+  Pop-Location
+}
+./sign-release.ps1
+~~~
+
+输出位于 dist/apk/Foode-arm64-release.apk。升级必须沿用同一证书。密钥位于当前用户的 .android/foode-release/foode.p12，密码由 Windows DPAPI 保护。迁移电脑之前应将密钥与可恢复的密码安全备份到密码管理器，单独复制 password.dpapi 无法跨 Windows 账户恢复。仅首次创建全新应用签名时使用 -Initialize。

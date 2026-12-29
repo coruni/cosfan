@@ -8,3 +8,18 @@ beforeProject { project ->
         }
     }
 }
+
+beforeProject { p ->
+    if (p.path == ':app' && System.getProperty('os.name').startsWith('Windows')) {
+        p.tasks.matching { it.name == 'generateAutolinkingNewArchitectureFiles' }.configureEach {
+            doLast('compactReleasePaths') {
+                def file = p.layout.buildDirectory.file('generated/autolinking/src/main/jni/Android-autolinking.cmake').get().asFile
+                def cmake = file.text
+                ['rnreanimated','rnasyncstorage','safeareacontext','rnscreens','RNCWebViewSpec','rnworklets','rngesturehandler'].eachWithIndex { name, i ->
+                    cmake = cmake.replace(name + '_autolinked_build', 'm' + i)
+                }
+                if (file.text != cmake) file.text = cmake
+            }
+        }
+    }
+}
