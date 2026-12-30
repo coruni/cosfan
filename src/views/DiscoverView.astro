@@ -109,7 +109,7 @@ const jsonLd = breadcrumbJsonLd([
       ) : (
         <>
           <ArticleGrid articles={articles.data} {locale} {t} priority />
-          <Pagination
+          <div data-feed-pages><Pagination
             class="mt-8"
             page={page}
             totalPages={totalPages}
@@ -121,9 +121,11 @@ const jsonLd = breadcrumbJsonLd([
             }
             {t}
             caption={t('pagination.pageInfo', { page, total: totalPages })}
-          />
+          /></div>
         </>
       )
     }
   </div>
 </MainLayout>
+
+<script>import "@/scripts/more-grid";</script>

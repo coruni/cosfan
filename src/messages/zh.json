@@ -209,6 +209,7 @@
     "empty": "暂无内容",
     "emptyHint": "站点还没有发布内容，稍后再来看看",
     "siteDescription": "专业的Cosplay图集展示平台，汇聚海量优质Cosplay作品",
+    "continueBrowsing": "继续浏览",
     "spotlight": "今日焦点",
     "hotRanking": "人气榜单",
     "hotRankingHint": "按浏览量",
@@ -223,7 +224,7 @@
     "sets": "{count} 套",
     "views": "{count} 浏览",
     "images": "{count} 张",
-    "spotlightDesc": "浏览量最高的图集"
+    "spotlightDesc": "每日轮换的热门图集"
   },
   "search": {
     "placeholder": "搜索图集、Coser、作品、角色或别名",
@@ -591,13 +592,19 @@
     "traffic": {
       "title": "访问统计",
       "description": "近 14 天的页面访问趋势，按北京时间统计。",
+      "details": "查看数据明细",
+      "activeReaders": "活跃账号",
+      "readerDefinition": "按网页和 App 的浏览历史统计，每个时段内同一账号只计一次，按北京时间计算。",
+      "today": "今日",
+      "week": "近 7 天",
+      "month": "近 30 天",
       "todayViews": "今日浏览量",
       "todayVisitors": "今日独立浏览器",
       "periodViews": "近 14 天浏览量",
       "date": "日期",
       "views": "浏览量",
       "visitors": "独立浏览器",
-      "notes": "同一浏览器在同一天计一次独立访问。数据从功能启用后开始累计。",
+      "notes": "仅统计前台连续显示满 1.5 秒的页面，过滤已识别的爬虫和预加载。同一页面 30 秒内去重，独立浏览器按天去重。",
       "unavailable": "访问统计暂不可用。"
     },
     "quickActions": {
@@ -942,6 +949,7 @@
       "requireMembership": "需要会员",
       "loadMore": "加载更多",
       "openImage": "查看第 {index} 张图片",
+      "resume": "从第 {page} 张继续",
       "previousImage": "上一张图片",
       "nextImage": "下一张图片",
       "showOriginal": "显示原图",

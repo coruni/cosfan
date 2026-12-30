@@ -97,10 +97,15 @@ export class RedisCache implements CacheDriver {
   }
 
   async quit(): Promise<void> {
+    if (this.#client.status === 'end' || this.#client.status === 'wait') return;
+    // Some servers acknowledge QUIT before closing the socket. Do not let
+    // sharedRedis() reuse the connection while ioredis still reports ready.
+    const ended = new Promise<void>(resolve => this.#client.once('end', resolve));
     try {
       await this.#client.quit();
-    } catch {
+    } finally {
       this.#client.disconnect();
+      await ended;
     }
   }
 

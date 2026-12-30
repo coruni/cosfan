@@ -69,6 +69,8 @@ export default function Records() {
         refreshing={data.busy}
         onRefresh={data.refresh}
         contentContainerStyle={ui.body}
+        onEndReached={data.loadMore}
+        onEndReachedThreshold={0.6}
         ListFooterComponent={<Footer data={data} />}
         renderItem={({ item: i }) => (
           <Panel style={ui.box}>

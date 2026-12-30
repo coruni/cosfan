@@ -1,4 +1,6 @@
 ---
+import {getDb} from '@/lib/db/client';
+import {tasks} from '@/lib/foode';
 /**
  * 个人中心：资料卡 + 会员状态卡 + 浏览历史 / 点赞 / 收藏（?tab= 服务端切换）。
  * 全部服务端渲染，仅在「编辑资料 + 头像裁剪」处使用原生交互脚本。
@@ -52,6 +54,8 @@ const page = intParam(url, 'page', 1);
 const basePath = localizePath('/profile', locale);
 
 const user = session.user;
+const profileDb=getDb();
+const badge=user&&profileDb?await tasks(profileDb,BigInt(user.id)):null;
 const displayName = user?.nickname || user?.username || '';
 
 const seo = ctx.seo({
@@ -125,13 +129,13 @@ const initial = (displayName || user?.username || 'U').trim().charAt(0).toUpperC
                 src={user.avatar}
                 alt={displayName}
                 fallback={displayName}
-                class="size-24 text-2xl"
+                class={"size-24 text-2xl "+(badge?.frame==="gold"?"ring-4 ring-amber-400":badge?.frame==="rose"?"ring-4 ring-rose-400":"")}
                 loading="eager"
               />
 
               <div class="min-w-0 max-w-full flex-1 wrap-anywhere">
                 <div class="mb-2 flex flex-wrap items-center gap-2">
-                  <h1 class="text-2xl font-bold">{displayName}</h1>
+                  <h1 class="text-2xl font-bold">{displayName}</h1>{badge&&<a href={localizePath("/profile/hub",locale)} class="rounded-full bg-muted px-3 py-1 text-xs font-bold">Lv.{badge.level} · {locale==="en"?"Tasks":"任务与关注"}</a>}
                   {isVip && (
                     <Badge class="border-0 bg-gradient-to-r from-amber-500 to-orange-500 text-white">
                       <Icon name="crown" size={12} class="mr-1" />

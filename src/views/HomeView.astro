@@ -1,4 +1,5 @@
 ---
+import {thumbUrl} from '@/lib/media/thumb-url';
 /**
  * 首页：站点门面，只放「最值得先看的」内容。
  *
@@ -17,7 +18,7 @@ import PageNotice from '@/components/common/PageNotice.astro';
 import Avatar from '@/components/ui/Avatar.astro';
 import Button from '@/components/ui/Button.astro';
 import Icon from '@/components/ui/Icon.astro';
-import { getHomeFeed } from '@/lib/api/endpoints';
+import { getBrowseHistory, getHomeFeed } from '@/lib/api/endpoints';
 import { pageContext } from '@/lib/page';
 import { localizePath, withQuery } from '@/lib/i18n';
 import { compactNumber } from '@/lib/format';
@@ -28,7 +29,19 @@ import { pageContainer } from '@/lib/layout';
 const ctx = await pageContext(Astro);
 const { locale, t, session, config } = ctx;
 
-const { spotlight, ranked, latest, cosers, works, stats } = await getHomeFeed(session.auth);
+const [feed, recent] = await Promise.all([
+  getHomeFeed(session.auth),
+  session.user
+    ? getBrowseHistory({ limit: 3 }, session.auth).then(result => result.data).catch(() => [])
+    : [],
+]);
+const { latest, cosers, works, stats } = feed;
+const popular = feed.spotlight ? [feed.spotlight, ...feed.ranked] : [];
+// Keep the top five in order and rotate through the remaining galleries at UTC+8 midnight.
+const pool = popular.length > 6 ? popular.slice(5) : popular;
+const day = Math.floor((Date.now() + 8 * 3600000) / 86400000);
+const spotlight = pool.length ? pool[day % pool.length] : null;
+const ranked = popular.filter(item => item !== spotlight);
 
 const to = (path: string) => localizePath(path, locale);
 const hotListHref = withQuery(to('/discover'), { sort: 'popular' });
@@ -83,20 +96,45 @@ const jsonLd = [
 
     {!session.user?.isMember && <AdSlot type="homepage" {config} />}
 
+    {session.user && (      <a class="font-semibold text-primary" href={to("/profile/hub")}>{locale==="en"?"Daily tasks · Following · For you":"每日任务 · 关注更新 · 猜你喜欢"}</a>)}
+    {recent.length > 0 && (
+      <section aria-labelledby="recent-title" data-recent-key={`gallery-progress:${session.user?.id}`}>
+        <SectionHeader title={t('home.continueBrowsing')} headingId="recent-title" class="mb-2">
+          <Button slot="action" variant="ghost" size="sm" href={to('/profile')}>
+            {t('profile.tabs.history')} <Icon name="arrow-right" size={14} />
+          </Button>
+        </SectionHeader>
+        <div class="flex snap-x gap-3 overflow-x-auto pb-1">
+          {recent.map(item => (
+            <a href={to(`/article/${item.id}`)} data-recent-id={item.id} data-page={Number(item.progress)||0}
+              data-resume={t('component.imageGallery.resume')}
+              class="group flex w-[78%] max-w-sm shrink-0 snap-start items-center gap-3 rounded-xl border bg-card p-2 hover:border-primary/50 sm:w-auto sm:min-w-0 sm:flex-1">
+              {coverOf(item) && <img src={thumbUrl(coverOf(item),320)} alt="" class="h-16 w-12 shrink-0 rounded-md object-cover" decoding="async" />}
+              <div class="min-w-0">
+                <p class="line-clamp-2 text-sm font-medium group-hover:text-primary">{item.title}</p>
+                <span class="text-xs text-muted-foreground" data-recent-note>{item.coser?.name ?? t('home.images', { count: item.imageCount ?? 0 })}</span>
+              </div>
+              <Icon name="arrow-right" size={16} class="mr-1 ml-auto shrink-0 text-primary" />
+            </a>
+          ))}
+        </div>
+      </section>
+    )}
+
     {
       spotlight ? (
         <section
           aria-labelledby="spotlight-title"
           class="grid grid-cols-1 gap-4 lg:grid-cols-[minmax(0,1.95fr)_minmax(0,1fr)]"
         >
-          {/* 焦点图：全站浏览量最高的一篇 */}
+          {/* 今日焦点 */}
           <a
             href={to(`/article/${spotlight.id}`)}
             class="group relative isolate flex min-h-[320px] min-w-0 flex-col justify-end overflow-hidden rounded-xl border border-border bg-muted sm:min-h-[400px]"
           >
             {coverOf(spotlight) && (
               <img
-                src={coverOf(spotlight)}
+                src={thumbUrl(coverOf(spotlight),960)}
                 alt=""
                 class="absolute inset-0 -z-10 h-full w-full object-cover transition-transform duration-500 group-hover:scale-[1.03]"
                 loading="eager"
@@ -168,7 +206,7 @@ const jsonLd = [
                       {index + 1}
                     </span>
                     <img
-                      src={coverOf(item)}
+                      src={thumbUrl(coverOf(item),320)}
                       alt=""
                       class="h-14 w-11 shrink-0 rounded-md bg-muted object-cover"
                       loading="lazy"
@@ -307,3 +345,22 @@ const jsonLd = [
     }
   </div>
 </MainLayout>
+
+<script>
+  import { readProgress } from '@/lib/gallery-progress';
+  function showProgress() {
+    const section = document.querySelector<HTMLElement>('[data-recent-key]');
+    if (!section) return;
+    const progress = readProgress(section.dataset.recentKey!);
+    section.querySelectorAll<HTMLAnchorElement>('[data-recent-id]').forEach(link => {
+      const page = Number(link.dataset.page)||progress[link.dataset.recentId!];
+      const note = link.querySelector<HTMLElement>('[data-recent-note]');
+      if (!note) return;
+      note.dataset.original ??= note.textContent ?? '';
+      link.hash = page ? 'resume' : '';
+      note.textContent = page ? link.dataset.resume!.replace('{page}', String(page)) : note.dataset.original;
+    });
+  }
+  showProgress();
+  window.addEventListener('pageshow', showProgress);
+</script>

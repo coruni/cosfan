@@ -226,10 +226,10 @@ function GalleryGrid({
             returnKeyType="search"
             onClearIconPress={() => reset(tab, "")}
             onSubmitEditing={() => reset(tab, text.trim())}
-            inputStyle={{ minHeight: 44, fontSize: 15, paddingVertical: 0 }}
+            inputStyle={{ minHeight: 36, fontSize: 14, paddingVertical: 0 }}
             style={{
-              minHeight: 44,
-              marginBottom: 9,
+              height: 36,
+              marginBottom: 7,
               borderRadius: 32,
               overflow: "hidden",
             }}

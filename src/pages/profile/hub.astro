@@ -1,0 +1,71 @@
+---
+import MainLayout from '@/layouts/MainLayout.astro';
+import Action from '@/components/common/CommunityAction.astro';
+import {pageContext} from '@/lib/page';
+import {localizePath} from '@/lib/i18n';
+import {getDb} from '@/lib/db/client';
+import {personalFeed} from '@/lib/feed';
+import {tasks,dayKey} from '@/lib/foode';
+const ctx=await pageContext(Astro);
+const {locale,t,config,session,pathname}=ctx;
+const db=getDb();
+const to=(p:string)=>localizePath(p,locale);
+if(!db||!session.user)return Astro.redirect(to('/login'));
+const uid=BigInt(session.user.id);
+const L=(zh:string,en:string)=>locale==='en'?en:zh;
+const title=L('任务与关注','Tasks & following');
+const seo=ctx.seo({title,canonical:to('/profile/hub'),noIndex:true});
+const state=await tasks(db,uid);
+const cost=Number(config?.membership_day_points);
+const events=['profile:'+uid,'read:'+uid+':'+state.today,'pass:'+uid+':'+state.today];
+const claimed=new Set((await db.pointsEntry.findMany({where:{userId:uid,event:{in:events}},select:{event:true}})).map(e=>e.event));
+const follows=await db.$queryRaw<{id:bigint,name:string}[]>`SELECT c.id,c.name FROM foode.follows f JOIN categories c ON c.id=f.coser_id WHERE f.user_id=${uid} ORDER BY f.created_at DESC`;
+const modes={you:L('猜你喜欢','For you'),following:L('关注更新','Following'),folders:L('收藏夹','Folders'),hidden:L('已隐藏','Hidden'),day:L('日榜','Today'),week:L('周榜','Week'),month:L('月榜','Month'),calendar:L('更新日历','Calendar'),random:L('随机','Shuffle')};
+const mode=Astro.url.searchParams.get('mode')||'you';
+const date=Astro.url.searchParams.get('date')||dayKey();
+const page=Math.min(5000,Math.max(1,Number(Astro.url.searchParams.get('page'))|0));
+const rows=await personalFeed(db,uid,mode,date,page);
+---
+<MainLayout {seo} {locale} {t} {config} {session} {pathname} path="/profile/hub">
+<div class="mx-auto max-w-4xl space-y-6 p-4">
+<h1 class="text-2xl font-bold">{title}</h1>
+<section class="space-y-4 rounded-2xl border p-5">
+<div class="flex items-center gap-3"><strong class:list={['rounded-full border-2 p-3',state.frame==='gold'?'border-amber-400':state.frame==='rose'?'border-rose-400':'border-transparent']}>Lv.{state.level}</strong>
+{state.points} {L('积分','points')} · {L('连续签到','Streak')} {state.streak} · {L('今日阅读','Read today')} {state.count}/5</div>
+<div class="flex flex-wrap items-center gap-2">
+{state.signed?L('今天已签到','Checked in'):<Action {locale} action="checkIn" label={L('签到 +5，每七天另加 20','Check in +5, extra 20 every 7 days')}/>}
+{state.count>=5&&!claimed.has(events[1])&&<Action {locale} action="readReward" label={L('阅读奖励 +3','Reading +3')}/>}
+{!claimed.has(events[0])&&(state.complete?<Action {locale} action="profileReward" label={L('资料奖励 +10','Profile +10')}/>:<a href={to('/settings')}>{L('完善昵称与简介 +10','Complete profile +10')}</a>)}
+{cost>0&&!claimed.has(events[2])&&<Action {locale} action="dayPass" label={L('兑换 24 小时会员','24h VIP')+' −'+cost}><input type="hidden" name="cost" value={cost}/></Action>}
+{state.level>1&&<Action {locale} action="frame" label={L('设置边框','Set frame')}><select name="value">{['','rose','gold'].slice(0,state.level).map((v,i)=><option value={v} selected={v===state.frame}>{[L('默认','Default'),L('玫瑰','Rose'),L('金色','Gold')][i]}</option>)}</select></Action>}
+</div>
+{config?.invite_code_enabled&&<a class="block text-sm text-primary" href={to('/profile/center?tab=invites')}>{L('邀请好友 · 对方累计签到 3 天后领取阅读奖励，你可获得 30 积分','Invite a friend · Earn 30 points when they claim a reading reward after 3 check-ins')}</a>}
+{follows.length>0&&<div class="flex flex-wrap gap-3">{follows.map(f=><Action {locale} action="unfollow" id={f.id} label={f.name+' · '+L('取消关注','Unfollow')}/>)}</div>}
+</section>
+<nav class="flex flex-wrap gap-3">{Object.entries(modes).map(([v,label])=><a class:list={['rounded-lg px-3 py-2',mode===v?'bg-primary text-primary-foreground':'bg-muted']} href={'?mode='+v+'#feed'}>{label}</a>)}</nav>
+{mode==='calendar'&&<form><input type="hidden" name="mode" value="calendar"/><input type="date" name="date" value={date}/><button class="ml-4">{L('查看','Show')}</button></form>}
+<div id="feed" class="divide-y">{rows.slice(0,30).map(a=><div class="flex items-center justify-between gap-3 py-4"><a href={to('/article/'+a.id)}>{mode==='folders'&&<strong>{a.folder||L('未分组','Other')} · </strong>}{a.title} {a.seen&&<small class="text-muted-foreground">{L('已读','Read')}</small>}</a>{mode==='hidden'&&<Action {locale} action="restore" id={a.id} label={L('恢复','Restore')}/>}</div>)}
+{!rows.length&&<p class="py-8 text-muted-foreground">{L('暂无内容','Nothing here yet')}</p>}</div>
+{rows.length>30&&mode!=='random'&&<a data-more-feed href={'?'+new URLSearchParams({mode,date,page:String(page+1)})+'#feed'}>{L('加载更多','Load more')}</a>}
+</div>
+</MainLayout>
+<script>
+const more=document.querySelector<HTMLAnchorElement>('[data-more-feed]');
+if(more&&'IntersectionObserver' in window){
+ const observer=new IntersectionObserver(async ([entry])=>{
+ if(!entry.isIntersecting)return;
+ observer.disconnect();
+ try{
+ const res=await fetch(more.href);
+ if(!res.ok||res.redirected)return;
+ const doc=new DOMParser().parseFromString(await res.text(),'text/html');
+ const feed=doc.querySelector('#feed');
+ if(!feed)return;
+ document.querySelector('#feed')?.append(...Array.from(feed.children));
+ const next=doc.querySelector('[data-more-feed]')?.getAttribute('href');
+ if(next){more.href=next;observer.observe(more)}else more.remove();
+ }catch{/* keep the link available */}
+ });
+ observer.observe(more);
+}
+</script>

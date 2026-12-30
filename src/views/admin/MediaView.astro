@@ -114,31 +114,28 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
 
 <AdminLayout {seo} {locale} {t} {session} {config} {pathname} active="/dashboard/media">
   <div class="space-y-6">
-    <div class="flex flex-wrap items-end justify-between gap-4">
-      <div>
-        <h1 class="text-2xl font-bold">{isZh ? '媒体管理' : 'Media Library'}</h1>
-        <p class="text-muted-foreground text-sm">
-          {isZh ? '统一管理图片资产：暴露等级分级、烘焙图标记、审核状态' : 'Manage image assets: exposure grading, baked-image flags, moderation status'}
-        </p>
-      </div>
-      <div class="flex flex-wrap items-center gap-2 text-sm">
-        <span class="text-xs text-muted-foreground">{env.moderation.baseUrl ? (env.moderation.detectorUrl?'nsfwpy + NudeNet':'nsfwpy') : isZh?'未配置 NSFWPY_URL':'NSFWPY_URL not configured'}</span>
+    <div class="flex flex-wrap items-center justify-between gap-3">
+      <h1 class="text-2xl font-bold">{isZh ? '媒体管理' : 'Media Library'}</h1>
+      <div class="flex flex-wrap items-center gap-2">
+        {!env.moderation.baseUrl && <span class="text-xs text-muted-foreground">{isZh ? '审核未配置' : 'Moderation unavailable'}</span>}
         <button
           type="button"
           data-retry-unreviewed
           data-locale={locale}
-          class="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50"
+          class="h-8 rounded-md border px-3 text-xs hover:bg-muted disabled:opacity-50"
           disabled={!env.moderation.baseUrl}
         >
           {isZh ? '重试未审图片' : 'Retry unreviewed images'}
         </button>
         {reviewIds.length>0&&<button type="button" data-review-page={JSON.stringify(reviewIds)} data-locale={locale}
-          class="rounded-md border px-3 py-2 text-xs hover:bg-muted disabled:opacity-50" disabled={!env.moderation.baseUrl}>
+          class="h-8 rounded-md border px-3 text-xs hover:bg-muted disabled:opacity-50" disabled={!env.moderation.baseUrl}>
           {isZh?'重审本页关联图集':'Review linked galleries'} ({reviewIds.length})
         </button>}
-        <p class="w-full text-xs text-muted-foreground">{isZh?'重试未审图片会补审关联图集中尚未完成的图片。手动选择等级后将锁定，选择「未审」可解除。':'Retry processes unfinished images in linked galleries. Manual levels stay locked until set to Unreviewed.'}</p>
+        <Button variant="outline" size="sm" class="text-destructive" data-clear-orphans data-locale={locale}>
+          {isZh ? '清空孤儿媒体' : 'Clear orphaned media'}
+        </Button>
       </div>
-      <div class="flex flex-wrap gap-2 text-sm">
+      <div class="flex w-full flex-wrap gap-2 text-sm">
         <Badge variant="outline">{isZh ? '总数' : 'Total'} <span data-stat="total">{stats.total}</span></Badge>
         <Badge variant="secondary">{isZh ? '烘焙图' : 'Baked'} <span data-stat="baked">{stats.baked}</span></Badge>
         <Badge variant="outline">{isZh ? '原图' : 'Original'} <span data-stat="original">{stats.original}</span></Badge>
@@ -164,10 +161,8 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
             <Badge variant="destructive">{isZh ? '待烘焙' : 'Pending'} {bake.pending}</Badge>
           )}
         </div>
-        <div class="flex items-center gap-2">
-          <a href={localizePath('/dashboard/settings?group=content', locale)}>
-            <Button variant="link" size="sm">{isZh ? '调整阈值' : 'Change threshold'}</Button>
-          </a>
+        <div class="flex flex-wrap items-center gap-2 sm:ml-auto">
+          <Button href={localizePath('/dashboard/settings?group=content', locale)} variant="link" size="sm">{isZh ? '调整阈值' : 'Change threshold'}</Button>
           <Button
             variant="outline"
             size="sm"
@@ -192,14 +187,14 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
     {/* 筛选条 */}
     <Card>
       <CardContent class="flex flex-wrap items-center gap-3 p-4">
-        <form action={basePath} method="get" class="flex flex-wrap items-center gap-2">
+        <form action={basePath} method="get" class="flex w-full flex-wrap items-center gap-2 sm:w-auto">
           <input
             type="text"
             name="q"
             value={keyword}
             placeholder={isZh ? '文章标题、ID、文件名或路径' : 'Article title, ID, filename or path'}
             aria-label={isZh ? '搜索媒体' : 'Search media'}
-            class="bg-muted h-9 w-72 max-w-full rounded-md px-3 text-sm"
+            class="bg-muted h-8 min-w-0 flex-1 rounded-md px-3 text-sm sm:w-72 sm:flex-none"
           />
           {exposureFilter && <input type="hidden" name="exposure" value={exposureFilter} />}
           {bakedFilter && <input type="hidden" name="baked" value={bakedFilter} />}
@@ -221,7 +216,7 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
           ))}
         </div>
 
-        <div class="flex items-center gap-1">
+        <div class="flex flex-wrap items-center gap-1">
           <span class="text-muted-foreground mr-1 text-xs">{isZh ? '类型' : 'Type'}:</span>
           <a href={buildUrl({ baked: 'all', page: undefined })} class={`rounded px-2 py-1 text-xs ${bakedFilter === 'all' ? 'bg-primary text-primary-foreground' : 'bg-muted'}`}>
             {isZh ? '全部' : 'All'}
@@ -246,8 +241,8 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
       ) : (
         <div class="grid grid-cols-2 gap-4 sm:grid-cols-3 lg:grid-cols-4 xl:grid-cols-6">
           {list.data.map((m) => (
-            <div class="bg-card overflow-hidden rounded-lg border shadow-sm" data-media-id={m.id}>
-              <div class="bg-muted relative aspect-square">
+            <div class="bg-card flex min-w-0 flex-col overflow-hidden rounded-lg border shadow-sm" data-media-id={m.id}>
+              <div class="bg-muted relative aspect-square shrink-0">
                 <img
                   src={thumbUrl(m.url, 480)}
                   alt={m.filename ?? ''}
@@ -272,7 +267,7 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
                   >{isZh ? '烘焙' : 'Baked'}</Badge>
                 </div>
               </div>
-              <div class="space-y-2 p-2">
+              <div class="flex flex-1 flex-col gap-2 p-2">
                 <div class="text-muted-foreground truncate text-[11px]" title={m.url}>
                   {m.filename || m.url.split('/').pop()}
                 </div>
@@ -293,9 +288,15 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
                   </div>
                 </details>}
                 {!m.review && !!m.violations?.length && <p class="text-xs">{m.violations!.map(v=>v.name+' '+pct(v.confidence)).join(' · ')}</p>}
+                {m.articleTitle && (
+                  <div class="text-muted-foreground truncate text-[10px]" title={m.articleTitle}>
+                    {m.articleTitle}
+                  </div>
+                )}
                 {/* 行内：改暴露等级 */}
                 <select
-                  class="bg-muted h-7 w-full rounded px-1 text-xs"
+                  class="bg-muted mt-auto h-8 w-full rounded px-1 text-xs"
+                  aria-label={isZh ? '暴露等级' : 'Exposure'}
                   data-media-exposure={m.id}
                   data-exposure={m.exposure}
                   data-locale={locale}
@@ -310,25 +311,22 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
                   data-media-baked={m.id}
                   data-baked={String(m.isBaked)}
                   data-locale={locale}
-                  class={`w-full rounded px-2 py-1 text-xs ${m.isBaked ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`}
+                  class={`min-h-7 w-full rounded px-2 py-1 text-xs ${m.isBaked ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`}
                 >
-                  {m.isBaked ? (isZh ? '✓ 烘焙图（点击取消）' : '✓ Baked (click to clear)') : (isZh ? '标记为烘焙图' : 'Mark as baked')}
+                  {m.isBaked ? (isZh ? '取消烘焙标记' : 'Clear baked flag') : (isZh ? '标记为烘焙图' : 'Mark as baked')}
                 </button>
-                {m.articleTitle && (
-                  <div class="text-muted-foreground truncate text-[10px]" title={m.articleTitle}>
-                    📄 {m.articleTitle}
-                  </div>
-                )}
-                {m.articleId && !m.isBaked && (
-                  <button
-                    type="button"
-                    data-requeue-article={m.articleId} disabled={!env.moderation.baseUrl}
-                    data-locale={locale}
-                    class="bg-muted text-muted-foreground w-full rounded px-2 py-1 text-xs hover:opacity-80 disabled:opacity-50"
-                  >
-                    {isZh ? '重新审核文章图片' : 'Re-review article images'}
-                  </button>
-                )}
+                <div class="min-h-7">
+                  {m.articleId && (
+                    <button
+                      type="button"
+                      data-requeue-article={m.articleId} hidden={m.isBaked} disabled={!env.moderation.baseUrl}
+                      data-locale={locale}
+                      class="bg-muted text-muted-foreground min-h-7 w-full rounded px-2 py-1 text-xs hover:opacity-80 disabled:opacity-50"
+                    >
+                      {isZh ? '重新审核文章图片' : 'Re-review article images'}
+                    </button>
+                  )}
+                </div>
               </div>
             </div>
           ))}
@@ -351,7 +349,8 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
    * 事件委托，无框架。成功后局部更新 DOM —— 不再整页 reload（改一张图
    * 就重载整页会重新查库 + 重新解码整屏大图，非常浪费时间）。
    */
-  async function postMedia(body: Record<string, unknown>): Promise<{ ok?: boolean; message?: string } | null> {
+  type MediaResponse = { ok?: boolean; message?: string; count?: number; bytes?: number; snapshot?: string; failed?: number };
+  async function postMedia(body: Record<string, unknown>): Promise<MediaResponse | null> {
     try {
       const res = await fetch('/api/admin/media', {
         method: 'POST',
@@ -363,6 +362,41 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
       return null;
     }
   }
+
+  const clearOrphans = document.querySelector<HTMLButtonElement>('[data-clear-orphans]');
+  clearOrphans?.addEventListener('click', async () => {
+    const locale = clearOrphans.dataset.locale;
+    const zh = locale === 'zh';
+    const label = clearOrphans.textContent;
+    const error = zh ? '操作失败，请重新扫描。' : 'Operation failed. Scan again.';
+    clearOrphans.disabled = true;
+    clearOrphans.textContent = zh ? '扫描中…' : 'Scanning…';
+    try {
+      const preview = await postMedia({ _action: 'previewOrphans', locale });
+      if (!preview?.ok || !preview.snapshot) return window.toast?.(preview?.message || error, 'error');
+      if (!preview.count) return window.toast?.(zh ? '没有孤儿媒体' : 'No orphaned media found', 'success');
+      const size = ((preview.bytes ?? 0) / 1048576).toFixed(1);
+      if (!window.confirm(zh
+        ? `将清空整个媒体库中未被引用的 ${preview.count} 项（已知大小 ${size} MB），包括尚未保存到文章的上传文件。站内文件和缩略图将永久删除。确定继续？`
+        : `Remove ${preview.count} unused items across the entire library (${size} MB known size), including unsaved uploads? Managed files and thumbnails will be permanently deleted.`)) return;
+      clearOrphans.textContent = zh ? '清理中…' : 'Deleting…';
+      const result = await postMedia({ _action: 'clearOrphans', locale, snapshot: preview.snapshot, confirm: true });
+      if (!result?.ok) return window.toast?.(result?.message || error, 'error');
+      const summary = zh ? `已清理 ${result.count} 项孤儿媒体` : `Removed ${result.count} orphaned items`;
+      if (result.failed) {
+        window.alert(summary + (zh ? `，其中 ${result.failed} 项文件删除失败，请查看服务器日志。`
+          : `. File deletion failed for ${result.failed} items. Check the server logs.`));
+      } else {
+        window.toast?.(summary, 'success');
+      }
+      const url = new URL(location.href);
+      url.searchParams.delete('page');
+      location.replace(url.href);
+    } finally {
+      clearOrphans.textContent = label;
+      clearOrphans.disabled = false;
+    }
+  });
 
   // badge 完整 class 由服务端注入（同源 badgeClass，避免手抄漂移）
   let exposureBadgeClass: Record<string, string> = {};
@@ -448,13 +482,15 @@ const exposureBadgeClass: Record<string, string> = Object.fromEntries(
 
       // 按钮样式 + 文案
       btn.dataset.baked = String(next);
-      btn.className = `w-full rounded px-2 py-1 text-xs ${next ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`;
+      btn.className = `min-h-7 w-full rounded px-2 py-1 text-xs ${next ? 'bg-amber-500/15 text-amber-600' : 'bg-muted text-muted-foreground'}`;
       btn.textContent = next
-        ? zh ? '✓ 烘焙图（点击取消）' : '✓ Baked (click to clear)'
+        ? zh ? '取消烘焙标记' : 'Clear baked flag'
         : zh ? '标记为烘焙图' : 'Mark as baked';
       // 卡片上的烘焙 badge 显隐（用 class 而非 hidden，避免被 inline-flex 覆盖）
       const bakedBadge = card?.querySelector<HTMLElement>('[data-baked-badge]');
       if (bakedBadge) bakedBadge.classList.toggle('hidden', !next);
+      const review = card?.querySelector<HTMLButtonElement>('[data-requeue-article]');
+      if (review) review.hidden = next;
       // 顶部统计：烘焙图 / 原图 一增一减
       bumpStat('baked', next ? 1 : -1);
       bumpStat('original', next ? -1 : 1);

@@ -1,4 +1,4 @@
-# Cosfan Android
+# Foode Android
 
 默认站点为 https://www.foode.cc 。APP 使用 /api/mobile/ 下的图集、会话、会员、互动和个人记录接口。需要同步部署主项目中的 src/pages/api/mobile 代码。旧站 account 返回 404 时账户和会员等页面由站内网页承接。下载验证直接调用 /api/download-proof，校验脚本由 Metro 使用仓库根目录依赖打包，构建前请在仓库根目录安装依赖，外部收银台由系统浏览器打开。
 

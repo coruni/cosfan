@@ -1,3 +1,4 @@
+import {trackRead} from '@/lib/foode';
 import { privateGet, privateSet } from '../cache/private';
 import { withLease } from '../cache/lease';
 import { activeMember, galleryEvent, previewLimit, redeemable } from '../membership';
@@ -30,7 +31,8 @@ import {
   resolveBakedMap,
   optimizeUploadImage,
 } from '../media';
-import { storeImage } from '../storage';
+import { storeImage, removeStoredImages } from '../storage';
+import { pruneArticleMedia } from '../media/prune';
 import { PAGE_SIZE } from '../constants';
 import { getDb } from '../db/client';
 import { retiredConfidenceKeys } from '../config/retired';
@@ -1152,6 +1154,7 @@ const BOOL_CONFIG_KEYS = new Set([
 
 const NUM_CONFIG_KEYS = new Set([
   'membership_preview_images',
+  'membership_day_points',
   'membership_gallery_points',
   'membership_price_1m',
   'membership_price_3m',
@@ -1378,7 +1381,7 @@ export async function getBrowseHistory(
     db.browseHistory.count({ where }),
   ]);
 
-  const articles = rows.filter((row) => row.article).map((row) => M.mapArticle(row.article));
+  const articles = rows.filter((row) => row.article).map((row) => ({...M.mapArticle(row.article),progress:row.progress}));
   await applyNsfwMedia(articles, auth);
   return paged(articles, total, page, limit);
 }
@@ -1512,7 +1515,7 @@ export async function recordArticleView(articleId: number, auth?: AuthContext): 
 
   try {
     // 浏览量变化不属于正文编辑，也不应打断审核来源追踪。
-    const updated = await db.$executeRaw`UPDATE articles SET views = views + 1 WHERE id = ${BigInt(articleId)}`;
+    const updated = await db.$executeRaw`UPDATE articles SET views = views + 1 WHERE id = ${BigInt(articleId)} AND status = 'PUBLISHED'`;
     if (updated === 0) return;
 
     if (userId) {
@@ -1523,6 +1526,7 @@ export async function recordArticleView(articleId: number, auth?: AuthContext): 
       });
     }
 
+    await trackRead(userId ? BigInt(userId) : null, articleId).catch(()=>{});
     // 浏览量变了，详情缓存要失效（列表页按时间排序，views 不影响列表内容）
     await cacheDel(cacheKey.article(articleId));
   } catch {
@@ -2443,12 +2447,19 @@ export async function adminRequest<T>(
 
     case '/article': {
       if (method === 'DELETE') {
-        const row = await db.article.delete({
-          where: { id: BigInt(id) },
-          select: indexNowArticleSelect,
-        });
+        const { row, removed } = await db.$transaction(async tx => {
+          const row = await tx.article.delete({
+            where: { id: BigInt(id) },
+            select: { ...indexNowArticleSelect, mediaAssets: { select: { url: true } } },
+          });
+          const urls = new Set([...row.images, ...row.mediaAssets].map(item => item.url));
+          if (row.cover) urls.add(row.cover);
+          const removed = await pruneArticleMedia(tx, [...urls].filter(Boolean));
+          return { row, removed };
+        }, { isolationLevel: 'Serializable', timeout: 30000 });
         await cacheInvalidate('article:');
         if (isPublicArticle(row)) void submitIndexNowDeletion(row);
+        await removeStoredImages(removed);
         return { id } as T;
       }
 
@@ -2456,7 +2467,7 @@ export async function adminRequest<T>(
       if (method !== 'PATCH' && !newTitle) return null;
 
       const images = Array.isArray(body.images)
-        ? body.images.map((url) => typeof url === 'string' ? url.trim() : '').filter(Boolean)
+        ? [...new Set(body.images.map((url) => typeof url === 'string' ? url.trim() : '').filter(Boolean))]
         : [];
       const downloads = Array.isArray(body.downloads)
         ? (body.downloads as Array<Record<string, unknown>>).filter((item) => item?.url)

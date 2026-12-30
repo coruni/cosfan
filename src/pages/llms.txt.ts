@@ -5,7 +5,7 @@ import { publicDirectoryPages } from '@/lib/sitemap';
 export const GET: APIRoute = async () => {
   const pages = await publicDirectoryPages();
   const lines = [
-    '# CosFan',
+    '# Foode',
     '',
     '> Cosplay 图集目录。公开页面按 Coser、作品和角色组织，提供中文和英文界面。',
     '',

@@ -13,7 +13,7 @@ export async function GET(context: APIContext): Promise<Response> {
 
   return apiJson({
     ok: true,
-    name: 'CosFan Open API',
+    name: 'Foode Open API',
     version: OPEN_API_VERSION,
     auth: 'Authorization: Bearer <key> 或 X-API-Key: <key>',
     endpoints: [

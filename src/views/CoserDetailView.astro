@@ -1,4 +1,7 @@
 ---
+import {thumbUrl} from '@/lib/media/thumb-url';
+import Action from '@/components/common/CommunityAction.astro';
+import {getDb} from '@/lib/db/client';
 import MainLayout from '@/layouts/MainLayout.astro';
 import Breadcrumbs from '@/components/common/Breadcrumbs.astro';
 import EmptyState from '@/components/common/EmptyState.astro';
@@ -104,6 +107,7 @@ const jsonLd = personJsonLd({
   image: coser.avatar ?? undefined,
   description,
 });
+const following=session.user && (await getDb()?.$queryRawUnsafe<any[]>('SELECT 1 FROM foode.follows WHERE user_id=$1 AND coser_id=$2',BigInt(session.user.id),BigInt(id)))?.length;
 ---
 
 <MainLayout
@@ -164,6 +168,7 @@ const jsonLd = personJsonLd({
         </div>
         <div class="min-w-0 flex-1 wrap-anywhere pb-1">
           <h1 class="truncate text-2xl font-bold tracking-tight">{coser.name}</h1>
+{session.user && <Action {locale} {id} action={following?'unfollow':'follow'} label={following?(locale==='en'?'Unfollow':'取消关注'):(locale==='en'?'Follow':'关注')} />}
           <p class="text-muted-foreground mt-1 text-sm">
             {t('coser.worksTotal', { count: coser.articleCount ?? allArticles.length })}
           </p>
@@ -242,7 +247,7 @@ const jsonLd = personJsonLd({
       pageArticles.length === 0 ? (
         <EmptyState title={t('coser.noWorks')} />
       ) : (
-        <div class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
+        <div data-feed-grid class="grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6">
           {pageArticles.map((article) => (
             <a
               href={localizePath(`/article/${article.id}`, locale)}
@@ -250,7 +255,7 @@ const jsonLd = personJsonLd({
             >
               {article.cover ? (
                 <img
-                  src={article.cover}
+                  src={thumbUrl(article.cover)}
                   alt={article.title}
                   class="h-full w-full object-cover transition-transform duration-300 group-hover:scale-105"
                   sizes="(max-width: 640px) 50vw, (max-width: 1024px) 33vw, 20vw"
@@ -271,7 +276,7 @@ const jsonLd = personJsonLd({
       )
     }
 
-    <Pagination
+    <div data-feed-pages><Pagination
       variant="compact"
       page={page}
       totalPages={totalPages}
@@ -281,8 +286,10 @@ const jsonLd = personJsonLd({
         })
       }
       {t}
-    />
+    /></div>
 
     <p class="text-muted-foreground text-sm">{t('coser.worksTotal', { count: total })}</p>
   </div>
 </MainLayout>
+
+<script>import "@/scripts/more-grid";</script>

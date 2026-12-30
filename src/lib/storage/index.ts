@@ -12,11 +12,13 @@ import { withLease } from '../cache/lease';
  * 上传网络请求本身不持锁。首次使用某个后端时用 ListObjectsV2 校准已有用量。
  */
 import { randomBytes } from 'node:crypto';
-import { mkdir, writeFile } from 'node:fs/promises';
+import { mkdir, realpath, unlink, writeFile } from 'node:fs/promises';
+import { THUMB_WIDTHS } from '../media/thumb-url';
+import { thumbCachePath } from '../media/thumb-server';
 import path from 'node:path';
 import { getDb } from '../db/client';
 import { loadStorageConfig, type S3BackendConfig, type StorageConfig } from './config';
-import { s3ListUsage, s3PutObject, s3PublicUrl } from './s3';
+import { s3DeleteObject, s3ListUsage, s3PutObject, s3PublicUrl } from './s3';
 
 export type { StorageConfig, S3BackendConfig } from './config';
 
@@ -348,4 +350,49 @@ export async function storeImageWithConfig(
 /** 读取当前用量状态的只读快照（后台/测试展示用）。 */
 export async function storageUsageSnapshot(): Promise<RotationState> {
   return structuredClone(await loadState());
+}
+
+async function removeLocalFile(file: string) {
+  try {
+    // Refuse symlinks and junctions, including those in parent directories.
+    if (path.relative(file, await realpath(file)) !== '') throw new Error('Unexpected upload path');
+    await unlink(file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
+/** Only delete keys in our upload namespace, and only after the DB commit. */
+export async function removeStoredImages(images: { url: string; size: number | null }[]) {
+  let failed = 0;
+  let config: Promise<StorageConfig> | undefined;
+  const remove = async ({ url, size }: typeof images[number]) => {
+    const local = /^\/uploads\/(\d{4}\/\d{2}\/[\w-]+\.[a-zA-Z0-9]+)$/.exec(url);
+    if (local) {
+      const rel = local[1];
+      await removeLocalFile(path.resolve('uploads', rel));
+      await Promise.all(THUMB_WIDTHS.flatMap(width => [removeLocalFile(thumbCachePath(rel, width)),removeLocalFile(thumbCachePath(rel,width,"avif"))]));
+      return;
+    }
+    const suffix = /\/(\d{4}\/\d{2}\/[a-f0-9]{16}\.[a-z0-9]+)$/.exec(url);
+    if (!suffix || !/^https?:\/\//i.test(url)) return;
+    const { backends } = await (config ??= loadStorageConfig(true));
+    const matches = backends.flatMap(backend => {
+      const key = backend.prefix ? backend.prefix + '/' + suffix[1] : suffix[1];
+      return s3PublicUrl(backend, key) === url ? [{ backend, key }] : [];
+    });
+    if (matches.length !== 1) return;
+    const [{ backend, key }] = matches;
+    await s3DeleteObject(backend, key);
+    if (size) await refund(backend.id, size, false);
+  };
+  for (let i = 0; i < images.length; i += 6) {
+    await Promise.all(images.slice(i, i + 6).map(image =>
+      remove(image).catch(error => {
+        failed++;
+        console.warn('[media] 删除存储文件失败', image.url, error);
+      }),
+    ));
+  }
+  return failed;
 }

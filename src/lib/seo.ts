@@ -65,7 +65,7 @@ export function buildSeo(input: SeoInput, config: SiteConfig | null): SeoResult 
     .filter(Boolean)
     .join(',');
 
-  // 标题里已经带站点名时不再追加，避免出现 "CosFan | 副标题 | CosFan"
+  // 标题里已经带站点名时不再追加，避免出现 "Foode | 副标题 | Foode"
   const needsSuffix = Boolean(siteName) && title !== siteName && !title.includes(siteName);
 
   return {

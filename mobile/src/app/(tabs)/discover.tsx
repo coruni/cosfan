@@ -40,6 +40,7 @@ function Directory() {
           }}
         />
         <Field
+          style={{ height: 38, fontSize: 14 }}
           value={text}
           placeholder={"搜索" + tab}
           onChangeText={edit}
@@ -62,6 +63,8 @@ function Directory() {
         style={{ paddingHorizontal: 18 }}
         data={data.items}
         keyExtractor={(i) => i.id}
+        onEndReached={data.loadMore}
+        onEndReachedThreshold={0.6}
         ListFooterComponent={<Footer data={data} />}
         renderItem={({ item }) => (
           <Row

@@ -115,6 +115,7 @@ const headerTags = [article?.work?.name, article?.character?.name].filter(Boolea
                     data-download-proof
                     data-article-id={id}
                     data-locale={locale}
+                    data-msg-verifying={t('article.downloadVerifyRequired')}
                     data-msg-failed={t('article.downloadVerifyFailed')}
                     data-msg-loading={t('article.downloadVerifyLoading')}
                     data-msg-password={t('article.password')}
@@ -123,10 +124,9 @@ const headerTags = [article?.work?.name, article?.character?.name].filter(Boolea
                     class="w-full"
                   >
                     <div data-download-proof-gate class="flex flex-col items-center gap-3">
-                      <p class="text-muted-foreground text-sm">
+                      <p role="status" data-download-proof-status class="text-muted-foreground text-sm">
                         {t('article.downloadVerifyRequired')}
                       </p>
-                      <p role="status" data-download-proof-status class="text-muted-foreground hidden text-xs"></p>
                       <Button
                         type="button"
                         variant="link"

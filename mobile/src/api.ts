@@ -18,6 +18,9 @@ export type Photo = {
   imageId?: string;
 };
 export type AlbumData = {
+  offline?: boolean;
+  nextId?: string;
+  progress?: number;
   title: string;
   images: Photo[];
   locked?: boolean;
@@ -32,6 +35,8 @@ export type AlbumData = {
 };
 export type Method = { paymentMethod: string; type?: string; label: string };
 export type Account = {
+  version?: string;
+  download?: string;
   user: null | {
     id: number;
     nickname?: string;

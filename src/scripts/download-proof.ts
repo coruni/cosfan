@@ -1,4 +1,5 @@
 import ProofWorker from './download.worker?worker';
+import { isDownloadChallenge } from '../lib/download-proof';
 
 const initiated = new WeakSet<HTMLElement>();
 
@@ -127,58 +128,74 @@ async function setup(root: HTMLElement): Promise<void> {
     }
   }
 
-  async function request(fields: Record<string, unknown>) {
-    const response = await fetch('/api/download-proof', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ locale, id: articleId, ...fields }),
-      signal: AbortSignal.timeout(15000),
-    });
-    return await response.json();
-  }
+  class VerificationError extends Error {}
 
-  async function verify() {
-    if (retryButton) retryButton.hidden = true;
-    setStatus('');
-    let worker: Worker | undefined;
+  async function request(fields: Record<string, unknown>, controller: AbortController) {
+    const timeout = window.setTimeout(() => controller.abort('timeout'), 15000);
     try {
-      const initial = await request({ action: 'challenge' });
-      if (!initial.ok) {
-        setStatus(initial.message || messages.failed, 'error');
-        showRetry();
-        return;
-      }
-      const computation = worker = new ProofWorker();
-      const nonce = await new Promise<number>((resolve, reject) => {
-        const timer = window.setTimeout(reject, 45000);
-        computation.onmessage = ({ data }) => {
-          clearTimeout(timer);
-          resolve(data);
-        };
-        computation.onerror = () => {
-          clearTimeout(timer);
-          reject();
-        };
-        computation.postMessage(initial.challenge);
+      const response = await fetch('/api/download-proof', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ locale, id: articleId, ...fields }),
+        signal: controller.signal,
       });
-      setStatus(messages.loading);
-      const payload = await request({ challenge: initial.challenge.id, nonce });
-      if (!payload.ok) {
-        setStatus(payload.message || messages.failed, 'error');
-        showRetry();
-        return;
+      const body = await response.json();
+      if (!response.ok || body?.ok !== true) {
+        throw new VerificationError(typeof body?.message === 'string' ? body.message : messages.failed);
       }
-      clearDownloads();
-      renderDownloads(payload.downloads ?? []);
-      reveal();
-    } catch {
-      setStatus(messages.failed, 'error');
-      showRetry();
+      return body;
     } finally {
-      worker?.terminate();
+      clearTimeout(timeout);
     }
   }
 
+  let active: AbortController | undefined;
+  async function verify() {
+    if (active || !root.isConnected) return;
+    const controller = new AbortController();
+    active = controller;
+    const { signal } = controller;
+    if (retryButton) retryButton.hidden = true;
+    setStatus(root.dataset.msgVerifying ?? messages.loading);
+    let worker: Worker | undefined;
+    let timer: number | undefined;
+    try {
+      const { challenge } = await request({ action: 'challenge' }, controller);
+      if (!isDownloadChallenge(challenge)) throw new Error(messages.failed);
+      const computation = worker = new ProofWorker();
+      const nonce = await new Promise<number>((resolve, reject) => {
+        const fail = () => reject(new Error(messages.failed));
+        timer = window.setTimeout(fail, 90000);
+        signal.addEventListener('abort', fail, { once: true });
+        computation.onmessage = ({ data }) =>
+          Number.isSafeInteger(data) && data >= 0 ? resolve(data) : fail();
+        computation.onerror = computation.onmessageerror = fail;
+        computation.postMessage(challenge);
+      });
+      worker.terminate();
+      worker = undefined;
+      clearTimeout(timer);
+      setStatus(messages.loading);
+      const payload = await request({ challenge: challenge.id, nonce }, controller);
+      if (!Array.isArray(payload.downloads) || !payload.downloads.length) throw new Error(messages.failed);
+      clearDownloads();
+      renderDownloads(payload.downloads);
+      reveal();
+    } catch (error) {
+      if (signal.aborted && signal.reason !== 'timeout') return;
+      setStatus(error instanceof VerificationError ? error.message : messages.failed, 'error');
+      showRetry();
+    } finally {
+      clearTimeout(timer);
+      worker?.terminate();
+      active = undefined;
+    }
+  }
+
+  window.addEventListener('pagehide', () => active?.abort());
+  window.addEventListener('pageshow', (event) => {
+    if (event.persisted && !gate?.hidden) void verify();
+  });
   retryButton?.addEventListener('click', verify);
   await verify();
 }

@@ -47,7 +47,7 @@ const {
       {config}
       {pathname}
     />
-    <main class="min-w-0 flex-1 p-4 pt-14 md:ml-64 md:p-8">
+    <main data-visit-ticket={Astro.locals.visitTicket} class="min-w-0 flex-1 p-4 pt-14 md:ml-64 md:p-8">
       {globalAd && !session.user?.isMember && <AdSlot type="global" {config} />}
       <slot />
       {(config?.site_icp || config?.app_download_url) && <footer class="mt-10 flex flex-wrap justify-center gap-4 border-t py-5 text-sm text-muted-foreground">
@@ -57,3 +57,23 @@ const {
     </main>
   </div>
 </BaseLayout>
+
+<script>
+  const ticket = document.querySelector<HTMLElement>('main[data-visit-ticket]')?.dataset.visitTicket;
+  if (ticket && window.top === window.self && !navigator.webdriver) {
+    let timer: number | undefined;
+    const schedule = () => {
+      window.clearTimeout(timer);
+      if (document.visibilityState !== 'visible') return;
+      timer = window.setTimeout(() => {
+        if (document.visibilityState !== 'visible') return;
+        document.removeEventListener('visibilitychange', schedule);
+        void fetch('/api/visit', {
+          method: 'POST', headers: { 'X-Visit-Ticket': ticket }, keepalive: true,
+        }).catch(() => {});
+      }, 1500);
+    };
+    document.addEventListener('visibilitychange', schedule);
+    schedule();
+  }
+</script>

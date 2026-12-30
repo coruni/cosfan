@@ -1,3 +1,4 @@
+import { preferences, prefetch } from "../offline";
 import {
   Button,
   Dialog,
@@ -6,13 +7,8 @@ import {
   ActivityIndicator,
 } from "react-native-paper";
 import { useCallback, useEffect, useRef, useState, memo } from "react";
-import {
-  FlatList,
-  Text,
-  View,
-  StyleSheet,
-  useWindowDimensions,
-} from "react-native";
+import { FlatList, Text, View, StyleSheet } from "react-native";
+import Storage from "@react-native-async-storage/async-storage";
 import { SafeAreaView } from "react-native-safe-area-context";
 import { useLocalSearchParams } from "expo-router";
 import { Image } from "expo-image";
@@ -23,6 +19,7 @@ import {
   usePinchGesture,
   useSimultaneousGestures,
   useTapGesture,
+  useLongPressGesture,
 } from "react-native-gesture-handler";
 import Animated, {
   useAnimatedStyle,
@@ -32,7 +29,8 @@ import { scheduleOnRN } from "react-native-worklets";
 import { useSession } from "../session";
 import { AlbumActions } from "../AlbumActions";
 import { Header, ui } from "../ui";
-import { load, url, type AlbumData, type Photo } from "../api";
+import { request, base, load, url, type AlbumData, type Photo } from "../api";
+import { useAlbumCache } from "../useAlbumCache";
 
 const Frame = memo(function Frame({
   photo,
@@ -42,7 +40,11 @@ const Frame = memo(function Frame({
   zoomed,
   onZoom,
   onToggle,
+  onShortcut,
+  doubleLike,
 }: {
+  doubleLike: boolean;
+  onShortcut: (action: string) => void;
   photo: Photo;
   width: number;
   active: boolean;
@@ -97,6 +99,10 @@ const Frame = memo(function Frame({
     maxDuration: 230,
     onActivate: (e) => {
       "worklet";
+      if (doubleLike && scale.value === 1) {
+        scheduleOnRN(onShortcut, "like");
+        return;
+      }
       const next = scale.value > 1 ? 1 : 2.5;
       move(
         next,
@@ -123,7 +129,14 @@ const Frame = memo(function Frame({
       scheduleOnRN(onToggle);
     },
   });
-  const taps = useExclusiveGestures(tap, single);
+  const hold = useLongPressGesture({
+    enabled: active,
+    onActivate: () => {
+      "worklet";
+      scheduleOnRN(onShortcut, "menu");
+    },
+  });
+  const taps = useExclusiveGestures(hold, tap, single);
   const gestures = useSimultaneousGestures(taps, pinch, pan);
   const transform = useAnimatedStyle(() => ({
     transform: [
@@ -141,7 +154,7 @@ const Frame = memo(function Frame({
   }, [zoomed, scale, x, y]);
   return (
     <View
-      style={{ width, overflow: "hidden" }}
+      style={{ width, flex: 1, overflow: "hidden" }}
       onLayout={(e) => height.set(e.nativeEvent.layout.height)}
     >
       {!loaded && !previewError && (
@@ -201,9 +214,13 @@ const Frame = memo(function Frame({
 
 export default function Album() {
   const { account } = useSession();
+  const { id } = useLocalSearchParams<{ id: string }>();
   return (
     <Reader
+      id={id}
+      progressKey={`reading:${base}:${account?.user?.id ?? "guest"}:${id}`}
       key={JSON.stringify([
+        id,
         account?.user?.id,
         account?.user?.isMember,
         account?.prefs?.nsfwView,
@@ -211,9 +228,26 @@ export default function Album() {
     />
   );
 }
-function Reader() {
-  const { id } = useLocalSearchParams<{ id: string }>();
-  const { width } = useWindowDimensions();
+const modeKey = "album-reading-mode";
+const modes = ["左滑", "右滑", "上下滚动"] as const;
+
+function Reader({ id, progressKey }: { id: string; progressKey: string }) {
+  const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
+  const [mode, setMode] = useState<(typeof modes)[number]>("左滑");
+  const vertical = mode === "上下滚动";
+  const extent = vertical ? height : width;
+  useEffect(() => {
+    let active = true;
+    Storage.getItem(modeKey)
+      .then((value) => {
+        const saved = modes.find((m) => m === value);
+        if (active && saved) setMode(saved);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, []);
   const [album, setAlbum] = useState<AlbumData>();
   const [error, setError] = useState(false);
   const [retry, setRetry] = useState(0);
@@ -229,29 +263,65 @@ function Reader() {
   const previous = useRef(0);
   const list = useRef<FlatList<Photo>>(null);
   const images = album?.images;
+  const shortcutRef = useRef<((action: string) => void) | null>(null);
+  const onShortcut = useCallback(
+    (action: string) => shortcutRef.current?.(action),
+    [],
+  );
+  const [doubleLike, setDoubleLike] = useState(false);
+  useEffect(() => {
+    void preferences().then((p) => setDoubleLike(p.like));
+  }, []);
+  const cache = useAlbumCache(id, album);
   useEffect(() => {
     const c = new AbortController();
-    load<AlbumData>("id=" + encodeURIComponent(id), c.signal)
-      .then((a) => {
+    Promise.all([
+      load<AlbumData>("id=" + encodeURIComponent(id), c.signal),
+      Storage.getItem(progressKey).catch(() => null),
+    ])
+      .then(([a, saved]) => {
         if (!a.images.length && !a.locked) throw Error();
-        if (!c.signal.aborted) setAlbum(a);
+        if (c.signal.aborted) return;
+        const last = a.progress ? a.progress - 1 : Number(saved);
+        if (Number.isInteger(last) && last > 0 && last < a.images.length) {
+          setIndex(last);
+        }
+        setAlbum(a);
       })
       .catch(() => {
         if (!c.signal.aborted) setError(true);
       });
     return () => c.abort();
-  }, [id, retry]);
+  }, [id, retry, progressKey]);
   useEffect(() => {
     if (!images?.length) return;
     const direction = index < previous.current ? -1 : 1;
     previous.current = index;
     const timer = setTimeout(() => {
       setHd(index);
+      if (index > 0)
+        void Storage.setItem(progressKey, String(index)).catch(() => {});
+      else if (!album?.locked)
+        void Storage.removeItem(progressKey).catch(() => {});
       const next = images[index + 2 * direction];
-      if (next) void Image.prefetch(url(next.preview), "disk").catch(() => {});
+      if (next) void prefetch(next.preview).catch(() => {});
     }, 180);
     return () => clearTimeout(timer);
-  }, [index, images]);
+  }, [index, images, progressKey, album?.locked]);
+  useEffect(() => {
+    if (!images?.length || album?.locked || progressKey.includes(":guest:"))
+      return;
+    const timer = setTimeout(
+      () =>
+        void request("community", {
+          action: "progress",
+          id,
+          page: index + 1,
+        }).catch(() => {}),
+      650,
+    );
+    return () => clearTimeout(timer);
+  }, [index, images, album?.locked, id, progressKey]);
   const valid =
     !!images &&
     Number(page) >= 1 &&
@@ -267,7 +337,7 @@ function Reader() {
   }
   return (
     <SafeAreaView style={{ flex: 1, backgroundColor: "#08090b" }}>
-      <View style={{ flex: 1 }}>
+      <View style={{ flex: 1 }} onLayout={(e) => setSize(e.nativeEvent.layout)}>
         {!images ? (
           error ? (
             <Text
@@ -288,53 +358,64 @@ function Reader() {
           </View>
         ) : (
           <>
-            <FlatList
-              key={width}
-              ref={list}
-              data={images}
-              keyExtractor={(item, i) => i + ":" + item.src}
-              horizontal
-              onTouchStart={() => {
-                swiping.current = false;
-              }}
-              onScrollBeginDrag={() => {
-                swiping.current = true;
-              }}
-              pagingEnabled
-              scrollEnabled={!zoom}
-              showsHorizontalScrollIndicator={false}
-              initialScrollIndex={index}
-              initialNumToRender={1}
-              windowSize={3}
-              maxToRenderPerBatch={2}
-              getItemLayout={(_, i) => ({
-                length: width,
-                offset: i * width,
-                index: i,
-              })}
-              onMomentumScrollEnd={(e) =>
-                setIndex(
-                  Math.max(
-                    0,
-                    Math.min(
-                      images.length - 1,
-                      Math.round(e.nativeEvent.contentOffset.x / width),
+            {extent > 0 && (
+              <FlatList
+                key={mode + extent}
+                ref={list}
+                data={images}
+                keyExtractor={(item, i) => i + ":" + item.src}
+                horizontal={!vertical}
+                inverted={mode === "右滑"}
+                showsVerticalScrollIndicator={false}
+                onTouchStart={() => {
+                  swiping.current = false;
+                }}
+                onScrollBeginDrag={() => {
+                  swiping.current = true;
+                }}
+                pagingEnabled
+                scrollEnabled={!zoom}
+                showsHorizontalScrollIndicator={false}
+                initialScrollIndex={index}
+                initialNumToRender={1}
+                windowSize={3}
+                maxToRenderPerBatch={2}
+                getItemLayout={(_, i) => ({
+                  length: extent,
+                  offset: i * extent,
+                  index: i,
+                })}
+                onMomentumScrollEnd={(e) =>
+                  setIndex(
+                    Math.max(
+                      0,
+                      Math.min(
+                        images.length - 1,
+                        Math.round(
+                          e.nativeEvent.contentOffset[vertical ? "y" : "x"] /
+                            extent,
+                        ),
+                      ),
                     ),
-                  ),
-                )
-              }
-              renderItem={({ item, index: i }) => (
-                <Frame
-                  photo={item}
-                  width={width}
-                  active={i === index}
-                  hd={i === index && hd === i}
-                  zoomed={zoom && i === index}
-                  onZoom={setZoom}
-                  onToggle={toggle}
-                />
-              )}
-            />
+                  )
+                }
+                renderItem={({ item, index: i }) => (
+                  <View style={{ width, height }}>
+                    <Frame
+                      photo={item}
+                      width={width}
+                      active={i === index}
+                      hd={i === index && hd === i}
+                      zoomed={zoom && i === index}
+                      onZoom={setZoom}
+                      onToggle={toggle}
+                      onShortcut={onShortcut}
+                      doubleLike={doubleLike}
+                    />
+                  </View>
+                )}
+              />
+            )}
           </>
         )}
         {!immersive && (
@@ -343,15 +424,30 @@ function Reader() {
               title={album?.title || "图集"}
               right={
                 images?.length ? (
-                  <Button
-                    mode="contained-tonal"
-                    labelStyle={{ marginVertical: 6, fontSize: 13 }}
-                    compact
-                    accessibilityLabel="跳转到指定图片"
-                    onPress={() => setPage("")}
-                  >
-                    {index + 1} / {images.length}
-                  </Button>
+                  <View style={{ flexDirection: "row", alignItems: "center" }}>
+                    <Button
+                      compact
+                      accessibilityLabel={"切换翻页方式，当前" + mode}
+                      onPress={() => {
+                        const next =
+                          modes[(modes.indexOf(mode) + 1) % modes.length];
+                        setZoom(false);
+                        setMode(next);
+                        void Storage.setItem(modeKey, next).catch(() => {});
+                      }}
+                    >
+                      {mode}
+                    </Button>
+                    <Button
+                      mode="contained-tonal"
+                      labelStyle={{ marginVertical: 6, fontSize: 13 }}
+                      compact
+                      accessibilityLabel="跳转到指定图片"
+                      onPress={() => setPage("")}
+                    >
+                      {index + 1} / {images.length}
+                    </Button>
+                  </View>
                 ) : undefined
               }
             />
@@ -391,6 +487,8 @@ function Reader() {
             <AlbumActions
               id={id}
               album={album}
+              cache={cache}
+              shortcutRef={shortcutRef}
               index={index}
               update={setAlbum}
               reload={() => setRetry((n) => n + 1)}

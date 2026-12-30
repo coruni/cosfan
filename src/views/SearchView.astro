@@ -38,6 +38,7 @@ const characters = characterHits.data;
 const works = workHits.data;
 
 const total = results.meta.total;
+Astro.locals.searchEmpty = !total && !cosers.length && !works.length && !characters.length;
 const totalPages = Math.max(1, Math.ceil(total / PAGE_SIZE));
 const basePath = localizePath('/search', locale);
 
@@ -189,7 +190,7 @@ const seo = ctx.seo({
           )}
 
           <ArticleGrid articles={results.data} {locale} {t} />
-          <Pagination
+          <div data-feed-pages><Pagination
             class="mt-8"
             page={page}
             totalPages={totalPages}
@@ -202,9 +203,11 @@ const seo = ctx.seo({
             }
             {t}
             caption={t('pagination.pageInfo', { page, total: totalPages })}
-          />
+          /></div>
         </>
       )
     }
   </div>
 </MainLayout>
+
+<script>import "@/scripts/more-grid";</script>

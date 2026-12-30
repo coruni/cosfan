@@ -1,5 +1,5 @@
 import type { APIRoute } from "astro";
-import { SFW_ARTICLE } from "@/lib/article-visibility";
+import { PUBLIC_ARTICLE,SFW_ARTICLE } from "@/lib/article-visibility";
 import { getSession } from "@/lib/auth/context";
 import { redeemable } from "@/lib/membership";
 import {
@@ -11,6 +11,7 @@ import {
 import { getDb } from "@/lib/db/client";
 import { articleSearch } from "@/lib/db/search";
 import { thumbUrl } from "@/lib/media/thumb-url";
+import { allowAppView } from "@/lib/visit-filter";
 
 export const prerender = false;
 
@@ -79,8 +80,19 @@ export const GET: APIRoute = async (context) => {
       a.membershipLocked && redeemable(a)
         ? Number((await getPublicConfig()).membership_gallery_points) || 0
         : 0;
-    if (user) await recordArticleView(a.id, auth);
+    if (user && await allowAppView(context.request, user.id, a.id)) {
+      await recordArticleView(a.id, auth);
+    }
+    const [history,publicRow,next,settings]=await Promise.all([
+      user?db.browseHistory.findUnique({where:{userId_articleId:{userId:BigInt(user.id),articleId:BigInt(id)}}}):null,
+      db.article.findFirst({where:{...PUBLIC_ARTICLE,id:BigInt(id)},select:{id:true}}),
+      db.article.findFirst({where:{...where,id:{lt:BigInt(id)}},orderBy:{id:'desc'},select:{id:true}}),
+      getPublicConfig()
+    ]);
+    const guest=publicRow&&!settings.content_list_require_login?await getArticle(id):null;
     return send({
+      offline:!!guest && guest.images.length===a.images.length && guest.images.every((src,i)=>src===a.images[i]&&!guest.blurredImageIds?.[i]),
+      nextId:next?.id.toString(),progress:history?.progress,
       title: a.title,
       summary: a.summary,
       total: a.imageCount,

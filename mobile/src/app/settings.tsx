@@ -1,3 +1,4 @@
+import { setPush } from "../push";
 import { launchImageLibraryAsync } from "expo-image-picker";
 import { Panel, Page, Field, Button, Row, ui, useAction } from "../ui";
 import { Site } from "../Site";
@@ -150,11 +151,15 @@ function NativeScreen() {
           title="清理图片缓存"
           onPress={() =>
             run(async () => {
-              await Promise.all([
+              const results = await Promise.all([
                 Image.clearDiskCache(),
                 Image.clearMemoryCache(),
               ]);
-              feedback("已清理图片缓存");
+              feedback(
+                results.every(Boolean)
+                  ? "已清理图片缓存"
+                  : "部分缓存未能清理，请稍后重试",
+              );
             })
           }
         />
@@ -169,26 +174,54 @@ function NativeScreen() {
         <Text style={ui.muted}>{base}</Text>
       </Panel>
       {u ? (
-        <Button
-          busy={busy}
-          text="退出登录"
-          soft
-          onPress={() =>
-            feedback("退出当前账户？", "", [
-              { text: "取消" },
-              {
-                text: "退出",
-                onPress: () =>
-                  run(async () => {
-                    await request("logout", {});
-                    await refresh();
-                    router.dismissAll();
-                    router.replace("/me");
-                  }),
-              },
-            ])
-          }
-        />
+        <>
+          <Row
+            icon="notifications-outline"
+            title="关注更新推送"
+            onPress={() =>
+              feedback("关注更新推送", "仅接收已关注的 Coser 更新", [
+                { text: "取消" },
+                {
+                  text: "关闭",
+                  onPress: () =>
+                    run(async () => {
+                      await setPush(false);
+                      feedback("已关闭");
+                    }),
+                },
+                {
+                  text: "开启",
+                  onPress: () =>
+                    run(async () => {
+                      await setPush(true);
+                      feedback("已开启");
+                    }),
+                },
+              ])
+            }
+          />
+          <Button
+            busy={busy}
+            text="退出登录"
+            soft
+            onPress={() =>
+              feedback("退出当前账户？", "", [
+                { text: "取消" },
+                {
+                  text: "退出",
+                  onPress: () =>
+                    run(async () => {
+                      await setPush(false).catch(() => {});
+                      await request("logout", {});
+                      await refresh();
+                      router.dismissAll();
+                      router.replace("/me");
+                    }),
+                },
+              ])
+            }
+          />
+        </>
       ) : (
         <Button text="登录" onPress={() => router.push("/auth")} />
       )}

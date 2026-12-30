@@ -23,7 +23,7 @@ async function wiki(name: string, workTag = '') {
         'search[is_deleted]': 'false', only: 'title,other_names,tag[category]', limit: '30',
       });
       const pages = await fetchJson<WikiPage[]>(`https://danbooru.donmai.us/wiki_pages.json?${params}`,
-        { headers: { 'User-Agent': 'CosFan/1.0 (admin alias lookup)' } },
+        { headers: { 'User-Agent': 'Foode/1.0 (admin alias lookup)' } },
         { source: 'danbooru', timeoutMs: 4000 });
       const matches = pages.filter(p => p.tag?.category === (workTag ? 4 : 3)
         && (!workTag || p.title.endsWith(`_(${workTag})`))

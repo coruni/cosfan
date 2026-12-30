@@ -1,4 +1,6 @@
-# cosfan-astro
+# Foode · cosfan
+
+已有站点升级请先阅读 [Foode 部署与运维](FOODE.md)，旧版数据库先备份和迁移，避免直接同步导致文章关联丢失。
 
 [图片分级与双模型复核](docs/moderation.md)
 
@@ -40,7 +42,8 @@ npm install
 cp .env.example .env
 
 # 2) 建库建表（首次 / schema 变更后）
-npm run db:push      # prisma db push
+npm run db:push      # 仅全新数据库
+npm run db:foode    # 关注、任务和统计
 
 # 3) 灌入种子数据（Coser / 作品 / 角色 / 文章 / 配置 / 管理员）
 npm run seed         # admin / admin123 · editor / admin123 · demo / user123
@@ -153,7 +156,7 @@ release-standalone/
 
 1. 把整个 `release-standalone/` 目录拷到目标机（需 Node 22+）
 2. 运行 `install.bat`（Linux/macOS 为 `sh install.sh`）——内部执行 `npm ci --omit=dev`，按本机平台安装原生模块
-3. `cp .env.example .env` 后填写 `DATABASE_URL` 等配置，并 `npm run db:push` 建表（建表需 dev 依赖，或在开发机完成）
+3. `cp .env.example .env` 后填写 `DATABASE_URL` 等配置，并在新库依次执行 `npm run db:push` 和 `npm run db:foode` 建表（建表需 dev 依赖，或在开发机完成）
 4. 在目录内运行 `start.bat`（Linux/macOS 为 `sh start.sh`）
 5. 用 `PORT` / `HOST` 环境变量改监听地址
 

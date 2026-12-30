@@ -27,7 +27,8 @@ export function getDb(): PrismaClient | null {
 
   try {
     const adapter = new PrismaPg({ connectionString: env.databaseUrl });
-    const client = new PrismaClient({ adapter });
+    const client = new PrismaClient({ adapter, log:[{emit:"event",level:"query"}] });
+    client.$on("query",e=>{if(e.duration>=500) console.warn("[db] slow query",e.duration,"ms",e.target)});
     globalForPrisma.__prisma = client;
     return client;
   } catch (error) {

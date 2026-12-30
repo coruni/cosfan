@@ -54,6 +54,8 @@ export default function Comments() {
         data={data.items}
         keyExtractor={(i) => String(i.id)}
         contentContainerStyle={ui.body}
+        onEndReached={data.loadMore}
+        onEndReachedThreshold={0.6}
         ListFooterComponent={<Footer data={data} />}
         renderItem={({ item }) => (
           <Panel style={ui.box}>

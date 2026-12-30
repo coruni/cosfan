@@ -1,5 +1,5 @@
 import { Portal, Modal, TouchableRipple } from "react-native-paper";
-import { type ComponentProps, useState } from "react";
+import { useEffect, type ComponentProps, useState } from "react";
 import { View, Text, ScrollView, Share } from "react-native";
 import { router } from "expo-router";
 import Icon from "@expo/vector-icons/MaterialCommunityIcons";
@@ -7,19 +7,48 @@ import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "./session";
 import { RippleClip, ui, pink, Button, Row, useAction } from "./ui";
 import { type AlbumData, request, url } from "./api";
+import type { useAlbumCache } from "./useAlbumCache";
 type Props = {
+  shortcutRef: React.RefObject<((action: string) => void) | null>;
   id: string;
   album: AlbumData;
+  cache: ReturnType<typeof useAlbumCache>;
   index: number;
   update: (a: AlbumData) => void;
   reload: () => void;
 };
-export function AlbumActions({ id, album, index, update, reload }: Props) {
+export function AlbumActions({
+  shortcutRef,
+  id,
+  album,
+  cache,
+  index,
+  update,
+  reload,
+}: Props) {
   const { account, refresh, legacy } = useSession();
   const [shown, show] = useState(false);
   const { run, busy, feedback } = useAction();
   const { bottom } = useSafeAreaInsets();
   const photo = album.images[index];
+  const total = album.images.length;
+  function cacheAction() {
+    if (cache.running) {
+      cache.stop();
+      return;
+    }
+    show(false);
+    feedback(
+      "缓存当前可看的 " + total + " 张图片？",
+      album.offline
+        ? "公开预览将保存到离线图集，离开当前页会停止缓存。"
+        : "会使用网络流量和设备空间，建议连接 Wi-Fi。离开图集会停止缓存，再次打开仍需联网验证权限。",
+      [
+        { text: "取消" },
+        { text: "开始缓存", onPress: () => void cache.start() },
+      ],
+    );
+  }
   function auth() {
     if (account?.user) return true;
     show(false);
@@ -40,6 +69,15 @@ export function AlbumActions({ id, album, index, update, reload }: Props) {
       );
     });
   }
+  useEffect(() => {
+    shortcutRef.current = (action) => {
+      if (action === "menu") show(true);
+      else if (!busy && !album.liked) toggle("like");
+    };
+    return () => {
+      shortcutRef.current = null;
+    };
+  });
   function redeem() {
     if (!auth()) return;
     show(false);
@@ -109,6 +147,12 @@ export function AlbumActions({ id, album, index, update, reload }: Props) {
         {action("download-outline", "下载", () =>
           router.push("/download?id=" + id),
         )}
+        {!!total &&
+          action(
+            "cloud-download-outline",
+            cache.running ? "停止缓存" : "缓存图片",
+            cacheAction,
+          )}
         {action("share-outline", "分享", () =>
           run(async () => {
             await Share.share({
@@ -148,7 +192,11 @@ export function AlbumActions({ id, album, index, update, reload }: Props) {
         {action("comment-outline", "评论" + (album.comments || ""), () =>
           router.push("/comments?id=" + id),
         )}
-        {action("dots-horizontal", "更多", () => show(true))}
+        {action(
+          "dots-horizontal",
+          cache.running ? `${cache.done}/${total}` : "更多",
+          () => show(true),
+        )}
       </View>
       <Portal>
         <Modal
@@ -175,6 +223,16 @@ export function AlbumActions({ id, album, index, update, reload }: Props) {
             }}
           />
           <ScrollView contentContainerStyle={{ gap: 8 }}>
+            {album.nextId && (
+              <Row
+                icon="arrow-forward-outline"
+                title="下一套图集"
+                onPress={() => {
+                  show(false);
+                  router.replace("/album?id=" + album.nextId);
+                }}
+              />
+            )}
             <Text style={ui.label}>{album.title}</Text>
             {!!album.summary && <Text style={ui.muted}>{album.summary}</Text>}
             {album.locked && (
@@ -219,6 +277,38 @@ export function AlbumActions({ id, album, index, update, reload }: Props) {
                     show(false);
                   })
                 }
+              />
+            )}
+            {!!total && (
+              <Row
+                title={
+                  cache.running
+                    ? "停止缓存"
+                    : cache.failed
+                      ? "重试缓存"
+                      : cache.done === total
+                        ? "重新检查缓存"
+                        : album.locked
+                          ? "缓存预览图片"
+                          : "缓存图集图片"
+                }
+                icon={
+                  cache.running
+                    ? "stop-circle-outline"
+                    : "cloud-download-outline"
+                }
+                note={
+                  cache.running
+                    ? `${cache.done}/${total}`
+                    : cache.failed
+                      ? `${cache.failed} 张失败`
+                      : cache.done === total
+                        ? "已缓存"
+                        : cache.done
+                          ? `已暂停 ${cache.done}/${total}`
+                          : `${total} 张`
+                }
+                onPress={cacheAction}
               />
             )}
             {!album.locked && !!album.downloads && (

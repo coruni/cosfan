@@ -6,6 +6,8 @@ import { isAdmin } from '@/lib/auth/session';
 import { listMedia, updateMedia, deleteMedia, getMedia, mediaStats, EXPOSURE_LEVELS } from '@/lib/media';
 import { enqueueBake, ensureBakedBatch, bakeCoverageStats, isBakeEligible, isExposureJudged, loadBlurThreshold, isNsfwLevel } from '@/lib/media';
 import { getDb } from '@/lib/db/client';
+import { previewOrphans, pruneOrphans } from '@/lib/media/prune';
+import { removeStoredImages } from '@/lib/storage';
 
 export const prerender = false;
 
@@ -28,6 +30,36 @@ export async function POST(context: APIContext): Promise<Response> {
   }
 
   const action = String(body._action ?? 'list');
+
+  if (action === 'previewOrphans' || action === 'clearOrphans') {
+    const db = getDb();
+    const zh = localeOf(context, body) === 'zh';
+    if (!db) return json({ ok: false, message: t('admin.operationFailed') }, 503);
+    if (!context.request.headers.get('content-type')?.startsWith('application/json') ||
+      context.request.headers.get('sec-fetch-site') === 'cross-site') {
+      return json({ ok: false, message: t('admin.unauthorized') }, 403);
+    }
+    try {
+      if (action === 'previewOrphans') {
+        const { count, bytes, snapshot } = await previewOrphans(db);
+        return json({ ok: true, count, bytes, snapshot });
+      }
+      const snapshot = body.snapshot;
+      if (body.confirm !== true || typeof snapshot !== 'string' || !/^[a-f0-9]{64}$/.test(snapshot)) {
+        return json({ ok: false, message: t('admin.operationFailed') }, 422);
+      }
+      const removed = await db.$transaction(tx => pruneOrphans(tx, snapshot), {
+        isolationLevel: 'Serializable', timeout: 60000,
+      });
+      if (!removed) return json({ ok: false, message: zh
+        ? '待清理的媒体已变化，请重新扫描。' : 'The media selection changed. Scan again.' }, 409);
+      const failed = await removeStoredImages(removed);
+      return json({ ok: true, count: removed.length, failed });
+    } catch (error) {
+      console.error('[media] orphan cleanup failed', error);
+      return json({ ok: false, message: t('admin.operationFailed') }, 500);
+    }
+  }
 
   if (action === 'list') {
     const list = await listMedia({

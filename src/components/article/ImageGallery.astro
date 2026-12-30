@@ -12,6 +12,7 @@ interface Props {
   /** 被模糊处理的图片集合（展示「敏感已模糊」角标） */
   blurred?: string[];
   articleId: number;
+  savedPage?: number | null; userId?: number;
   blurredImageIds?: (string | null)[];
 }
 
@@ -27,6 +28,8 @@ const hasMore = valid.length > INITIAL_VISIBLE;
 
 <div
   data-gallery
+  data-server-page={Astro.props.savedPage} data-progress-key={`gallery-progress:${Astro.props.userId ?? "guest"}`}
+  data-resume-label={t('component.imageGallery.resume')}
   data-article-id={Astro.props.articleId}
   data-original-ids={JSON.stringify(Astro.props.blurredImageIds)}
   data-show-original={t('component.imageGallery.showOriginal')}
@@ -43,6 +46,7 @@ const hasMore = valid.length > INITIAL_VISIBLE;
   data-next={t('component.imageGallery.nextImage')}
   class="space-y-4"
 >
+  <Button hidden variant="secondary" size="sm" data-resume></Button>
   <div
     data-gallery-grid
     class="grid grid-cols-3 gap-2 sm:grid-cols-4 md:grid-cols-5 xl:grid-cols-6"

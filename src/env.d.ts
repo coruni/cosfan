@@ -13,7 +13,7 @@ declare global {
       /** 去掉语言前缀的路径，如 /article/1 */
       pathname: string;
       trafficChecked?: boolean;
-      pageVisitTracking?: boolean;
+      visitTicket?: string; searchEmpty?: boolean;
     }
   }
 }

@@ -21,6 +21,8 @@ function Remote({ path }: { path: string }) {
       data={data.items}
       contentContainerStyle={ui.body}
       keyExtractor={(i) => i.id}
+      onEndReached={data.loadMore}
+      onEndReachedThreshold={0.6}
       ListFooterComponent={<Footer data={data} />}
       renderItem={({ item }) => (
         <PaperCard

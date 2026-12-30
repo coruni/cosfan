@@ -347,6 +347,7 @@ export function useList<T>(path: string) {
       setBusy(true);
       setError("");
       if (n === 1) {
+        setMore(false);
         setItems([]);
         page.current = 0;
       }
@@ -358,13 +359,16 @@ export function useList<T>(path: string) {
         );
         if (!c.signal.aborted) {
           page.current = n;
-          setMore(data.more);
+          setMore(data.more && data.items.length > 0);
           setItems((prev) => (n === 1 ? data.items : prev.concat(data.items)));
         }
       } catch (e) {
         if (!c.signal.aborted) setError((e as Error).message);
       } finally {
-        if (!c.signal.aborted) setBusy(false);
+        if (!c.signal.aborted) {
+          ctrl.current = null;
+          setBusy(false);
+        }
       }
     },
     [path],
@@ -381,6 +385,10 @@ export function useList<T>(path: string) {
     error,
     more,
     refresh: () => fetchPage(1),
+    loadMore: () => {
+      if (more && !busy && !error && !ctrl.current)
+        void fetchPage(page.current + 1);
+    },
     next: () => fetchPage(page.current + 1),
   };
 }
@@ -391,7 +399,5 @@ export function Footer({ data }: { data: ReturnType<typeof useList> }) {
       retry={data.next}
       empty={data.busy ? "" : "暂无记录"}
     />
-  ) : data.more ? (
-    <Button text="加载更多" onPress={data.next} soft />
   ) : null;
 }

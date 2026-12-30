@@ -4,6 +4,17 @@ import { randomUUID } from 'node:crypto';
 import { Redis } from 'ioredis';
 import { env } from '../src/lib/env.ts';
 import { createProofStore } from '../src/lib/proofs.ts';
+import { isDownloadChallenge } from '../src/lib/download-proof.ts';
+
+test('the Web worker only receives well-formed download challenges', () => {
+  const id = 'a'.repeat(40);
+  assert.ok(isDownloadChallenge({ id, difficulty: 19 }));
+  for (const difficulty of [0, -1, 1.5, '19', 33, NaN, null]) {
+    assert.equal(isDownloadChallenge({ id, difficulty }), false);
+  }
+  assert.equal(isDownloadChallenge({ id: 'bad', difficulty: 19 }), false);
+  assert.equal(isDownloadChallenge(null), false);
+});
 
 test('Redis download proofs across two instances', { skip: !env.redisUrl }, async (t) => {
   const prefix = env.redisPrefix + 'test:' + randomUUID() + ':';

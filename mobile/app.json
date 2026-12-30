@@ -1,6 +1,6 @@
 {
   "expo": {
-    "name": "Cosfan",
+    "name": "Foode",
     "slug": "cosfan",
     "version": "1.0.0",
     "orientation": "portrait",
@@ -43,7 +43,9 @@
             }
           }
         }
-      ]
+      ],
+      "expo-secure-store",
+      "expo-notifications"
     ],
     "scheme": "cosfan"
   }

@@ -1,4 +1,5 @@
 ---
+import {getDb} from '@/lib/db/client';
 import Skeleton from '@/components/ui/Skeleton.astro';
 import ArticleCard from './ArticleCard.astro';
 import EmptyState from '@/components/common/EmptyState.astro';
@@ -24,16 +25,18 @@ const {
   emptyText,
   class: className = 'grid grid-cols-2 gap-3 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 xl:grid-cols-6',
 } = Astro.props;
+const uid=Astro.locals.session?.user?.id;
+const seen=new Set(uid&&articles.length?(await getDb()?.browseHistory.findMany({where:{userId:BigInt(uid),articleId:{in:articles.map(a=>BigInt(a.id))}},select:{articleId:true}}))?.map(row=>Number(row.articleId)):[]);
 ---
 
 {
   articles.length === 0 ? (
     <EmptyState title={emptyText ?? t('component.articleGrid.empty')} />
   ) : (
-    <div class={className}>
+    <div data-feed-grid class={className}>
       {articles.map((article, index) => (
         <ArticleCard
-          article={article}
+          article={article} read={seen.has(article.id)}
           locale={locale}
           t={t}
           priority={priority && index < 6}

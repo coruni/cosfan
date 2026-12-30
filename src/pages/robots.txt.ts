@@ -1,7 +1,7 @@
 import type { APIRoute } from 'astro';
 import { absoluteUrl } from '@/lib/seo';
 
-const rules = `# cosfan robots
+const rules = `# Foode robots
 # 后台、账号、站内搜索及下载路径限制抓取。文章是否可索引由页面声明。
 
 User-agent: *

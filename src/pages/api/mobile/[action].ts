@@ -84,6 +84,7 @@ async function membership() {
   return {
     plans,
     methods,
+    version:config.app_latest_version,download:config.app_download_url,
     registration: config.user_registration_enabled !== false,
     verifyEmail: !!config.user_email_verification,
     invite: !!config.invite_code_enabled,
@@ -130,7 +131,7 @@ export const POST: APIRoute = async (ctx) => {
         "revoke",
         "report",
         "claim",
-        "redeemGallery",
+        "pushRegister","pushRemove","checkIn","profileReward","readReward","dayPass","progress","follow","unfollow","hide","restore","folder","frame","redeemGallery",
       ].includes(body.action)
     )
       return fail(422, "不支持的操作");

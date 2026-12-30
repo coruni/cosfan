@@ -42,5 +42,7 @@ export function thumbUrl(url: string | null | undefined, width: ThumbWidth = 480
   params.set('src', pathname);
   for (const [key, value] of sourceParams) params.append(key, value);
   params.set('w', String(normalizeThumbWidth(width) ?? width));
-  return `/api/thumb?${params.toString()}${hash}`;
+  const cdn=import.meta.env?.PUBLIC_THUMB_CDN;
+  const origin=typeof cdn==="string" && /^https:\/\/[a-z0-9.-]+$/i.test(cdn)&&!sourceParams.size?cdn:"";
+  return `${origin}/api/thumb?${params.toString()}${hash}`;
 }

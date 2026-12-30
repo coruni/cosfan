@@ -3,6 +3,7 @@ import { Page } from "../ui";
 import { Site } from "../Site";
 const pages = {
   profile: ["个人中心", "/profile"],
+  hub: ["任务与关注", "/profile/hub"],
   center: ["消息与积分", "/profile/center"],
   article: ["图集详情", "/article/"],
   privacy: ["隐私政策", "/privacy-policy"],

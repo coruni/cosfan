@@ -1,3 +1,4 @@
+import {metric} from '../foode';
 import { withLease } from '../cache/lease';
 /**
  * 上传图片 / 缩略图的统一读取与响应。
@@ -105,6 +106,15 @@ function fileResponse(
 
 // ---------------------------------------------------------------- 缩略图生成 / 缓存
 
+const counts=new Map<string,number>();
+function countThumbnail(label:string){
+ if(!counts.size)setTimeout(()=>{
+   for(const [key,n] of counts)void metric("image",key,n);
+   counts.clear();
+ },5000).unref();
+ counts.set(label,(counts.get(label)??0)+1);
+}
+
 /** 同一张缩略图的并发请求合并成一个任务，避免首屏 24 张图重复跑 sharp */
 const inflight = new Map<string, Promise<string | null>>();
 
@@ -126,9 +136,9 @@ async function withThumbSlot<T>(task: () => Promise<T>): Promise<T> {
   }
 }
 
-function thumbCachePath(rel: string, width: number): string {
+export function thumbCachePath(rel: string, width: number, format:"webp"|"avif"="webp"): string {
   const key = createHash('sha1').update(`${rel}:${width}`).digest('hex');
-  return path.join(THUMB_ROOT, key.slice(0, 2), `${key}.webp`);
+  return path.join(THUMB_ROOT, key.slice(0, 2), `${key}.${format}`);
 }
 
 async function fileInfoOf(abs: string): Promise<FileInfo | null> {
@@ -146,8 +156,9 @@ async function buildThumb(
   rel: string,
   width: ThumbWidth,
   sourceMtime: number,
+  format:"webp"|"avif",
 ): Promise<string | null> {
-  const dest = thumbCachePath(rel, width);
+  const dest = thumbCachePath(rel, width,format);
   const cached = await fileInfoOf(dest);
   // 原图被原地覆盖（如重新烘焙）后 mtime 更新，旧缩略图作废重生成
   if (cached && cached.mtimeMs >= sourceMtime) return dest;
@@ -159,7 +170,7 @@ async function buildThumb(
       sharp(input, { animated: false })
         .rotate()
         .resize({ width, withoutEnlargement: true })
-        .webp({ quality: 72, effort: 4 })
+        .toFormat(format,{quality:format==="avif"?50:72,effort:4})
         .toBuffer(),
     );
     await mkdir(path.dirname(dest), { recursive: true });
@@ -195,15 +206,17 @@ export async function serveUpload(
 
   if (width && THUMBNABLE_EXT.has(ext)) {
     const relKey = path.relative(ROOT, abs).replace(/\\/g, '/');
-    const key = `${abs}:${width}`;
-    const existing = thumbCachePath(relKey, width);
+    const format=context.url.searchParams.get("format")==="avif"?"avif":"webp";
+    const key = `${abs}:${width}:${format}`;
+    const existing = thumbCachePath(relKey,width,format);
     const existingInfo = await fileInfoOf(existing);
     if (existingInfo && existingInfo.mtimeMs >= info.mtimeMs) {
-      return fileResponse(context, existing, existingInfo, 'image/webp', options.includeBody);
+      if(options.includeBody)countThumbnail("hit");
+      return fileResponse(context, existing, existingInfo, "image/"+format, options.includeBody);
     }
     let task = inflight.get(key);
     if (!task) {
-      task = withLease('thumb:' + relKey + ':' + width, () => buildThumb(abs, relKey, width, info.mtimeMs));
+      task = withLease('thumb:' + relKey + ':' + width+format, () => buildThumb(abs,relKey,width,info.mtimeMs,format));
       inflight.set(key, task);
       void task.finally(() => {
         if (inflight.get(key) === task) inflight.delete(key);
@@ -213,9 +226,11 @@ export async function serveUpload(
     if (dest) {
       const destInfo = await fileInfoOf(dest);
       if (destInfo) {
-        return fileResponse(context, dest, destInfo, 'image/webp', options.includeBody);
+        if(options.includeBody)countThumbnail("generated");
+        return fileResponse(context, dest, destInfo, "image/"+format, options.includeBody);
       }
     }
+    if(options.includeBody) countThumbnail("error");
     // 生成失败回退原图，保证 200 可看
   }
 

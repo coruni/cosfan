@@ -1,3 +1,4 @@
+import { readProgress, saveProgress } from '../lib/gallery-progress';
 import Viewer from 'viewerjs';
 
 const BATCH = 12;
@@ -19,6 +20,19 @@ function setupGallery(root: HTMLElement): void {
   const originalIds = JSON.parse(root.dataset.originalIds ?? '[]') as (string | null)[];
   const imageAlt = (index: number) => (root.dataset.imageAlt ?? '').replace('{index}', String(index + 1));
   const openLabel = (index: number) => (root.dataset.openImage ?? '').replace('{index}', String(index + 1));
+
+  const key = root.dataset.progressKey!;
+  const articleId = root.dataset.articleId!;
+  const resume = root.querySelector<HTMLButtonElement>('[data-resume]');
+  let saved = Number(root.dataset.serverPage) || readProgress(key)[articleId];
+  let timer: ReturnType<typeof setTimeout>;
+  function updateResume(page: number) {
+    if (!resume) return;
+    resume.hidden = !(page > 1 && page <= images.length);
+    saved = page;
+    resume.textContent = root.dataset.resumeLabel?.replace('{page}', String(page)) ?? '';
+  }
+  updateResume(saved);
 
   let viewer: Viewer | undefined;
   let trigger: HTMLButtonElement | undefined;
@@ -160,6 +174,13 @@ function setupGallery(root: HTMLElement): void {
         original.hidden = !originalIds[currentIndex];
         if (count) count.textContent = `${currentIndex + 1} / ${images.length}`;
       },
+      viewed(event) {
+        const page = event.detail.index + 1;
+        saveProgress(key, articleId, page);
+        clearTimeout(timer);
+        if(!key.endsWith(':guest')) timer=setTimeout(()=>void fetch('/api/community',{method:'POST',body:new URLSearchParams({action:'progress',id:articleId,page:String(page)}),keepalive:true}).catch(()=>{}),2100);
+        updateResume(page);
+      },
       hidden() {
         resetOriginal();
         const stillBusy = document.querySelector(
@@ -174,15 +195,24 @@ function setupGallery(root: HTMLElement): void {
     });
   }
 
+  function openPhoto(button: HTMLButtonElement, index: number) {
+    if (!Number.isInteger(index) || index < 0 || index >= images.length) return;
+    trigger = button;
+    currentIndex = index;
+    viewer ??= createViewer();
+    viewer.view(currentIndex);
+  }
   grid.addEventListener('click', (event) => {
     if (!(event.target instanceof Element)) return;
     const button = event.target.closest<HTMLButtonElement>('[data-gallery-index]');
-    if (!button) return;
-    trigger = button;
-    currentIndex = Number(button.dataset.galleryIndex);
-    viewer ??= createViewer();
-    viewer.view(currentIndex);
+    if (button) openPhoto(button, Number(button.dataset.galleryIndex));
   });
+
+  resume?.addEventListener('click', () => openPhoto(resume, saved - 1));
+  if (location.hash === '#resume' && resume && !resume.hidden) {
+    resume.click();
+    history.replaceState(history.state, '', location.pathname + location.search);
+  }
 
   const moreButton = root.querySelector<HTMLElement>('[data-gallery-more]');
   moreButton?.addEventListener('click', () => {

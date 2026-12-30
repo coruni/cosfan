@@ -1,3 +1,5 @@
+import {getDb} from '@/lib/db/client';
+import {metric} from '@/lib/foode';
 import { trafficLimit } from '@/lib/auth/limits';
 import { getPublicConfig } from '@/lib/api/endpoints';
 import { getSession } from '@/lib/auth/context';
@@ -28,7 +30,7 @@ import { stripLocale } from '@/lib/i18n';
 import { resolveDeviceId } from '@/lib/auth/session';
 import { startModerationWorker } from '@/lib/moderation';
 import { ensureDefaultConfigsOnce } from '@/lib/config/bootstrap';
-import { isPageVisit, recordPageVisit } from '@/lib/site-stats';
+import { isPageVisit, newVisitTicket, registerVisit } from '@/lib/visit-filter';
 
 function detectLocale(pathname: string): { locale: Locale; bare: string } {
   const segments = pathname.split('/').filter(Boolean);
@@ -69,7 +71,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (!context.locals.trafficChecked && !exempt && !context.isPrerendered) {
     context.locals.trafficChecked = true;
     const limited = await trafficLimit(context.clientAddress, locale);
-    if (limited) return limited;
+    if (limited) {void metric("risk","rate-limit");return limited;}
   }
 
   // 预置 device_id（与旧版中间件行为一致）
@@ -126,15 +128,26 @@ export const onRequest = defineMiddleware(async (context, next) => {
   }
 
   // 非默认语言：重写内部路径，复用同一份页面组件（浏览器地址不变）
-  const track = !context.locals.pageVisitTracking && isPageVisit(context.request, route);
-  if (track) context.locals.pageVisitTracking = true;
+  const ticket = !context.locals.visitTicket && !context.isPrerendered && isPageVisit(context.request, route)
+    ? newVisitTicket() : undefined;
+  if (ticket) context.locals.visitTicket = ticket;
+  const started=Date.now();
   const response =
     locale === DEFAULT_LOCALE
       ? await next()
       : await context.rewrite(`${bare === '/' ? '/' : bare}${url.search}`);
 
-  if (track && deviceId && response.ok && response.headers.get('Content-Type')?.startsWith('text/html')) {
-    await recordPageVisit(deviceId);
+  if (locale===DEFAULT_LOCALE && route.startsWith('/api/')) {
+    if (route.startsWith('/api/admin/') && context.request.method!=='GET') {
+      const actor=context.locals.session?.user?.id;
+      await getDb()?.$executeRawUnsafe('INSERT INTO foode.audit(actor,action,status,elapsed_ms) VALUES($1,$2,$3,$4)',actor?BigInt(actor):null,(context.request.method+' '+route).slice(0,160),response.status,Date.now()-started).catch(()=>{});
+    }
+    if(route.includes('download'))void metric('download',response.ok?'ok':'blocked');
+    if(route.includes('thumb')&&!response.ok)void metric('image','error');
+  }
+  if (ticket && deviceId && response.status === 200 && response.headers.get('Content-Type')?.startsWith('text/html')) {
+    response.headers.set('Cache-Control', 'private, no-store');
+    await registerVisit(ticket, context.request, route, deviceId, context.locals.session?.user?.id ?? null,context.locals.searchEmpty);
   }
 
   if (context.locals.session?.isAuthenticated && response.headers.get('Content-Type')?.startsWith('text/html')) {

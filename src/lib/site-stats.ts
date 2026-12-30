@@ -11,14 +11,7 @@ function reportingDay(now: Date): Date {
   return new Date(Date.UTC(local.getUTCFullYear(), local.getUTCMonth(), local.getUTCDate()));
 }
 
-export function isPageVisit(request: Request, path: string): boolean {
-  if (request.method !== 'GET') return false;
-  if (!/^\/(?:$|(?:discover|search|vip|privacy-policy|user-agreement)\/?$|(?:cosers|parody)(?:\/\d+)?\/?$|article\/\d+\/?$)/.test(path)) return false;
-  const headers = request.headers;
-  if (/prefetch|prerender/i.test(`${headers.get('purpose') ?? ''} ${headers.get('sec-purpose') ?? ''}`)) return false;
-  const agent = headers.get('user-agent');
-  return Boolean(agent && !/bot|crawler|spider|slurp|preview|headless|curl\/|wget\//i.test(agent));
-}
+export { isPageVisit } from './visit-filter';
 
 let loggedFailure = false;
 
@@ -44,6 +37,32 @@ export async function recordPageVisit(deviceId: string, now = new Date()): Promi
 export async function getTrafficStats(now = new Date()) {
   const today = reportingDay(now);
   return cached('stats:traffic:' + today.getTime(), 15, () => loadTrafficStats(today));
+}
+
+/** The latest visit per account/article is sufficient for rolling unique-reader counts. */
+export async function getActiveReaders(now = new Date()) {
+  const db = getDb();
+  if (!db) return null;
+  const start = reportingDay(now).getTime() - offsetMs;
+  return cached('stats:readers:' + start, 60, async () => {
+    try {
+      const [counts] = await db.$queryRaw<{ today: number; week: number; month: number }[]>`
+        SELECT count(*) FILTER (WHERE last_visit >= ${new Date(start)})::int AS today,
+               count(*) FILTER (WHERE last_visit >= ${new Date(start - 6 * dayMs)})::int AS week,
+               count(*)::int AS month
+        FROM (
+          SELECT user_id, max(h.created_at) AS last_visit FROM browse_histories h
+          JOIN users u ON u.id = h.user_id AND u.status = 'ACTIVE'
+          WHERE h.created_at >= ${new Date(start - 29 * dayMs)} AND h.created_at <= ${now}
+          GROUP BY user_id
+        ) readers
+      `;
+      return counts;
+    } catch (error) {
+      console.warn('[stats] 读取活跃账号失败', error);
+      return null;
+    }
+  });
 }
 
 async function loadTrafficStats(today: Date) {

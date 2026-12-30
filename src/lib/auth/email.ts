@@ -70,7 +70,7 @@ export async function sendCode(email: string, purpose: Purpose, ip: string) {
       from: env.smtpFrom,
       to: email,
       subject:
-        purpose === 'reset' ? 'CosFan 密码重置 / Password reset' : 'CosFan 注册验证 / Registration',
+        purpose === 'reset' ? 'Foode 密码重置 / Password reset' : 'Foode 注册验证 / Registration',
       text:
         '验证码 / Verification code: ' +
         code +

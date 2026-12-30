@@ -1,6 +1,8 @@
+import Constants from "expo-constants";
+
 import { LinkButton, Panel, Page, Row, Button, ui, State } from "../../ui";
 
-import { Text, View } from "react-native";
+import { Linking, Text, View } from "react-native";
 import { Image } from "expo-image";
 import { router } from "expo-router";
 import { useSession } from "../../session";
@@ -26,6 +28,11 @@ export default function Me() {
             icon="diamond-outline"
             title="会员中心"
             onPress={() => router.push("/vip")}
+          />
+          <Row
+            icon="star-outline"
+            title="任务与关注"
+            onPress={() => router.push("/website?page=hub")}
           />
           <Row
             icon="mail-outline"
@@ -107,6 +114,11 @@ export default function Me() {
       {u && (
         <Panel style={ui.box}>
           <Row
+            icon="star-outline"
+            title="任务与关注"
+            onPress={() => router.push("/website?page=hub")}
+          />
+          <Row
             icon="mail-outline"
             title="消息中心"
             note={u.unread ? String(u.unread) + " 未读" : undefined}
@@ -141,6 +153,23 @@ export default function Me() {
           />
         </Panel>
       )}
+      <Row
+        icon="cloud-download-outline"
+        title="离线图集与偏好"
+        onPress={() => router.push("/offline")}
+      />
+      {account?.version &&
+        account.download?.startsWith("https://") &&
+        account.version.localeCompare(
+          Constants.expoConfig?.version || "0",
+          undefined,
+          { numeric: true },
+        ) > 0 && (
+          <Button
+            text={"升级到 " + account.version}
+            onPress={() => void Linking.openURL(account.download!)}
+          />
+        )}
       <Button text="刷新账户" soft onPress={refresh} />
     </Page>
   );

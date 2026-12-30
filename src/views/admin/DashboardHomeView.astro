@@ -1,4 +1,5 @@
 ---
+import {operations} from '@/lib/ops';
 /** 后台概览：统计卡 + 快捷入口 + Coser 内容分布 */
 import AdminLayout from '@/layouts/AdminLayout.astro';
 import Card from '@/components/ui/Card.astro';
@@ -6,9 +7,15 @@ import CardContent from '@/components/ui/CardContent.astro';
 import CardHeader from '@/components/ui/CardHeader.astro';
 import CardTitle from '@/components/ui/CardTitle.astro';
 import CardDescription from '@/components/ui/CardDescription.astro';
+import Table from '@/components/ui/Table.astro';
+import TableHeader from '@/components/ui/TableHeader.astro';
+import TableRow from '@/components/ui/TableRow.astro';
+import TableHead from '@/components/ui/TableHead.astro';
+import TableBody from '@/components/ui/TableBody.astro';
+import TableCell from '@/components/ui/TableCell.astro';
 import Icon from '@/components/ui/Icon.astro';
 import { getCosers } from '@/lib/api/endpoints';
-import { getSiteStats, getTrafficStats } from '@/lib/site-stats';
+import { getActiveReaders, getSiteStats, getTrafficStats } from '@/lib/site-stats';
 import { pageContext } from '@/lib/page';
 import { localizePath } from '@/lib/i18n';
 import type { IconName } from '@/components/ui/icon-data';
@@ -24,18 +31,32 @@ const seo = ctx.seo({
   noIndex: true,
 });
 
-const [site, traffic, cosers] = await Promise.all([
+const [site, traffic, cosers, readers] = await Promise.all([
   getSiteStats(),
   getTrafficStats(),
   getCosers({ page: 1, limit: 5 }),
+  getActiveReaders(),
 ]);
 const formatCount = new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en');
 const today = traffic?.at(-1);
-const maxViews = Math.max(1, ...(traffic?.map(day => day.views) ?? []));
 const trafficTotals = [
   { label: 'todayViews', value: today?.views ?? 0 },
   { label: 'todayVisitors', value: today?.visitors ?? 0 },
   { label: 'periodViews', value: traffic?.reduce((sum, day) => sum + day.views, 0) ?? 0 },
+];
+const summaries = [
+  {
+    title: t('dashboard.traffic.activeReaders'),
+    description: t('dashboard.traffic.readerDefinition'),
+    metrics: readers && (['today', 'week', 'month'] as const).map(label => ({ label, value: readers[label] })),
+    trend: null,
+  },
+  {
+    title: t('dashboard.traffic.title'),
+    description: t('dashboard.traffic.description'),
+    metrics: traffic && trafficTotals,
+    trend: traffic,
+  },
 ];
 
 interface Stat {
@@ -109,6 +130,9 @@ const quickActions = [
     description: t('dashboard.quickActions.orderManagementDesc'),
   },
 ];
+const ops=await operations();
+const charts:Record<string,string>=locale==='en'?{search:'Searches',empty:'No results',retention:'First read retention %',business:'Conversion %',storage:'Storage MiB',coser:'Coser views',growth:'Weekly change in views',risk:'Throttled',download:'Download requests',image:'Thumbnail requests',admin:'Admin changes'}:{search:'热搜词',empty:'无结果搜索',retention:'首读留存率 %',business:'转化率 %',storage:'媒体存储 MiB',coser:'Coser 阅读量',growth:'Coser 阅读增量',risk:'限流次数',download:'下载请求',image:'缩略图请求',admin:'后台写入请求'};
+const labels:Record<string,string>=locale==='en'?{repeat:'All-time repeat VIP buyers',paid:'New paying users',completion:'Completed reads'}:{repeat:'历史会员复购',paid:'新用户付费',completion:'读到末图',hit:'缓存命中',generated:'新生成',error:'错误',blocked:'拦截',ok:'成功'};
 ---
 
 <AdminLayout {seo} {locale} {t} {session} {config} {pathname} active="/dashboard">
@@ -131,8 +155,8 @@ const quickActions = [
                 </div>
               </CardHeader>
               <CardContent class="px-4 pb-4">
-                <div class="text-2xl font-bold tabular-nums">{formatCount.format(stat.value)}</div>
-                {stat.description && <p class="text-muted-foreground mt-1 text-xs">{stat.description}</p>}
+                <CardTitle class="text-2xl tabular-nums">{formatCount.format(stat.value)}</CardTitle>
+                {stat.description && <CardDescription class="mt-1 text-xs">{stat.description}</CardDescription>}
               </CardContent>
             </Card>
           ))
@@ -140,56 +164,64 @@ const quickActions = [
       </div>
     </section>
 
-    <Card>
-      <CardHeader>
-        <CardTitle>{t('dashboard.traffic.title')}</CardTitle>
-        <CardDescription>{t('dashboard.traffic.description')}</CardDescription>
-      </CardHeader>
-      <CardContent class="space-y-4">
-        {traffic ? (
-          <>
-            <dl class="grid gap-3 sm:grid-cols-3">
-              {trafficTotals.map(({ label, value }) => (
-                <div class="bg-muted rounded-md p-3">
-                  <dt class="text-muted-foreground text-sm">{t(`dashboard.traffic.${label}`)}</dt>
-                  <dd class="mt-1 text-2xl font-semibold tabular-nums">{formatCount.format(value)}</dd>
-                </div>
+    {summaries.map(({ title, description, metrics, trend }) => (
+      <Card class="min-w-0">
+        <CardHeader>
+          <CardTitle>{title}</CardTitle>
+          <CardDescription>{description}</CardDescription>
+        </CardHeader>
+        <CardContent class="space-y-4">
+          {metrics ? (
+            <div class="grid grid-cols-1 gap-3 sm:grid-cols-3">
+              {metrics.map(({ label, value }) => (
+                <Card class="gap-1 border-0 bg-muted px-4 py-3 shadow-none">
+                  <CardDescription>{t(`dashboard.traffic.${label}`)}</CardDescription>
+                  <CardTitle class="text-2xl tabular-nums">{formatCount.format(value)}</CardTitle>
+                </Card>
               ))}
-            </dl>
-            <div class="overflow-x-auto"><table class="w-full min-w-96 border-collapse text-sm">
-              <thead class="text-muted-foreground">
-                <tr class="border-b">
-                  <th scope="col" class="py-2 text-left font-medium">{t('dashboard.traffic.date')}</th>
-                  <th scope="col" class="py-2 text-right font-medium">{t('dashboard.traffic.views')}</th>
-                  <th scope="col" class="py-2 pl-4 text-right font-medium">{t('dashboard.traffic.visitors')}</th>
-                </tr>
-              </thead>
-              <tbody>
-                {traffic.map(day => (
-                  <tr class="border-b last:border-0">
-                    <th scope="row" class="py-1.5 pr-3 text-left font-normal tabular-nums">
-                      <time datetime={day.day}>{day.day.slice(5)}</time>
-                    </th>
-                    <td class="w-1/2 py-1.5 text-right tabular-nums">
-                      <div class="flex items-center justify-end gap-3">
-                        <div class="bg-muted hidden h-1.5 w-full rounded-full sm:block" aria-hidden="true">
-                          <div class="bg-primary h-1.5 rounded-full" style={`width:${day.views / maxViews * 100}%`}></div>
-                        </div>
-                        <span class="min-w-8">{formatCount.format(day.views)}</span>
-                      </div>
-                    </td>
-                    <td class="py-1.5 pl-4 text-right tabular-nums">{formatCount.format(day.visitors)}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table></div>
-            <p class="text-muted-foreground text-xs">{t('dashboard.traffic.notes')}</p>
-          </>
-        ) : (
-          <p class="text-muted-foreground text-sm">{t('dashboard.traffic.unavailable')}</p>
-        )}
-      </CardContent>
-    </Card>
+            </div>
+          ) : <CardDescription>{t('dashboard.traffic.unavailable')}</CardDescription>}
+          {trend && (
+            <>
+              <div hidden class="relative h-64">
+                <canvas role="img" aria-label={t('dashboard.traffic.description')} data-chart={JSON.stringify({
+                  type: 'line',
+                  data: {
+                    labels: trend.map(day => day.day.slice(5)),
+                    datasets: [
+                      { label: t('dashboard.traffic.views'), data: trend.map(day => day.views) },
+                      { label: t('dashboard.traffic.visitors'), data: trend.map(day => day.visitors), borderDash: [5, 3] },
+                    ],
+                  },
+                })}></canvas>
+              </div>
+              <details>
+                <summary class="cursor-pointer text-sm font-medium">{t('dashboard.traffic.details')}</summary>
+                <Table aria-label={t('dashboard.traffic.title')}>
+                  <TableHeader>
+                    <TableRow>
+                      <TableHead scope="col">{t('dashboard.traffic.date')}</TableHead>
+                      <TableHead scope="col" class="text-right">{t('dashboard.traffic.views')}</TableHead>
+                      <TableHead scope="col" class="text-right">{t('dashboard.traffic.visitors')}</TableHead>
+                    </TableRow>
+                  </TableHeader>
+                  <TableBody>
+                    {trend.map(day => (
+                      <TableRow>
+                        <TableHead scope="row" class="tabular-nums">{day.day}</TableHead>
+                        <TableCell class="text-right tabular-nums">{formatCount.format(day.views)}</TableCell>
+                        <TableCell class="text-right tabular-nums">{formatCount.format(day.visitors)}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </details>
+              <CardDescription class="text-xs">{t('dashboard.traffic.notes')}</CardDescription>
+            </>
+          )}
+        </CardContent>
+      </Card>
+    ))}
 
     <div class="grid gap-4 lg:grid-cols-2">
       <Card>
@@ -221,26 +253,78 @@ const quickActions = [
           <CardDescription>{t('dashboard.categoryStats.description')}</CardDescription>
         </CardHeader>
         <CardContent>
-          <div class="space-y-3">
-            {
-              cosers.data.length === 0 ? (
-                <p class="text-muted-foreground py-4 text-center text-sm">
-                  {t('dashboard.categoryStats.empty')}
-                </p>
-              ) : (
-                cosers.data.map((coser) => (
-                  <div class="flex items-center justify-between">
-                    <span class="text-sm">{coser.name}</span>
-                    <span class="text-muted-foreground text-sm">
-                      {coser.articleCount ?? 0} {t('common.articlesCount')}
-                    </span>
-                  </div>
-                ))
-              )
-            }
-          </div>
+          {cosers.data.length ? (
+            <>
+              <div hidden class="relative h-56">
+                <canvas role="img" aria-label={t('dashboard.categoryStats.description')} data-chart={JSON.stringify({
+                  type: 'bar',
+                  data: {
+                    labels: cosers.data.map(coser => coser.name),
+                    datasets: [{ label: t('dashboard.stats.totalArticles'), data: cosers.data.map(coser => coser.articleCount ?? 0) }],
+                  },
+                })}></canvas>
+              </div>
+              <details>
+                <summary class="cursor-pointer text-sm font-medium">{t('dashboard.traffic.details')}</summary>
+                <Table aria-label={t('dashboard.categoryStats.title')}>
+                  <TableBody>
+                    {cosers.data.map(coser => (
+                      <TableRow>
+                        <TableHead scope="row">{coser.name}</TableHead>
+                        <TableCell class="text-right tabular-nums">{formatCount.format(coser.articleCount ?? 0)} {t('common.articlesCount')}</TableCell>
+                      </TableRow>
+                    ))}
+                  </TableBody>
+                </Table>
+              </details>
+            </>
+          ) : <CardDescription>{t('dashboard.categoryStats.empty')}</CardDescription>}
         </CardContent>
       </Card>
     </div>
+    <div class="grid gap-4 md:grid-cols-2">
+      {Object.entries(charts).map(([kind,name])=>{
+        const data=ops.filter(x=>x.kind===kind);
+        if(!data.length)return null;
+        return <Card><CardHeader><CardTitle>{name}</CardTitle><CardDescription>{kind==='growth'?(locale==='en'?'Last 7 days vs prior 7':'近 7 天与前 7 天之差'):['storage','retention'].includes(kind)?(locale==='en'?'All records':'全部记录'):(locale==='en'?'Last 30 days unless marked':'近 30 天，历史指标除外')}</CardDescription></CardHeader>
+        <CardContent><div hidden class="relative h-60"><canvas role="img" aria-label={name} data-chart={JSON.stringify({type:'bar',data:{labels:data.map(x=>['business','image','download'].includes(kind)?labels[x.label]||x.label:x.label),datasets:[{label:name,data:data.map(x=>x.n)}]}})}></canvas></div></CardContent></Card>
+      })}
+    </div>
   </div>
 </AdminLayout>
+
+<script>
+  import {
+    Chart, BarController, BarElement, CategoryScale, Colors, Legend, LinearScale,
+    LineController, LineElement, PointElement, Tooltip, type ChartConfiguration,
+  } from 'chart.js';
+
+  Chart.register(BarController, BarElement, CategoryScale, Colors, Legend, LinearScale,
+    LineController, LineElement, PointElement, Tooltip);
+
+  document.querySelectorAll<HTMLCanvasElement>('canvas[data-chart]').forEach(canvas => {
+    const config: ChartConfiguration<'bar' | 'line'> = JSON.parse(canvas.dataset.chart!);
+    const horizontal = config.type === 'bar';
+    canvas.parentElement!.hidden = false;
+    const chart = new Chart(canvas, {
+      ...config,
+      options: {
+        animation: false,
+        maintainAspectRatio: false,
+        locale: document.documentElement.lang,
+        color: getComputedStyle(canvas).color,
+        indexAxis: horizontal ? 'y' : 'x',
+        interaction: { mode: 'index', intersect: false },
+        plugins: { legend: { display: !horizontal, position: 'bottom' } },
+        scales: {
+          x: { beginAtZero: horizontal, grid: { display: horizontal }, ticks: { precision: 0, maxRotation: 0 } },
+          y: { beginAtZero: !horizontal, grid: { display: !horizontal }, ticks: { precision: 0 } },
+        },
+      },
+    });
+    document.addEventListener('theme:change', () => {
+      chart.options.color = getComputedStyle(canvas).color;
+      chart.update('none');
+    });
+  });
+</script>

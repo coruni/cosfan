@@ -191,6 +191,14 @@ export function isQuotaError(status: number, bodyText: string): boolean {
   );
 }
 
+export async function s3DeleteObject(backend: S3BackendConfig, key: string) {
+  const { url, headers } = signRequest(backend, { method: 'DELETE', key });
+  const response = await fetch(url, {
+    method: 'DELETE', headers, redirect: 'error', signal: AbortSignal.timeout(10000),
+  });
+  if (!response.ok && response.status !== 404) throw new Error(`S3 DELETE: ${response.status}`);
+}
+
 export async function s3PutObject(
   backend: S3BackendConfig,
   key: string,
