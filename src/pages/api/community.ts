@@ -28,8 +28,8 @@ export async function POST(ctx: APIContext) {
     case 'pushRegister': case 'pushRemove': {
       const token=String(body.token||'');
       if(!/^(Expo|Exponent)PushToken\[[A-Za-z0-9_-]{10,200}\]$/.test(token))return fail();
-      if(action==='pushRemove')await db.$executeRawUnsafe('DELETE FROM foode.devices WHERE user_id=$1 AND token=$2',userId,token);
-      else await db.$executeRawUnsafe('INSERT INTO foode.devices(token,user_id) VALUES($1,$2) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id,updated_at=now()',token,userId);
+      if(action==='pushRemove')await db.$executeRawUnsafe('DELETE FROM devices WHERE user_id=$1 AND token=$2',userId,token);
+      else await db.$executeRawUnsafe('INSERT INTO devices(token,user_id) VALUES($1,$2) ON CONFLICT(token) DO UPDATE SET user_id=excluded.user_id,updated_at=now()',token,userId);
       return done();
     }
     case 'rights': case 'takedown': {
@@ -38,8 +38,8 @@ export async function POST(ctx: APIContext) {
       if(!ref||ref.length>500)return fail();
       await db.$transaction(async tx=>{
         if(action==='takedown')await tx.article.update({where:{id},data:{status:'DRAFT'}});
-        else await tx.$executeRawUnsafe('INSERT INTO foode.rights(article_id,reference,editor) VALUES($1,$2,$3) ON CONFLICT(article_id) DO UPDATE SET reference=excluded.reference,editor=excluded.editor,updated_at=now()',id,ref,userId);
-        await tx.$executeRawUnsafe('INSERT INTO foode.audit(actor,action,status,elapsed_ms,reason) VALUES($1,$2,200,0,$3)',userId,action+' #'+id,ref);
+        else await tx.$executeRawUnsafe('INSERT INTO rights(article_id,reference,editor) VALUES($1,$2,$3) ON CONFLICT(article_id) DO UPDATE SET reference=excluded.reference,editor=excluded.editor,updated_at=now()',id,ref,userId);
+        await tx.$executeRawUnsafe('INSERT INTO audit(actor,action,status,elapsed_ms,reason) VALUES($1,$2,200,0,$3)',userId,action+' #'+id,ref);
       });
       if(action==='takedown')await cacheInvalidate('article:');
       return done();

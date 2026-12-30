@@ -6,11 +6,12 @@
 
 在源码目录安装依赖，并配置 .env 的 DATABASE_URL。先停止旧版写入，确保数据库账户可建表、创建 schema 和触发器。
 
-- 全新空库依次执行 `npm run db:push`、`npm run db:foode`。
+- 全新空库执行 `npm run db:push` 即可建齐全部表：关注、收藏偏好、已读、指标、设备、待发队列、审核、授权、徽章等模型已直接写入 `prisma/schema.prisma`，位于 `public` schema，不再单独使用 `foode` schema。`npm run db:foode` 仅用于旧库兼容脚本，新库无需执行。
 - 已有站点先执行 `npm run backup`，将备份复制到受控的异地存储。设置 PG_BIN 指向 PostgreSQL 工具目录，或把 pg_dump、pg_restore 放入 PATH。在本地恢复演练后执行 `npm run db:foode`。旧库含 articles.category_id 时使用 `npm run db:foode -- --legacy`，程序在事务内改名并逐篇比对原有关联。不要在旧库直接执行 db:push。
-- 执行 `npm run check`、`npm test`、`npm run build:check`，再更新服务。foode schema 由 prisma/foode.sql 单独维护。回退应用时保留新增表和备份，旧客户端若依赖 category_id 需用升级前备份在隔离库恢复。
+- 执行 `npm run check`、`npm test`、`npm run build:check`，再更新服务。全部表结构由 `prisma/schema.prisma` 统一维护并由 db push 创建；db push 无法表达的关注更新通知触发器与旧站名迁移由应用首个请求自动补齐（`src/lib/foode-schema.ts`，幂等，无需手工执行 SQL）。回退应用时保留新增表和备份，旧客户端若依赖 category_id 需用升级前备份在隔离库恢复。
+- 升级后若出现 `relation "reads"` 或 `relation "foode.xxx" does not exist`：说明服务实际连接的数据库还没执行 db push。`prisma db push` 只同步传入的 `DATABASE_URL`，请用服务真实连接串执行 `npx prisma db push --url "$DATABASE_URL"`（或在服务目录写入同一 `.env` 后 `npm run db:push`），再部署新构建并重启；重启后首个请求会自动安装通知触发器。db push 幂等，可重复执行。曾执行过旧 `foode.sql` 的库，其 `foode` schema 下旧表不再使用；如需保留其中的历史数据，请在切换前手工迁入 `public` 对应表。
 - 可选的 PUBLIC_THUMB_CDN 为构建时 HTTPS 域名，如 `https://images.example.org`。反代 /api/thumb 并将 src、w、format 纳入缓存键。只为无附加查询参数的站内上传启用 CDN。文章卡片支持 AVIF 和 WebP。撤稿时同步清理边缘缓存。已下载的本地副本无法远程收回。
-- 多实例共用 REDIS_URL。Prisma 查询超过 500 ms 时输出耗时和驱动，不打印参数。后台审核记录位于 foode.audit，授权来源在 foode.rights。下架保留草稿和授权记录。
+- 多实例共用 REDIS_URL。Prisma 查询超过 500 ms 时输出耗时和驱动，不打印参数。后台审核记录位于 audit，授权来源在 rights。下架保留草稿和授权记录。
 
 ## 备份与清理
 

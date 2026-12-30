@@ -27,11 +27,11 @@ try {
     await db.$transaction(
       async (tx) => {
         const batch =
-          await tx.$queryRaw`SELECT o.user_id,o.article_id,dev.token FROM foode.outbox o
+          await tx.$queryRaw`SELECT o.user_id,o.article_id,dev.token FROM outbox o
    JOIN articles a ON a.id=o.article_id AND a.status='PUBLISHED'
    JOIN users u ON u.id=o.user_id AND u.status='ACTIVE'
-   JOIN foode.follows f ON f.user_id=u.id AND f.coser_id=a.coser_id
-   JOIN LATERAL (SELECT token FROM foode.devices WHERE user_id=u.id AND updated_at<=o.created_at ORDER BY updated_at DESC LIMIT 1) dev ON true
+   JOIN follows f ON f.user_id=u.id AND f.coser_id=a.coser_id
+   JOIN LATERAL (SELECT token FROM devices WHERE user_id=u.id AND updated_at<=o.created_at ORDER BY updated_at DESC LIMIT 1) dev ON true
    LEFT JOIN configs c ON c.key='user_config:'||u.id
    WHERE sent_at IS NULL AND o.created_at>now()-interval '24 hours' AND coalesce(c.value,'') !~ '"enableSystemNotification"\\s*:\\s*false'
    ORDER BY o.created_at LIMIT 80 FOR UPDATE OF o SKIP LOCKED`;
@@ -56,9 +56,9 @@ try {
         const { data } = await response.json();
         for (const [i, row] of batch.entries()) {
           if (data[i]?.status === "ok")
-            await tx.$executeRaw`UPDATE foode.outbox SET sent_at=now() WHERE user_id=${row.user_id} AND article_id=${row.article_id}`;
+            await tx.$executeRaw`UPDATE outbox SET sent_at=now() WHERE user_id=${row.user_id} AND article_id=${row.article_id}`;
           if (data[i]?.details?.error === "DeviceNotRegistered")
-            await tx.$executeRaw`DELETE FROM foode.devices WHERE token=${row.token}`;
+            await tx.$executeRaw`DELETE FROM devices WHERE token=${row.token}`;
         }
       },
       { timeout: 30000 },

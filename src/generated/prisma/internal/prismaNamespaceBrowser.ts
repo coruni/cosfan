@@ -82,7 +82,16 @@ export const ModelName = {
   ModerationJob: 'ModerationJob',
   MediaAsset: 'MediaAsset',
   EmailChallenge: 'EmailChallenge',
-  PointsEntry: 'PointsEntry'
+  PointsEntry: 'PointsEntry',
+  FoodeFollow: 'FoodeFollow',
+  FoodePreference: 'FoodePreference',
+  FoodeRead: 'FoodeRead',
+  FoodeMetric: 'FoodeMetric',
+  FoodeDevice: 'FoodeDevice',
+  FoodeOutbox: 'FoodeOutbox',
+  FoodeAudit: 'FoodeAudit',
+  FoodeRights: 'FoodeRights',
+  FoodeBadge: 'FoodeBadge'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -532,6 +541,95 @@ export const PointsEntryScalarFieldEnum = {
 } as const
 
 export type PointsEntryScalarFieldEnum = (typeof PointsEntryScalarFieldEnum)[keyof typeof PointsEntryScalarFieldEnum]
+
+
+export const FoodeFollowScalarFieldEnum = {
+  coserId: 'coserId',
+  userId: 'userId',
+  createdAt: 'createdAt'
+} as const
+
+export type FoodeFollowScalarFieldEnum = (typeof FoodeFollowScalarFieldEnum)[keyof typeof FoodeFollowScalarFieldEnum]
+
+
+export const FoodePreferenceScalarFieldEnum = {
+  articleId: 'articleId',
+  userId: 'userId',
+  hidden: 'hidden',
+  folder: 'folder'
+} as const
+
+export type FoodePreferenceScalarFieldEnum = (typeof FoodePreferenceScalarFieldEnum)[keyof typeof FoodePreferenceScalarFieldEnum]
+
+
+export const FoodeReadScalarFieldEnum = {
+  articleId: 'articleId',
+  userId: 'userId',
+  day: 'day',
+  finished: 'finished'
+} as const
+
+export type FoodeReadScalarFieldEnum = (typeof FoodeReadScalarFieldEnum)[keyof typeof FoodeReadScalarFieldEnum]
+
+
+export const FoodeMetricScalarFieldEnum = {
+  day: 'day',
+  kind: 'kind',
+  label: 'label',
+  n: 'n'
+} as const
+
+export type FoodeMetricScalarFieldEnum = (typeof FoodeMetricScalarFieldEnum)[keyof typeof FoodeMetricScalarFieldEnum]
+
+
+export const FoodeDeviceScalarFieldEnum = {
+  userId: 'userId',
+  token: 'token',
+  updatedAt: 'updatedAt'
+} as const
+
+export type FoodeDeviceScalarFieldEnum = (typeof FoodeDeviceScalarFieldEnum)[keyof typeof FoodeDeviceScalarFieldEnum]
+
+
+export const FoodeOutboxScalarFieldEnum = {
+  articleId: 'articleId',
+  userId: 'userId',
+  createdAt: 'createdAt',
+  sentAt: 'sentAt'
+} as const
+
+export type FoodeOutboxScalarFieldEnum = (typeof FoodeOutboxScalarFieldEnum)[keyof typeof FoodeOutboxScalarFieldEnum]
+
+
+export const FoodeAuditScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  actor: 'actor',
+  action: 'action',
+  status: 'status',
+  elapsedMs: 'elapsedMs',
+  reason: 'reason'
+} as const
+
+export type FoodeAuditScalarFieldEnum = (typeof FoodeAuditScalarFieldEnum)[keyof typeof FoodeAuditScalarFieldEnum]
+
+
+export const FoodeRightsScalarFieldEnum = {
+  articleId: 'articleId',
+  reference: 'reference',
+  editor: 'editor',
+  updatedAt: 'updatedAt'
+} as const
+
+export type FoodeRightsScalarFieldEnum = (typeof FoodeRightsScalarFieldEnum)[keyof typeof FoodeRightsScalarFieldEnum]
+
+
+export const FoodeBadgeScalarFieldEnum = {
+  userId: 'userId',
+  frame: 'frame'
+} as const
+
+export type FoodeBadgeScalarFieldEnum = (typeof FoodeBadgeScalarFieldEnum)[keyof typeof FoodeBadgeScalarFieldEnum]
 
 
 export const SortOrder = {

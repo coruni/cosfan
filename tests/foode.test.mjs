@@ -1,9 +1,9 @@
 import { personalFeed } from "../src/lib/feed.ts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { readFile } from "node:fs/promises";
 import { PGlite } from "@electric-sql/pglite";
 import { dayKey, tasks, reward, updateProgress } from "../src/lib/foode.ts";
+import { FOODE_SCHEMA_SQL } from "../src/lib/foode-schema.ts";
 
 test("Foode additive migration, references, publication notices and progress", async (t) => {
   const db = new PGlite();
@@ -18,25 +18,28 @@ test("Foode additive migration, references, publication notices and progress", a
     INSERT INTO users VALUES(1,'ACTIVE'),(2,'ACTIVE');
     INSERT INTO configs VALUES('site_name','CosFan'),('user_config:2','{"enableSystemNotification": false}');
     INSERT INTO categories VALUES(7);
+    -- 表结构由 schema.prisma + db push 创建，这里只建测试用到的最小列集合
+    CREATE TABLE follows(user_id bigint, coser_id bigint, created_at timestamptz NOT NULL DEFAULT now(), PRIMARY KEY(user_id,coser_id));
+    CREATE TABLE preferences(user_id bigint, article_id bigint, hidden boolean NOT NULL DEFAULT false, folder varchar(40), PRIMARY KEY(user_id,article_id));
+    CREATE TABLE reads(day date NOT NULL, user_id bigint, article_id bigint, finished boolean NOT NULL DEFAULT false, PRIMARY KEY(day,user_id,article_id));
+    CREATE TABLE outbox(user_id bigint, article_id bigint, created_at timestamptz NOT NULL DEFAULT now(), sent_at timestamptz, PRIMARY KEY(user_id,article_id));
+    CREATE TABLE metrics(day date NOT NULL, kind text NOT NULL, label varchar(128) NOT NULL, n bigint NOT NULL DEFAULT 1, PRIMARY KEY(day,kind,label));
   `);
-  const migration = await readFile(
-    new URL("../prisma/foode.sql", import.meta.url),
-    "utf8",
-  );
-  await db.exec(migration);
-  await db.exec(migration);
+  // 触发器与站名迁移由应用启动时幂等补齐（执行两次验证幂等）
+  for (let i = 0; i < 2; i++)
+    for (const sql of FOODE_SCHEMA_SQL) await db.exec(sql);
   assert.equal(
     (await db.query("select value from configs where key='site_name'")).rows[0]
       .value,
     "Foode",
   );
   await db.exec(`
-    INSERT INTO foode.follows(user_id,coser_id) VALUES(1,7),(2,7);
+    INSERT INTO follows(user_id,coser_id) VALUES(1,7),(2,7);
     INSERT INTO articles VALUES(3,'DRAFT',7,'test',10);
     UPDATE articles SET status='PUBLISHED';
     UPDATE articles SET status='PUBLISHED';
     INSERT INTO browse_histories VALUES(1,3,0);
-    INSERT INTO foode.reads(day,user_id,article_id) VALUES('${dayKey()}',1,3);
+    INSERT INTO reads(day,user_id,article_id) VALUES('${dayKey()}',1,3);
   `);
   assert.deepEqual(
     (await db.query("select user_id from messages")).rows.map((r) =>
@@ -66,7 +69,7 @@ test("Foode additive migration, references, publication notices and progress", a
     1,
   );
   await db.exec(
-    "INSERT INTO foode.preferences(user_id,article_id,hidden) VALUES(1,3,true)",
+    "INSERT INTO preferences(user_id,article_id,hidden) VALUES(1,3,true)",
   );
   assert.equal((await personalFeed(feedDb, 1n, "you", dayKey(), 1)).length, 0);
   assert.equal(
@@ -87,7 +90,7 @@ test("Foode additive migration, references, publication notices and progress", a
   assert.equal(await updateProgress(tx, 1n, 3n, 11), false);
   assert.equal(await updateProgress(tx, 1n, 3n, 10), true);
   assert.equal(
-    (await db.query("select finished from foode.reads")).rows[0].finished,
+    (await db.query("select finished from reads")).rows[0].finished,
     true,
   );
 });

@@ -19,7 +19,7 @@ const state=await tasks(db,uid);
 const cost=Number(config?.membership_day_points);
 const events=['profile:'+uid,'read:'+uid+':'+state.today,'pass:'+uid+':'+state.today];
 const claimed=new Set((await db.pointsEntry.findMany({where:{userId:uid,event:{in:events}},select:{event:true}})).map(e=>e.event));
-const follows=await db.$queryRaw<{id:bigint,name:string}[]>`SELECT c.id,c.name FROM foode.follows f JOIN categories c ON c.id=f.coser_id WHERE f.user_id=${uid} ORDER BY f.created_at DESC`;
+const follows=await db.$queryRaw<{id:bigint,name:string}[]>`SELECT c.id,c.name FROM follows f JOIN categories c ON c.id=f.coser_id WHERE f.user_id=${uid} ORDER BY f.created_at DESC`;
 const modes={you:L('猜你喜欢','For you'),following:L('关注更新','Following'),folders:L('收藏夹','Folders'),hidden:L('已隐藏','Hidden'),day:L('日榜','Today'),week:L('周榜','Week'),month:L('月榜','Month'),calendar:L('更新日历','Calendar'),random:L('随机','Shuffle')};
 const mode=Astro.url.searchParams.get('mode')||'you';
 const date=Astro.url.searchParams.get('date')||dayKey();

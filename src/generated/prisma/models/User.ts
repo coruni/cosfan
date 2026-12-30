@@ -335,6 +335,12 @@ export type UserWhereInput = {
   transactions?: Prisma.WalletTransactionListRelationFilter
   invitee?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   inviter?: Prisma.UserListRelationFilter
+  foodeFollow?: Prisma.FoodeFollowListRelationFilter
+  foodePreference?: Prisma.FoodePreferenceListRelationFilter
+  foodeRead?: Prisma.FoodeReadListRelationFilter
+  foodeDevice?: Prisma.FoodeDeviceListRelationFilter
+  foodeOutbox?: Prisma.FoodeOutboxListRelationFilter
+  foodeBadge?: Prisma.XOR<Prisma.FoodeBadgeNullableScalarRelationFilter, Prisma.FoodeBadgeWhereInput> | null
 }
 
 export type UserOrderByWithRelationInput = {
@@ -366,6 +372,12 @@ export type UserOrderByWithRelationInput = {
   transactions?: Prisma.WalletTransactionOrderByRelationAggregateInput
   invitee?: Prisma.UserOrderByWithRelationInput
   inviter?: Prisma.UserOrderByRelationAggregateInput
+  foodeFollow?: Prisma.FoodeFollowOrderByRelationAggregateInput
+  foodePreference?: Prisma.FoodePreferenceOrderByRelationAggregateInput
+  foodeRead?: Prisma.FoodeReadOrderByRelationAggregateInput
+  foodeDevice?: Prisma.FoodeDeviceOrderByRelationAggregateInput
+  foodeOutbox?: Prisma.FoodeOutboxOrderByRelationAggregateInput
+  foodeBadge?: Prisma.FoodeBadgeOrderByWithRelationInput
 }
 
 export type UserWhereUniqueInput = Prisma.AtLeast<{
@@ -400,6 +412,12 @@ export type UserWhereUniqueInput = Prisma.AtLeast<{
   transactions?: Prisma.WalletTransactionListRelationFilter
   invitee?: Prisma.XOR<Prisma.UserNullableScalarRelationFilter, Prisma.UserWhereInput> | null
   inviter?: Prisma.UserListRelationFilter
+  foodeFollow?: Prisma.FoodeFollowListRelationFilter
+  foodePreference?: Prisma.FoodePreferenceListRelationFilter
+  foodeRead?: Prisma.FoodeReadListRelationFilter
+  foodeDevice?: Prisma.FoodeDeviceListRelationFilter
+  foodeOutbox?: Prisma.FoodeOutboxListRelationFilter
+  foodeBadge?: Prisma.XOR<Prisma.FoodeBadgeNullableScalarRelationFilter, Prisma.FoodeBadgeWhereInput> | null
 }, "id" | "username" | "email" | "phone" | "inviteCode">
 
 export type UserOrderByWithAggregationInput = {
@@ -478,6 +496,12 @@ export type UserCreateInput = {
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateInput = {
@@ -508,6 +532,12 @@ export type UserUncheckedCreateInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserUpdateInput = {
@@ -538,6 +568,12 @@ export type UserUpdateInput = {
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateInput = {
@@ -568,6 +604,12 @@ export type UserUncheckedUpdateInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserCreateManyInput = {
@@ -945,6 +987,90 @@ export type UserUpdateOneRequiredWithoutTransactionsNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutTransactionsInput, Prisma.UserUpdateWithoutTransactionsInput>, Prisma.UserUncheckedUpdateWithoutTransactionsInput>
 }
 
+export type UserCreateNestedOneWithoutFoodeFollowInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeFollowInput, Prisma.UserUncheckedCreateWithoutFoodeFollowInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeFollowInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutFoodeFollowNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeFollowInput, Prisma.UserUncheckedCreateWithoutFoodeFollowInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeFollowInput
+  upsert?: Prisma.UserUpsertWithoutFoodeFollowInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutFoodeFollowInput, Prisma.UserUpdateWithoutFoodeFollowInput>, Prisma.UserUncheckedUpdateWithoutFoodeFollowInput>
+}
+
+export type UserCreateNestedOneWithoutFoodePreferenceInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodePreferenceInput, Prisma.UserUncheckedCreateWithoutFoodePreferenceInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodePreferenceInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutFoodePreferenceNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodePreferenceInput, Prisma.UserUncheckedCreateWithoutFoodePreferenceInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodePreferenceInput
+  upsert?: Prisma.UserUpsertWithoutFoodePreferenceInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutFoodePreferenceInput, Prisma.UserUpdateWithoutFoodePreferenceInput>, Prisma.UserUncheckedUpdateWithoutFoodePreferenceInput>
+}
+
+export type UserCreateNestedOneWithoutFoodeReadInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeReadInput, Prisma.UserUncheckedCreateWithoutFoodeReadInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeReadInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutFoodeReadNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeReadInput, Prisma.UserUncheckedCreateWithoutFoodeReadInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeReadInput
+  upsert?: Prisma.UserUpsertWithoutFoodeReadInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutFoodeReadInput, Prisma.UserUpdateWithoutFoodeReadInput>, Prisma.UserUncheckedUpdateWithoutFoodeReadInput>
+}
+
+export type UserCreateNestedOneWithoutFoodeDeviceInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeDeviceInput, Prisma.UserUncheckedCreateWithoutFoodeDeviceInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeDeviceInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutFoodeDeviceNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeDeviceInput, Prisma.UserUncheckedCreateWithoutFoodeDeviceInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeDeviceInput
+  upsert?: Prisma.UserUpsertWithoutFoodeDeviceInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutFoodeDeviceInput, Prisma.UserUpdateWithoutFoodeDeviceInput>, Prisma.UserUncheckedUpdateWithoutFoodeDeviceInput>
+}
+
+export type UserCreateNestedOneWithoutFoodeOutboxInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeOutboxInput, Prisma.UserUncheckedCreateWithoutFoodeOutboxInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeOutboxInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutFoodeOutboxNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeOutboxInput, Prisma.UserUncheckedCreateWithoutFoodeOutboxInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeOutboxInput
+  upsert?: Prisma.UserUpsertWithoutFoodeOutboxInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutFoodeOutboxInput, Prisma.UserUpdateWithoutFoodeOutboxInput>, Prisma.UserUncheckedUpdateWithoutFoodeOutboxInput>
+}
+
+export type UserCreateNestedOneWithoutFoodeBadgeInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeBadgeInput, Prisma.UserUncheckedCreateWithoutFoodeBadgeInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeBadgeInput
+  connect?: Prisma.UserWhereUniqueInput
+}
+
+export type UserUpdateOneRequiredWithoutFoodeBadgeNestedInput = {
+  create?: Prisma.XOR<Prisma.UserCreateWithoutFoodeBadgeInput, Prisma.UserUncheckedCreateWithoutFoodeBadgeInput>
+  connectOrCreate?: Prisma.UserCreateOrConnectWithoutFoodeBadgeInput
+  upsert?: Prisma.UserUpsertWithoutFoodeBadgeInput
+  connect?: Prisma.UserWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.UserUpdateToOneWithWhereWithoutFoodeBadgeInput, Prisma.UserUpdateWithoutFoodeBadgeInput>, Prisma.UserUncheckedUpdateWithoutFoodeBadgeInput>
+}
+
 export type UserCreateWithoutInviterInput = {
   id?: bigint | number
   username: string
@@ -972,6 +1098,12 @@ export type UserCreateWithoutInviterInput = {
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutInviterInput = {
@@ -1001,6 +1133,12 @@ export type UserUncheckedCreateWithoutInviterInput = {
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutInviterInput = {
@@ -1035,6 +1173,12 @@ export type UserCreateWithoutInviteeInput = {
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutInviteeInput = {
@@ -1064,6 +1208,12 @@ export type UserUncheckedCreateWithoutInviteeInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutInviteeInput = {
@@ -1114,6 +1264,12 @@ export type UserUpdateWithoutInviterInput = {
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutInviterInput = {
@@ -1143,6 +1299,12 @@ export type UserUncheckedUpdateWithoutInviterInput = {
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserUpsertWithWhereUniqueWithoutInviteeInput = {
@@ -1211,6 +1373,12 @@ export type UserCreateWithoutRolesInput = {
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutRolesInput = {
@@ -1240,6 +1408,12 @@ export type UserUncheckedCreateWithoutRolesInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutRolesInput = {
@@ -1285,6 +1459,12 @@ export type UserUpdateWithoutRolesInput = {
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutRolesInput = {
@@ -1314,6 +1494,12 @@ export type UserUncheckedUpdateWithoutRolesInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserCreateWithoutSessionsInput = {
@@ -1343,6 +1529,12 @@ export type UserCreateWithoutSessionsInput = {
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutSessionsInput = {
@@ -1372,6 +1564,12 @@ export type UserUncheckedCreateWithoutSessionsInput = {
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutSessionsInput = {
@@ -1417,6 +1615,12 @@ export type UserUpdateWithoutSessionsInput = {
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutSessionsInput = {
@@ -1446,6 +1650,12 @@ export type UserUncheckedUpdateWithoutSessionsInput = {
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserCreateWithoutArticlesInput = {
@@ -1475,6 +1685,12 @@ export type UserCreateWithoutArticlesInput = {
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutArticlesInput = {
@@ -1504,6 +1720,12 @@ export type UserUncheckedCreateWithoutArticlesInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutArticlesInput = {
@@ -1549,6 +1771,12 @@ export type UserUpdateWithoutArticlesInput = {
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutArticlesInput = {
@@ -1578,6 +1806,12 @@ export type UserUncheckedUpdateWithoutArticlesInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserCreateWithoutCommentsInput = {
@@ -1607,6 +1841,12 @@ export type UserCreateWithoutCommentsInput = {
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutCommentsInput = {
@@ -1636,6 +1876,12 @@ export type UserUncheckedCreateWithoutCommentsInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutCommentsInput = {
@@ -1681,6 +1927,12 @@ export type UserUpdateWithoutCommentsInput = {
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutCommentsInput = {
@@ -1710,6 +1962,12 @@ export type UserUncheckedUpdateWithoutCommentsInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserCreateWithoutLikesInput = {
@@ -1739,6 +1997,12 @@ export type UserCreateWithoutLikesInput = {
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutLikesInput = {
@@ -1768,6 +2032,12 @@ export type UserUncheckedCreateWithoutLikesInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutLikesInput = {
@@ -1813,6 +2083,12 @@ export type UserUpdateWithoutLikesInput = {
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutLikesInput = {
@@ -1842,6 +2118,12 @@ export type UserUncheckedUpdateWithoutLikesInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserCreateWithoutFavoritesInput = {
@@ -1871,6 +2153,12 @@ export type UserCreateWithoutFavoritesInput = {
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutFavoritesInput = {
@@ -1900,6 +2188,12 @@ export type UserUncheckedCreateWithoutFavoritesInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutFavoritesInput = {
@@ -1945,6 +2239,12 @@ export type UserUpdateWithoutFavoritesInput = {
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutFavoritesInput = {
@@ -1974,6 +2274,12 @@ export type UserUncheckedUpdateWithoutFavoritesInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserCreateWithoutHistoriesInput = {
@@ -2003,6 +2309,12 @@ export type UserCreateWithoutHistoriesInput = {
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutHistoriesInput = {
@@ -2032,6 +2344,12 @@ export type UserUncheckedCreateWithoutHistoriesInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutHistoriesInput = {
@@ -2077,6 +2395,12 @@ export type UserUpdateWithoutHistoriesInput = {
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutHistoriesInput = {
@@ -2106,6 +2430,12 @@ export type UserUncheckedUpdateWithoutHistoriesInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserCreateWithoutOrdersInput = {
@@ -2135,6 +2465,12 @@ export type UserCreateWithoutOrdersInput = {
   transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutOrdersInput = {
@@ -2164,6 +2500,12 @@ export type UserUncheckedCreateWithoutOrdersInput = {
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutOrdersInput = {
@@ -2209,6 +2551,12 @@ export type UserUpdateWithoutOrdersInput = {
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutOrdersInput = {
@@ -2238,6 +2586,12 @@ export type UserUncheckedUpdateWithoutOrdersInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserCreateWithoutTransactionsInput = {
@@ -2267,6 +2621,12 @@ export type UserCreateWithoutTransactionsInput = {
   sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
   invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
   inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
 }
 
 export type UserUncheckedCreateWithoutTransactionsInput = {
@@ -2296,6 +2656,12 @@ export type UserUncheckedCreateWithoutTransactionsInput = {
   histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutUserInput
   sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
   inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
 }
 
 export type UserCreateOrConnectWithoutTransactionsInput = {
@@ -2341,6 +2707,12 @@ export type UserUpdateWithoutTransactionsInput = {
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutTransactionsInput = {
@@ -2370,6 +2742,948 @@ export type UserUncheckedUpdateWithoutTransactionsInput = {
   histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutUserNestedInput
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
+}
+
+export type UserCreateWithoutFoodeFollowInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
+  invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
+  inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutFoodeFollowInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  invitedById?: bigint | number | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentUncheckedCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
+  inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutFoodeFollowInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeFollowInput, Prisma.UserUncheckedCreateWithoutFoodeFollowInput>
+}
+
+export type UserUpsertWithoutFoodeFollowInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutFoodeFollowInput, Prisma.UserUncheckedUpdateWithoutFoodeFollowInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeFollowInput, Prisma.UserUncheckedCreateWithoutFoodeFollowInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutFoodeFollowInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutFoodeFollowInput, Prisma.UserUncheckedUpdateWithoutFoodeFollowInput>
+}
+
+export type UserUpdateWithoutFoodeFollowInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
+  invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
+  inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutFoodeFollowInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  invitedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUncheckedUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUncheckedUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUncheckedUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
+  inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
+}
+
+export type UserCreateWithoutFoodePreferenceInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
+  invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
+  inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutFoodePreferenceInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  invitedById?: bigint | number | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentUncheckedCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
+  inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutFoodePreferenceInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodePreferenceInput, Prisma.UserUncheckedCreateWithoutFoodePreferenceInput>
+}
+
+export type UserUpsertWithoutFoodePreferenceInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutFoodePreferenceInput, Prisma.UserUncheckedUpdateWithoutFoodePreferenceInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodePreferenceInput, Prisma.UserUncheckedCreateWithoutFoodePreferenceInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutFoodePreferenceInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutFoodePreferenceInput, Prisma.UserUncheckedUpdateWithoutFoodePreferenceInput>
+}
+
+export type UserUpdateWithoutFoodePreferenceInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
+  invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
+  inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutFoodePreferenceInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  invitedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUncheckedUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUncheckedUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUncheckedUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
+  inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
+}
+
+export type UserCreateWithoutFoodeReadInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
+  invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
+  inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutFoodeReadInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  invitedById?: bigint | number | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentUncheckedCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
+  inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutFoodeReadInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeReadInput, Prisma.UserUncheckedCreateWithoutFoodeReadInput>
+}
+
+export type UserUpsertWithoutFoodeReadInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutFoodeReadInput, Prisma.UserUncheckedUpdateWithoutFoodeReadInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeReadInput, Prisma.UserUncheckedCreateWithoutFoodeReadInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutFoodeReadInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutFoodeReadInput, Prisma.UserUncheckedUpdateWithoutFoodeReadInput>
+}
+
+export type UserUpdateWithoutFoodeReadInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
+  invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
+  inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutFoodeReadInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  invitedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUncheckedUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUncheckedUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUncheckedUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
+  inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
+}
+
+export type UserCreateWithoutFoodeDeviceInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
+  invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
+  inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutFoodeDeviceInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  invitedById?: bigint | number | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentUncheckedCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
+  inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutFoodeDeviceInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeDeviceInput, Prisma.UserUncheckedCreateWithoutFoodeDeviceInput>
+}
+
+export type UserUpsertWithoutFoodeDeviceInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutFoodeDeviceInput, Prisma.UserUncheckedUpdateWithoutFoodeDeviceInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeDeviceInput, Prisma.UserUncheckedCreateWithoutFoodeDeviceInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutFoodeDeviceInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutFoodeDeviceInput, Prisma.UserUncheckedUpdateWithoutFoodeDeviceInput>
+}
+
+export type UserUpdateWithoutFoodeDeviceInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
+  invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
+  inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutFoodeDeviceInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  invitedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUncheckedUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUncheckedUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUncheckedUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
+  inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
+}
+
+export type UserCreateWithoutFoodeOutboxInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
+  invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
+  inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeCreateNestedOneWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutFoodeOutboxInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  invitedById?: bigint | number | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentUncheckedCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
+  inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedCreateNestedOneWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutFoodeOutboxInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeOutboxInput, Prisma.UserUncheckedCreateWithoutFoodeOutboxInput>
+}
+
+export type UserUpsertWithoutFoodeOutboxInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutFoodeOutboxInput, Prisma.UserUncheckedUpdateWithoutFoodeOutboxInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeOutboxInput, Prisma.UserUncheckedCreateWithoutFoodeOutboxInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutFoodeOutboxInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutFoodeOutboxInput, Prisma.UserUncheckedUpdateWithoutFoodeOutboxInput>
+}
+
+export type UserUpdateWithoutFoodeOutboxInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
+  invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
+  inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutFoodeOutboxInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  invitedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUncheckedUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUncheckedUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUncheckedUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
+  inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
+}
+
+export type UserCreateWithoutFoodeBadgeInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionCreateNestedManyWithoutUserInput
+  invitee?: Prisma.UserCreateNestedOneWithoutInviterInput
+  inviter?: Prisma.UserCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxCreateNestedManyWithoutUserInput
+}
+
+export type UserUncheckedCreateWithoutFoodeBadgeInput = {
+  id?: bigint | number
+  username: string
+  nickname?: string | null
+  email?: string | null
+  phone?: string | null
+  passwordHash?: string | null
+  avatar?: string | null
+  description?: string | null
+  wallet?: runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: number
+  inviteCode?: string | null
+  invitedById?: bigint | number | null
+  isMember?: boolean
+  membershipEnd?: Date | string | null
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  roles?: Prisma.UserRoleUncheckedCreateNestedManyWithoutUserInput
+  articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutAuthorInput
+  comments?: Prisma.CommentUncheckedCreateNestedManyWithoutUserInput
+  orders?: Prisma.OrderUncheckedCreateNestedManyWithoutUserInput
+  likes?: Prisma.ArticleLikeUncheckedCreateNestedManyWithoutUserInput
+  favorites?: Prisma.FavoriteUncheckedCreateNestedManyWithoutUserInput
+  histories?: Prisma.BrowseHistoryUncheckedCreateNestedManyWithoutUserInput
+  sessions?: Prisma.SessionUncheckedCreateNestedManyWithoutUserInput
+  transactions?: Prisma.WalletTransactionUncheckedCreateNestedManyWithoutUserInput
+  inviter?: Prisma.UserUncheckedCreateNestedManyWithoutInviteeInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutUserInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedCreateNestedManyWithoutUserInput
+  foodeRead?: Prisma.FoodeReadUncheckedCreateNestedManyWithoutUserInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedCreateNestedManyWithoutUserInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedCreateNestedManyWithoutUserInput
+}
+
+export type UserCreateOrConnectWithoutFoodeBadgeInput = {
+  where: Prisma.UserWhereUniqueInput
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeBadgeInput, Prisma.UserUncheckedCreateWithoutFoodeBadgeInput>
+}
+
+export type UserUpsertWithoutFoodeBadgeInput = {
+  update: Prisma.XOR<Prisma.UserUpdateWithoutFoodeBadgeInput, Prisma.UserUncheckedUpdateWithoutFoodeBadgeInput>
+  create: Prisma.XOR<Prisma.UserCreateWithoutFoodeBadgeInput, Prisma.UserUncheckedCreateWithoutFoodeBadgeInput>
+  where?: Prisma.UserWhereInput
+}
+
+export type UserUpdateToOneWithWhereWithoutFoodeBadgeInput = {
+  where?: Prisma.UserWhereInput
+  data: Prisma.XOR<Prisma.UserUpdateWithoutFoodeBadgeInput, Prisma.UserUncheckedUpdateWithoutFoodeBadgeInput>
+}
+
+export type UserUpdateWithoutFoodeBadgeInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
+  invitee?: Prisma.UserUpdateOneWithoutInviterNestedInput
+  inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+}
+
+export type UserUncheckedUpdateWithoutFoodeBadgeInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  username?: Prisma.StringFieldUpdateOperationsInput | string
+  nickname?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  email?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  phone?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  passwordHash?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  wallet?: Prisma.DecimalFieldUpdateOperationsInput | runtime.Decimal | runtime.DecimalJsLike | number | string
+  points?: Prisma.IntFieldUpdateOperationsInput | number
+  inviteCode?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  invitedById?: Prisma.NullableBigIntFieldUpdateOperationsInput | bigint | number | null
+  isMember?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  membershipEnd?: Prisma.NullableDateTimeFieldUpdateOperationsInput | Date | string | null
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  roles?: Prisma.UserRoleUncheckedUpdateManyWithoutUserNestedInput
+  articles?: Prisma.ArticleUncheckedUpdateManyWithoutAuthorNestedInput
+  comments?: Prisma.CommentUncheckedUpdateManyWithoutUserNestedInput
+  orders?: Prisma.OrderUncheckedUpdateManyWithoutUserNestedInput
+  likes?: Prisma.ArticleLikeUncheckedUpdateManyWithoutUserNestedInput
+  favorites?: Prisma.FavoriteUncheckedUpdateManyWithoutUserNestedInput
+  histories?: Prisma.BrowseHistoryUncheckedUpdateManyWithoutUserNestedInput
+  sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
+  transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
+  inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
 }
 
 export type UserCreateManyInviteeInput = {
@@ -2418,6 +3732,12 @@ export type UserUpdateWithoutInviteeInput = {
   sessions?: Prisma.SessionUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateWithoutInviteeInput = {
@@ -2447,6 +3767,12 @@ export type UserUncheckedUpdateWithoutInviteeInput = {
   sessions?: Prisma.SessionUncheckedUpdateManyWithoutUserNestedInput
   transactions?: Prisma.WalletTransactionUncheckedUpdateManyWithoutUserNestedInput
   inviter?: Prisma.UserUncheckedUpdateManyWithoutInviteeNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutUserNestedInput
+  foodePreference?: Prisma.FoodePreferenceUncheckedUpdateManyWithoutUserNestedInput
+  foodeRead?: Prisma.FoodeReadUncheckedUpdateManyWithoutUserNestedInput
+  foodeDevice?: Prisma.FoodeDeviceUncheckedUpdateManyWithoutUserNestedInput
+  foodeOutbox?: Prisma.FoodeOutboxUncheckedUpdateManyWithoutUserNestedInput
+  foodeBadge?: Prisma.FoodeBadgeUncheckedUpdateOneWithoutUserNestedInput
 }
 
 export type UserUncheckedUpdateManyWithoutInviteeInput = {
@@ -2484,6 +3810,11 @@ export type UserCountOutputType = {
   sessions: number
   transactions: number
   inviter: number
+  foodeFollow: number
+  foodePreference: number
+  foodeRead: number
+  foodeDevice: number
+  foodeOutbox: number
 }
 
 export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -2497,6 +3828,11 @@ export type UserCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.I
   sessions?: boolean | UserCountOutputTypeCountSessionsArgs
   transactions?: boolean | UserCountOutputTypeCountTransactionsArgs
   inviter?: boolean | UserCountOutputTypeCountInviterArgs
+  foodeFollow?: boolean | UserCountOutputTypeCountFoodeFollowArgs
+  foodePreference?: boolean | UserCountOutputTypeCountFoodePreferenceArgs
+  foodeRead?: boolean | UserCountOutputTypeCountFoodeReadArgs
+  foodeDevice?: boolean | UserCountOutputTypeCountFoodeDeviceArgs
+  foodeOutbox?: boolean | UserCountOutputTypeCountFoodeOutboxArgs
 }
 
 /**
@@ -2579,6 +3915,41 @@ export type UserCountOutputTypeCountInviterArgs<ExtArgs extends runtime.Types.Ex
   where?: Prisma.UserWhereInput
 }
 
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountFoodeFollowArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.FoodeFollowWhereInput
+}
+
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountFoodePreferenceArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.FoodePreferenceWhereInput
+}
+
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountFoodeReadArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.FoodeReadWhereInput
+}
+
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountFoodeDeviceArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.FoodeDeviceWhereInput
+}
+
+/**
+ * UserCountOutputType without action
+ */
+export type UserCountOutputTypeCountFoodeOutboxArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.FoodeOutboxWhereInput
+}
+
 
 export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -2609,6 +3980,12 @@ export type UserSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = r
   transactions?: boolean | Prisma.User$transactionsArgs<ExtArgs>
   invitee?: boolean | Prisma.User$inviteeArgs<ExtArgs>
   inviter?: boolean | Prisma.User$inviterArgs<ExtArgs>
+  foodeFollow?: boolean | Prisma.User$foodeFollowArgs<ExtArgs>
+  foodePreference?: boolean | Prisma.User$foodePreferenceArgs<ExtArgs>
+  foodeRead?: boolean | Prisma.User$foodeReadArgs<ExtArgs>
+  foodeDevice?: boolean | Prisma.User$foodeDeviceArgs<ExtArgs>
+  foodeOutbox?: boolean | Prisma.User$foodeOutboxArgs<ExtArgs>
+  foodeBadge?: boolean | Prisma.User$foodeBadgeArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["user"]>
 
@@ -2687,6 +4064,12 @@ export type UserInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = 
   transactions?: boolean | Prisma.User$transactionsArgs<ExtArgs>
   invitee?: boolean | Prisma.User$inviteeArgs<ExtArgs>
   inviter?: boolean | Prisma.User$inviterArgs<ExtArgs>
+  foodeFollow?: boolean | Prisma.User$foodeFollowArgs<ExtArgs>
+  foodePreference?: boolean | Prisma.User$foodePreferenceArgs<ExtArgs>
+  foodeRead?: boolean | Prisma.User$foodeReadArgs<ExtArgs>
+  foodeDevice?: boolean | Prisma.User$foodeDeviceArgs<ExtArgs>
+  foodeOutbox?: boolean | Prisma.User$foodeOutboxArgs<ExtArgs>
+  foodeBadge?: boolean | Prisma.User$foodeBadgeArgs<ExtArgs>
   _count?: boolean | Prisma.UserCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type UserIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
@@ -2710,6 +4093,12 @@ export type $UserPayload<ExtArgs extends runtime.Types.Extensions.InternalArgs =
     transactions: Prisma.$WalletTransactionPayload<ExtArgs>[]
     invitee: Prisma.$UserPayload<ExtArgs> | null
     inviter: Prisma.$UserPayload<ExtArgs>[]
+    foodeFollow: Prisma.$FoodeFollowPayload<ExtArgs>[]
+    foodePreference: Prisma.$FoodePreferencePayload<ExtArgs>[]
+    foodeRead: Prisma.$FoodeReadPayload<ExtArgs>[]
+    foodeDevice: Prisma.$FoodeDevicePayload<ExtArgs>[]
+    foodeOutbox: Prisma.$FoodeOutboxPayload<ExtArgs>[]
+    foodeBadge: Prisma.$FoodeBadgePayload<ExtArgs> | null
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: bigint
@@ -3134,6 +4523,12 @@ export interface Prisma__UserClient<T, Null = never, ExtArgs extends runtime.Typ
   transactions<T extends Prisma.User$transactionsArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$transactionsArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$WalletTransactionPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   invitee<T extends Prisma.User$inviteeArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$inviteeArgs<ExtArgs>>): Prisma.Prisma__UserClient<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   inviter<T extends Prisma.User$inviterArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$inviterArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$UserPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  foodeFollow<T extends Prisma.User$foodeFollowArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$foodeFollowArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FoodeFollowPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  foodePreference<T extends Prisma.User$foodePreferenceArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$foodePreferenceArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FoodePreferencePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  foodeRead<T extends Prisma.User$foodeReadArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$foodeReadArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FoodeReadPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  foodeDevice<T extends Prisma.User$foodeDeviceArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$foodeDeviceArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FoodeDevicePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  foodeOutbox<T extends Prisma.User$foodeOutboxArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$foodeOutboxArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FoodeOutboxPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  foodeBadge<T extends Prisma.User$foodeBadgeArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.User$foodeBadgeArgs<ExtArgs>>): Prisma.Prisma__FoodeBadgeClient<runtime.Types.Result.GetResult<Prisma.$FoodeBadgePayload<ExtArgs>, T, "findUniqueOrThrow", GlobalOmitOptions> | null, null, ExtArgs, GlobalOmitOptions>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -3837,6 +5232,145 @@ export type User$inviterArgs<ExtArgs extends runtime.Types.Extensions.InternalAr
   take?: number
   skip?: number
   distinct?: Prisma.UserScalarFieldEnum | Prisma.UserScalarFieldEnum[]
+}
+
+/**
+ * User.foodeFollow
+ */
+export type User$foodeFollowArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the FoodeFollow
+   */
+  select?: Prisma.FoodeFollowSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the FoodeFollow
+   */
+  omit?: Prisma.FoodeFollowOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FoodeFollowInclude<ExtArgs> | null
+  where?: Prisma.FoodeFollowWhereInput
+  orderBy?: Prisma.FoodeFollowOrderByWithRelationInput | Prisma.FoodeFollowOrderByWithRelationInput[]
+  cursor?: Prisma.FoodeFollowWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.FoodeFollowScalarFieldEnum | Prisma.FoodeFollowScalarFieldEnum[]
+}
+
+/**
+ * User.foodePreference
+ */
+export type User$foodePreferenceArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the FoodePreference
+   */
+  select?: Prisma.FoodePreferenceSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the FoodePreference
+   */
+  omit?: Prisma.FoodePreferenceOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FoodePreferenceInclude<ExtArgs> | null
+  where?: Prisma.FoodePreferenceWhereInput
+  orderBy?: Prisma.FoodePreferenceOrderByWithRelationInput | Prisma.FoodePreferenceOrderByWithRelationInput[]
+  cursor?: Prisma.FoodePreferenceWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.FoodePreferenceScalarFieldEnum | Prisma.FoodePreferenceScalarFieldEnum[]
+}
+
+/**
+ * User.foodeRead
+ */
+export type User$foodeReadArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the FoodeRead
+   */
+  select?: Prisma.FoodeReadSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the FoodeRead
+   */
+  omit?: Prisma.FoodeReadOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FoodeReadInclude<ExtArgs> | null
+  where?: Prisma.FoodeReadWhereInput
+  orderBy?: Prisma.FoodeReadOrderByWithRelationInput | Prisma.FoodeReadOrderByWithRelationInput[]
+  cursor?: Prisma.FoodeReadWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.FoodeReadScalarFieldEnum | Prisma.FoodeReadScalarFieldEnum[]
+}
+
+/**
+ * User.foodeDevice
+ */
+export type User$foodeDeviceArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the FoodeDevice
+   */
+  select?: Prisma.FoodeDeviceSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the FoodeDevice
+   */
+  omit?: Prisma.FoodeDeviceOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FoodeDeviceInclude<ExtArgs> | null
+  where?: Prisma.FoodeDeviceWhereInput
+  orderBy?: Prisma.FoodeDeviceOrderByWithRelationInput | Prisma.FoodeDeviceOrderByWithRelationInput[]
+  cursor?: Prisma.FoodeDeviceWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.FoodeDeviceScalarFieldEnum | Prisma.FoodeDeviceScalarFieldEnum[]
+}
+
+/**
+ * User.foodeOutbox
+ */
+export type User$foodeOutboxArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the FoodeOutbox
+   */
+  select?: Prisma.FoodeOutboxSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the FoodeOutbox
+   */
+  omit?: Prisma.FoodeOutboxOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FoodeOutboxInclude<ExtArgs> | null
+  where?: Prisma.FoodeOutboxWhereInput
+  orderBy?: Prisma.FoodeOutboxOrderByWithRelationInput | Prisma.FoodeOutboxOrderByWithRelationInput[]
+  cursor?: Prisma.FoodeOutboxWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.FoodeOutboxScalarFieldEnum | Prisma.FoodeOutboxScalarFieldEnum[]
+}
+
+/**
+ * User.foodeBadge
+ */
+export type User$foodeBadgeArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the FoodeBadge
+   */
+  select?: Prisma.FoodeBadgeSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the FoodeBadge
+   */
+  omit?: Prisma.FoodeBadgeOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FoodeBadgeInclude<ExtArgs> | null
+  where?: Prisma.FoodeBadgeWhereInput
 }
 
 /**

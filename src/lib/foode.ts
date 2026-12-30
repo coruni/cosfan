@@ -9,9 +9,9 @@ export const dayKey = (offset = 0, now = Date.now()) =>
 export async function metric(kind: string, label: string, value = 1) {
   const db = getDb();
   if (!db || !label) return;
-  await db.$executeRaw`INSERT INTO foode.metrics(day,kind,label,n)
+  await db.$executeRaw`INSERT INTO metrics(day,kind,label,n)
     VALUES (${dayKey()}::date,${kind},${label.slice(0, 120)},${value})
-    ON CONFLICT(day,kind,label) DO UPDATE SET n=foode.metrics.n+excluded.n`.catch(
+    ON CONFLICT(day,kind,label) DO UPDATE SET n=metrics.n+excluded.n`.catch(
     () => {},
   );
 }
@@ -28,7 +28,7 @@ export async function tasks(tx: Tx, userId: bigint, now = Date.now()) {
     }),
     tx.$queryRaw<
       { n: number }[]
-    >`SELECT count(*)::int n FROM foode.reads WHERE user_id=${userId} AND day=${today}::date`,
+    >`SELECT count(*)::int n FROM reads WHERE user_id=${userId} AND day=${today}::date`,
     tx.user.findUniqueOrThrow({
       where: { id: userId },
       select: {
@@ -41,7 +41,7 @@ export async function tasks(tx: Tx, userId: bigint, now = Date.now()) {
     tx.pointsEntry.count({ where: { userId, event: { startsWith: prefix } } }),
     tx.$queryRaw<
       { frame: string }[]
-    >`SELECT frame FROM foode.badges WHERE user_id=${userId}`,
+    >`SELECT frame FROM badges WHERE user_id=${userId}`,
   ]);
   const dates = new Set(entries.map((e) => e.event.slice(prefix.length)));
   const signed = dates.has(today);
@@ -151,18 +151,18 @@ export async function setPreference(
   if (action === "frame") {
     const { level } = await tasks(tx, uid);
     if (!["", "rose", "gold"].slice(0, level).includes(value)) return false;
-    await tx.$executeRaw`INSERT INTO foode.badges(user_id,frame) VALUES(${uid},${value})
+    await tx.$executeRaw`INSERT INTO badges(user_id,frame) VALUES(${uid},${value})
       ON CONFLICT(user_id) DO UPDATE SET frame=excluded.frame`;
     return true;
   }
   if (!id) return false;
   if (action === "follow" || action === "unfollow") {
     if (action === "unfollow") {
-      await tx.$executeRaw`DELETE FROM foode.follows WHERE user_id=${uid} AND coser_id=${id}`;
+      await tx.$executeRaw`DELETE FROM follows WHERE user_id=${uid} AND coser_id=${id}`;
     } else {
       if (!(await tx.category.findFirst({ where: { id, status: "ENABLED" } })))
         return false;
-      await tx.$executeRaw`INSERT INTO foode.follows(user_id,coser_id) VALUES (${uid},${id}) ON CONFLICT DO NOTHING`;
+      await tx.$executeRaw`INSERT INTO follows(user_id,coser_id) VALUES (${uid},${id}) ON CONFLICT DO NOTHING`;
     }
     return true;
   }
@@ -174,14 +174,14 @@ export async function setPreference(
       }))
     )
       return false;
-    await tx.$executeRaw`INSERT INTO foode.preferences(user_id,article_id,folder) VALUES (${uid},${id},${value || null})
+    await tx.$executeRaw`INSERT INTO preferences(user_id,article_id,folder) VALUES (${uid},${id},${value || null})
       ON CONFLICT(user_id,article_id) DO UPDATE SET folder=excluded.folder`;
     return true;
   }
   if (action === "hide" || action === "restore") {
     if (!(await tx.article.findFirst({ where: { id, status: "PUBLISHED" } })))
       return false;
-    await tx.$executeRaw`INSERT INTO foode.preferences(user_id,article_id,hidden) VALUES (${uid},${id},${action === "hide"})
+    await tx.$executeRaw`INSERT INTO preferences(user_id,article_id,hidden) VALUES (${uid},${id},${action === "hide"})
       ON CONFLICT(user_id,article_id) DO UPDATE SET hidden=excluded.hidden`;
     return true;
   }
@@ -193,7 +193,7 @@ export async function trackRead(userId: bigint | null, articleId: number) {
   if (!db) return;
   await metric("view", String(articleId));
   if (userId)
-    await db.$executeRaw`INSERT INTO foode.reads(day,user_id,article_id)
+    await db.$executeRaw`INSERT INTO reads(day,user_id,article_id)
     VALUES (${dayKey()}::date,${userId},${BigInt(articleId)}) ON CONFLICT DO NOTHING`;
 }
 
@@ -209,7 +209,7 @@ export async function updateProgress(
     WHERE h.user_id=${uid} AND h.article_id=${id} AND a.id=h.article_id AND a.status='PUBLISHED'
     AND ${page}<=a.image_count`;
   if (changed)
-    await tx.$executeRaw`UPDATE foode.reads r SET finished=true FROM articles a
+    await tx.$executeRaw`UPDATE reads r SET finished=true FROM articles a
     WHERE r.user_id=${uid} AND r.article_id=${id} AND r.day=${dayKey()}::date
       AND a.id=r.article_id AND a.image_count=${page}`;
   return !!changed;

@@ -43,7 +43,7 @@ export { Prisma }
 
 /**
  * Model SiteVisitDaily
- *
+ * 
  */
 export type SiteVisitDaily = Prisma.SiteVisitDailyModel
 /**
@@ -203,3 +203,48 @@ export type EmailChallenge = Prisma.EmailChallengeModel
  * 个人积分流水，event 保证同一活动不会重复发放。
  */
 export type PointsEntry = Prisma.PointsEntryModel
+/**
+ * Model FoodeFollow
+ * 
+ */
+export type FoodeFollow = Prisma.FoodeFollowModel
+/**
+ * Model FoodePreference
+ * 
+ */
+export type FoodePreference = Prisma.FoodePreferenceModel
+/**
+ * Model FoodeRead
+ * 
+ */
+export type FoodeRead = Prisma.FoodeReadModel
+/**
+ * Model FoodeMetric
+ * 
+ */
+export type FoodeMetric = Prisma.FoodeMetricModel
+/**
+ * Model FoodeDevice
+ * 
+ */
+export type FoodeDevice = Prisma.FoodeDeviceModel
+/**
+ * Model FoodeOutbox
+ * 
+ */
+export type FoodeOutbox = Prisma.FoodeOutboxModel
+/**
+ * Model FoodeAudit
+ * 
+ */
+export type FoodeAudit = Prisma.FoodeAuditModel
+/**
+ * Model FoodeRights
+ * 
+ */
+export type FoodeRights = Prisma.FoodeRightsModel
+/**
+ * Model FoodeBadge
+ * 
+ */
+export type FoodeBadge = Prisma.FoodeBadgeModel

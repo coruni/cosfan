@@ -95,7 +95,7 @@ const STATUS_OPTIONS = [
   { value: 'DRAFT', label: t('status.draft') },
   { value: 'PUBLISHED', label: t('status.published') },
 ];
-const rights=article?(await getDb()?.$queryRawUnsafe<{reference:string}[]>('SELECT reference FROM foode.rights WHERE article_id=$1',BigInt(article.id)))?.[0]?.reference:'';
+const rights=article?(await getDb()?.$queryRawUnsafe<{reference:string}[]>('SELECT reference FROM rights WHERE article_id=$1',BigInt(article.id)))?.[0]?.reference:'';
 ---
 
 <AdminLayout {seo} {locale} {t} {session} {config} {pathname} active="/dashboard/articles">

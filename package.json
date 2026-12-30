@@ -13,7 +13,7 @@
   "scripts": {
     "backup": "node --import ./scripts/ts-loader.mjs scripts/foode-backup.mjs",
     "maintenance": "node --import ./scripts/ts-loader.mjs scripts/foode-maintenance.mjs",
-    "db:foode": "node --import ./scripts/ts-loader.mjs scripts/foode-upgrade.mjs",
+    "db:foode": "node scripts/foode-upgrade.mjs",
     "ops": "node --import ./scripts/ts-loader.mjs scripts/foode-ops.mjs",
     "dev": "astro dev --host",
     "build": "astro build",

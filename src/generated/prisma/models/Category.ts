@@ -277,6 +277,7 @@ export type CategoryWhereInput = {
   createdAt?: Prisma.DateTimeFilter<"Category"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Category"> | Date | string
   articles?: Prisma.ArticleListRelationFilter
+  foodeFollow?: Prisma.FoodeFollowListRelationFilter
 }
 
 export type CategoryOrderByWithRelationInput = {
@@ -293,6 +294,7 @@ export type CategoryOrderByWithRelationInput = {
   createdAt?: Prisma.SortOrder
   updatedAt?: Prisma.SortOrder
   articles?: Prisma.ArticleOrderByRelationAggregateInput
+  foodeFollow?: Prisma.FoodeFollowOrderByRelationAggregateInput
 }
 
 export type CategoryWhereUniqueInput = Prisma.AtLeast<{
@@ -312,6 +314,7 @@ export type CategoryWhereUniqueInput = Prisma.AtLeast<{
   createdAt?: Prisma.DateTimeFilter<"Category"> | Date | string
   updatedAt?: Prisma.DateTimeFilter<"Category"> | Date | string
   articles?: Prisma.ArticleListRelationFilter
+  foodeFollow?: Prisma.FoodeFollowListRelationFilter
 }, "id" | "slug">
 
 export type CategoryOrderByWithAggregationInput = {
@@ -366,6 +369,7 @@ export type CategoryCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   articles?: Prisma.ArticleCreateNestedManyWithoutCoserInput
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutCoserInput
 }
 
 export type CategoryUncheckedCreateInput = {
@@ -382,6 +386,7 @@ export type CategoryUncheckedCreateInput = {
   createdAt?: Date | string
   updatedAt?: Date | string
   articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutCoserInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutCoserInput
 }
 
 export type CategoryUpdateInput = {
@@ -398,6 +403,7 @@ export type CategoryUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   articles?: Prisma.ArticleUpdateManyWithoutCoserNestedInput
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutCoserNestedInput
 }
 
 export type CategoryUncheckedUpdateInput = {
@@ -414,6 +420,7 @@ export type CategoryUncheckedUpdateInput = {
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   articles?: Prisma.ArticleUncheckedUpdateManyWithoutCoserNestedInput
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutCoserNestedInput
 }
 
 export type CategoryCreateManyInput = {
@@ -521,6 +528,11 @@ export type CategoryNullableScalarRelationFilter = {
   isNot?: Prisma.CategoryWhereInput | null
 }
 
+export type CategoryScalarRelationFilter = {
+  is?: Prisma.CategoryWhereInput
+  isNot?: Prisma.CategoryWhereInput
+}
+
 export type CategoryCreateNestedOneWithoutArticlesInput = {
   create?: Prisma.XOR<Prisma.CategoryCreateWithoutArticlesInput, Prisma.CategoryUncheckedCreateWithoutArticlesInput>
   connectOrCreate?: Prisma.CategoryCreateOrConnectWithoutArticlesInput
@@ -537,6 +549,20 @@ export type CategoryUpdateOneWithoutArticlesNestedInput = {
   update?: Prisma.XOR<Prisma.XOR<Prisma.CategoryUpdateToOneWithWhereWithoutArticlesInput, Prisma.CategoryUpdateWithoutArticlesInput>, Prisma.CategoryUncheckedUpdateWithoutArticlesInput>
 }
 
+export type CategoryCreateNestedOneWithoutFoodeFollowInput = {
+  create?: Prisma.XOR<Prisma.CategoryCreateWithoutFoodeFollowInput, Prisma.CategoryUncheckedCreateWithoutFoodeFollowInput>
+  connectOrCreate?: Prisma.CategoryCreateOrConnectWithoutFoodeFollowInput
+  connect?: Prisma.CategoryWhereUniqueInput
+}
+
+export type CategoryUpdateOneRequiredWithoutFoodeFollowNestedInput = {
+  create?: Prisma.XOR<Prisma.CategoryCreateWithoutFoodeFollowInput, Prisma.CategoryUncheckedCreateWithoutFoodeFollowInput>
+  connectOrCreate?: Prisma.CategoryCreateOrConnectWithoutFoodeFollowInput
+  upsert?: Prisma.CategoryUpsertWithoutFoodeFollowInput
+  connect?: Prisma.CategoryWhereUniqueInput
+  update?: Prisma.XOR<Prisma.XOR<Prisma.CategoryUpdateToOneWithWhereWithoutFoodeFollowInput, Prisma.CategoryUpdateWithoutFoodeFollowInput>, Prisma.CategoryUncheckedUpdateWithoutFoodeFollowInput>
+}
+
 export type CategoryCreateWithoutArticlesInput = {
   id?: bigint | number
   name: string
@@ -550,6 +576,7 @@ export type CategoryCreateWithoutArticlesInput = {
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  foodeFollow?: Prisma.FoodeFollowCreateNestedManyWithoutCoserInput
 }
 
 export type CategoryUncheckedCreateWithoutArticlesInput = {
@@ -565,6 +592,7 @@ export type CategoryUncheckedCreateWithoutArticlesInput = {
   status?: string
   createdAt?: Date | string
   updatedAt?: Date | string
+  foodeFollow?: Prisma.FoodeFollowUncheckedCreateNestedManyWithoutCoserInput
 }
 
 export type CategoryCreateOrConnectWithoutArticlesInput = {
@@ -596,6 +624,7 @@ export type CategoryUpdateWithoutArticlesInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  foodeFollow?: Prisma.FoodeFollowUpdateManyWithoutCoserNestedInput
 }
 
 export type CategoryUncheckedUpdateWithoutArticlesInput = {
@@ -611,6 +640,87 @@ export type CategoryUncheckedUpdateWithoutArticlesInput = {
   status?: Prisma.StringFieldUpdateOperationsInput | string
   createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
   updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  foodeFollow?: Prisma.FoodeFollowUncheckedUpdateManyWithoutCoserNestedInput
+}
+
+export type CategoryCreateWithoutFoodeFollowInput = {
+  id?: bigint | number
+  name: string
+  slug?: string | null
+  description?: string | null
+  avatar?: string | null
+  cover?: string | null
+  background?: string | null
+  sort?: number
+  nsfwAllArticles?: boolean
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  articles?: Prisma.ArticleCreateNestedManyWithoutCoserInput
+}
+
+export type CategoryUncheckedCreateWithoutFoodeFollowInput = {
+  id?: bigint | number
+  name: string
+  slug?: string | null
+  description?: string | null
+  avatar?: string | null
+  cover?: string | null
+  background?: string | null
+  sort?: number
+  nsfwAllArticles?: boolean
+  status?: string
+  createdAt?: Date | string
+  updatedAt?: Date | string
+  articles?: Prisma.ArticleUncheckedCreateNestedManyWithoutCoserInput
+}
+
+export type CategoryCreateOrConnectWithoutFoodeFollowInput = {
+  where: Prisma.CategoryWhereUniqueInput
+  create: Prisma.XOR<Prisma.CategoryCreateWithoutFoodeFollowInput, Prisma.CategoryUncheckedCreateWithoutFoodeFollowInput>
+}
+
+export type CategoryUpsertWithoutFoodeFollowInput = {
+  update: Prisma.XOR<Prisma.CategoryUpdateWithoutFoodeFollowInput, Prisma.CategoryUncheckedUpdateWithoutFoodeFollowInput>
+  create: Prisma.XOR<Prisma.CategoryCreateWithoutFoodeFollowInput, Prisma.CategoryUncheckedCreateWithoutFoodeFollowInput>
+  where?: Prisma.CategoryWhereInput
+}
+
+export type CategoryUpdateToOneWithWhereWithoutFoodeFollowInput = {
+  where?: Prisma.CategoryWhereInput
+  data: Prisma.XOR<Prisma.CategoryUpdateWithoutFoodeFollowInput, Prisma.CategoryUncheckedUpdateWithoutFoodeFollowInput>
+}
+
+export type CategoryUpdateWithoutFoodeFollowInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sort?: Prisma.IntFieldUpdateOperationsInput | number
+  nsfwAllArticles?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  articles?: Prisma.ArticleUpdateManyWithoutCoserNestedInput
+}
+
+export type CategoryUncheckedUpdateWithoutFoodeFollowInput = {
+  id?: Prisma.BigIntFieldUpdateOperationsInput | bigint | number
+  name?: Prisma.StringFieldUpdateOperationsInput | string
+  slug?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  description?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  avatar?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  cover?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  background?: Prisma.NullableStringFieldUpdateOperationsInput | string | null
+  sort?: Prisma.IntFieldUpdateOperationsInput | number
+  nsfwAllArticles?: Prisma.BoolFieldUpdateOperationsInput | boolean
+  status?: Prisma.StringFieldUpdateOperationsInput | string
+  createdAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  updatedAt?: Prisma.DateTimeFieldUpdateOperationsInput | Date | string
+  articles?: Prisma.ArticleUncheckedUpdateManyWithoutCoserNestedInput
 }
 
 
@@ -620,10 +730,12 @@ export type CategoryUncheckedUpdateWithoutArticlesInput = {
 
 export type CategoryCountOutputType = {
   articles: number
+  foodeFollow: number
 }
 
 export type CategoryCountOutputTypeSelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   articles?: boolean | CategoryCountOutputTypeCountArticlesArgs
+  foodeFollow?: boolean | CategoryCountOutputTypeCountFoodeFollowArgs
 }
 
 /**
@@ -643,6 +755,13 @@ export type CategoryCountOutputTypeCountArticlesArgs<ExtArgs extends runtime.Typ
   where?: Prisma.ArticleWhereInput
 }
 
+/**
+ * CategoryCountOutputType without action
+ */
+export type CategoryCountOutputTypeCountFoodeFollowArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  where?: Prisma.FoodeFollowWhereInput
+}
+
 
 export type CategorySelect<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetSelect<{
   id?: boolean
@@ -658,6 +777,7 @@ export type CategorySelect<ExtArgs extends runtime.Types.Extensions.InternalArgs
   createdAt?: boolean
   updatedAt?: boolean
   articles?: boolean | Prisma.Category$articlesArgs<ExtArgs>
+  foodeFollow?: boolean | Prisma.Category$foodeFollowArgs<ExtArgs>
   _count?: boolean | Prisma.CategoryCountOutputTypeDefaultArgs<ExtArgs>
 }, ExtArgs["result"]["category"]>
 
@@ -709,6 +829,7 @@ export type CategorySelectScalar = {
 export type CategoryOmit<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = runtime.Types.Extensions.GetOmit<"id" | "name" | "slug" | "description" | "avatar" | "cover" | "background" | "sort" | "nsfwAllArticles" | "status" | "createdAt" | "updatedAt", ExtArgs["result"]["category"]>
 export type CategoryInclude<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
   articles?: boolean | Prisma.Category$articlesArgs<ExtArgs>
+  foodeFollow?: boolean | Prisma.Category$foodeFollowArgs<ExtArgs>
   _count?: boolean | Prisma.CategoryCountOutputTypeDefaultArgs<ExtArgs>
 }
 export type CategoryIncludeCreateManyAndReturn<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {}
@@ -718,6 +839,7 @@ export type $CategoryPayload<ExtArgs extends runtime.Types.Extensions.InternalAr
   name: "Category"
   objects: {
     articles: Prisma.$ArticlePayload<ExtArgs>[]
+    foodeFollow: Prisma.$FoodeFollowPayload<ExtArgs>[]
   }
   scalars: runtime.Types.Extensions.GetPayloadResult<{
     id: bigint
@@ -1127,6 +1249,7 @@ readonly fields: CategoryFieldRefs;
 export interface Prisma__CategoryClient<T, Null = never, ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs, GlobalOmitOptions = {}> extends Prisma.PrismaPromise<T> {
   readonly [Symbol.toStringTag]: "PrismaPromise"
   articles<T extends Prisma.Category$articlesArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Category$articlesArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$ArticlePayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
+  foodeFollow<T extends Prisma.Category$foodeFollowArgs<ExtArgs> = {}>(args?: Prisma.Subset<T, Prisma.Category$foodeFollowArgs<ExtArgs>>): Prisma.PrismaPromise<runtime.Types.Result.GetResult<Prisma.$FoodeFollowPayload<ExtArgs>, T, "findMany", GlobalOmitOptions> | Null>
   /**
    * Attaches callbacks for the resolution and/or rejection of the Promise.
    * @param onfulfilled The callback to execute when the Promise is resolved.
@@ -1582,6 +1705,30 @@ export type Category$articlesArgs<ExtArgs extends runtime.Types.Extensions.Inter
   take?: number
   skip?: number
   distinct?: Prisma.ArticleScalarFieldEnum | Prisma.ArticleScalarFieldEnum[]
+}
+
+/**
+ * Category.foodeFollow
+ */
+export type Category$foodeFollowArgs<ExtArgs extends runtime.Types.Extensions.InternalArgs = runtime.Types.Extensions.DefaultArgs> = {
+  /**
+   * Select specific fields to fetch from the FoodeFollow
+   */
+  select?: Prisma.FoodeFollowSelect<ExtArgs> | null
+  /**
+   * Omit specific fields from the FoodeFollow
+   */
+  omit?: Prisma.FoodeFollowOmit<ExtArgs> | null
+  /**
+   * Choose, which related nodes to fetch as well
+   */
+  include?: Prisma.FoodeFollowInclude<ExtArgs> | null
+  where?: Prisma.FoodeFollowWhereInput
+  orderBy?: Prisma.FoodeFollowOrderByWithRelationInput | Prisma.FoodeFollowOrderByWithRelationInput[]
+  cursor?: Prisma.FoodeFollowWhereUniqueInput
+  take?: number
+  skip?: number
+  distinct?: Prisma.FoodeFollowScalarFieldEnum | Prisma.FoodeFollowScalarFieldEnum[]
 }
 
 /**

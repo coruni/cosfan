@@ -52,6 +52,12 @@ model User {
   transactions WalletTransaction[]
   invitee      User?    @relation("Invite", fields: [invitedById], references: [id])
   inviter      User[]   @relation("Invite")
+  foodeFollow  FoodeFollow[]
+  foodePreference FoodePreference[]
+  foodeRead    FoodeRead[]
+  foodeDevice  FoodeDevice[]
+  foodeOutbox  FoodeOutbox[]
+  foodeBadge   FoodeBadge?
 
   @@map("users")
 }
@@ -136,7 +142,8 @@ model Category {
   createdAt   DateTime @default(now()) @map("created_at")
   updatedAt   DateTime @updatedAt @map("updated_at")
 
-  articles Article[]
+  articles    Article[]
+  foodeFollow FoodeFollow[]
 
   @@map("categories")
 }
@@ -221,6 +228,10 @@ model Article {
   histories  BrowseHistory[]
   moderationJobs ModerationJob[]
   mediaAssets MediaAsset[]
+  foodePreference FoodePreference[]
+  foodeRead    FoodeRead[]
+  foodeOutbox  FoodeOutbox[]
+  foodeRights  FoodeRights?
 
   @@index([coserId])
   @@index([workId])
@@ -561,4 +572,104 @@ model PointsEntry {
   createdAt DateTime @default(now()) @map("created_at")
   @@index([userId])
   @@map("points_entries")
+}
+
+// ---------------------------------------------------------------- Foode 社区与统计
+
+model FoodeFollow {
+  coserId   BigInt   @map("coser_id")
+  coser     Category @relation(fields: [coserId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userId    BigInt   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+
+  @@id([userId, coserId])
+  @@index([coserId], map: "follows_coser")
+  @@map("follows")
+}
+
+model FoodePreference {
+  articleId BigInt  @map("article_id")
+  article   Article @relation(fields: [articleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userId    BigInt  @map("user_id")
+  user      User    @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  hidden    Boolean @default(false)
+  folder    String? @db.VarChar(40)
+
+  @@id([userId, articleId])
+  @@map("preferences")
+}
+
+model FoodeRead {
+  articleId BigInt   @map("article_id")
+  article   Article  @relation(fields: [articleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userId    BigInt   @map("user_id")
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  day       DateTime @db.Date
+  finished  Boolean  @default(false)
+
+  @@id([day, userId, articleId])
+  @@index([userId, day], map: "reads_user")
+  @@map("reads")
+}
+
+model FoodeMetric {
+  day   DateTime @db.Date
+  kind  String
+  label String   @db.VarChar(128)
+  n     BigInt   @default(1)
+
+  @@id([day, kind, label])
+  @@map("metrics")
+}
+
+model FoodeDevice {
+  userId    BigInt    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  token     String    @id
+  updatedAt DateTime? @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("devices")
+}
+
+model FoodeOutbox {
+  articleId BigInt    @map("article_id")
+  article   Article   @relation(fields: [articleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  userId    BigInt    @map("user_id")
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  createdAt DateTime  @default(now()) @map("created_at") @db.Timestamptz(6)
+  sentAt    DateTime? @map("sent_at") @db.Timestamptz(6)
+
+  @@id([userId, articleId])
+  @@map("outbox")
+}
+
+model FoodeAudit {
+  id        BigInt   @id @default(autoincrement())
+  createdAt DateTime @default(now()) @map("created_at") @db.Timestamptz(6)
+  actor     BigInt?
+  action    String   @db.VarChar(160)
+  status    Int
+  elapsedMs Int      @map("elapsed_ms")
+  reason    String?  @db.VarChar(500)
+
+  @@map("audit")
+}
+
+model FoodeRights {
+  articleId BigInt    @id @map("article_id")
+  article   Article   @relation(fields: [articleId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  reference String    @db.VarChar(500)
+  editor    BigInt
+  updatedAt DateTime? @default(now()) @map("updated_at") @db.Timestamptz(6)
+
+  @@map("rights")
+}
+
+model FoodeBadge {
+  userId BigInt @id @map("user_id")
+  user   User   @relation(fields: [userId], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  frame  String @db.VarChar(20)
+
+  @@map("badges")
 }

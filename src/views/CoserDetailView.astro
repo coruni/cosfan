@@ -107,7 +107,7 @@ const jsonLd = personJsonLd({
   image: coser.avatar ?? undefined,
   description,
 });
-const following=session.user && (await getDb()?.$queryRawUnsafe<any[]>('SELECT 1 FROM foode.follows WHERE user_id=$1 AND coser_id=$2',BigInt(session.user.id),BigInt(id)))?.length;
+const following=session.user && (await getDb()?.$queryRawUnsafe<any[]>('SELECT 1 FROM follows WHERE user_id=$1 AND coser_id=$2',BigInt(session.user.id),BigInt(id)))?.length;
 ---
 
 <MainLayout

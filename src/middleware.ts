@@ -30,6 +30,7 @@ import { stripLocale } from '@/lib/i18n';
 import { resolveDeviceId } from '@/lib/auth/session';
 import { startModerationWorker } from '@/lib/moderation';
 import { ensureDefaultConfigsOnce } from '@/lib/config/bootstrap';
+import { ensureFoodeSchemaOnce } from '@/lib/foode-schema';
 import { isPageVisit, newVisitTicket, registerVisit } from '@/lib/visit-filter';
 
 function detectLocale(pathname: string): { locale: Locale; bare: string } {
@@ -87,6 +88,9 @@ export const onRequest = defineMiddleware(async (context, next) => {
   // 生产环境跑不到 seed 脚本，新库 configs 表为空会让站点名/Logo/SEO/注册开关全部落空，
   // 这里在首个请求时把默认项写进去；已存在的键不会被覆盖。
   await ensureDefaultConfigsOnce();
+  // 惰性补齐 foode 触发器与旧站名迁移（幂等，仅首个请求执行一次）。
+  // 表结构本身由 schema.prisma + prisma db push 维护，这里只补 db push 无法表达的部分。
+  await ensureFoodeSchemaOnce();
 
   const settings = await getPublicConfig();
   const route = bare.replace(/\/+$/, '') || '/';
@@ -140,7 +144,7 @@ export const onRequest = defineMiddleware(async (context, next) => {
   if (locale===DEFAULT_LOCALE && route.startsWith('/api/')) {
     if (route.startsWith('/api/admin/') && context.request.method!=='GET') {
       const actor=context.locals.session?.user?.id;
-      await getDb()?.$executeRawUnsafe('INSERT INTO foode.audit(actor,action,status,elapsed_ms) VALUES($1,$2,$3,$4)',actor?BigInt(actor):null,(context.request.method+' '+route).slice(0,160),response.status,Date.now()-started).catch(()=>{});
+      await getDb()?.$executeRawUnsafe('INSERT INTO audit(actor,action,status,elapsed_ms) VALUES($1,$2,$3,$4)',actor?BigInt(actor):null,(context.request.method+' '+route).slice(0,160),response.status,Date.now()-started).catch(()=>{});
     }
     if(route.includes('download'))void metric('download',response.ok?'ok':'blocked');
     if(route.includes('thumb')&&!response.ok)void metric('image','error');

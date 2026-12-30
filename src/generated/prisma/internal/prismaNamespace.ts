@@ -428,7 +428,16 @@ export const ModelName = {
   ModerationJob: 'ModerationJob',
   MediaAsset: 'MediaAsset',
   EmailChallenge: 'EmailChallenge',
-  PointsEntry: 'PointsEntry'
+  PointsEntry: 'PointsEntry',
+  FoodeFollow: 'FoodeFollow',
+  FoodePreference: 'FoodePreference',
+  FoodeRead: 'FoodeRead',
+  FoodeMetric: 'FoodeMetric',
+  FoodeDevice: 'FoodeDevice',
+  FoodeOutbox: 'FoodeOutbox',
+  FoodeAudit: 'FoodeAudit',
+  FoodeRights: 'FoodeRights',
+  FoodeBadge: 'FoodeBadge'
 } as const
 
 export type ModelName = (typeof ModelName)[keyof typeof ModelName]
@@ -444,7 +453,7 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
     omit: GlobalOmitOptions
   }
   meta: {
-    modelProps: "siteVisitDaily" | "user" | "role" | "permission" | "userRole" | "rolePermission" | "session" | "category" | "work" | "character" | "article" | "articleImage" | "download" | "tag" | "articleTag" | "comment" | "articleLike" | "favorite" | "browseHistory" | "order" | "payment" | "walletTransaction" | "config" | "banner" | "report" | "invite" | "pointsActivity" | "message" | "moderationJob" | "mediaAsset" | "emailChallenge" | "pointsEntry"
+    modelProps: "siteVisitDaily" | "user" | "role" | "permission" | "userRole" | "rolePermission" | "session" | "category" | "work" | "character" | "article" | "articleImage" | "download" | "tag" | "articleTag" | "comment" | "articleLike" | "favorite" | "browseHistory" | "order" | "payment" | "walletTransaction" | "config" | "banner" | "report" | "invite" | "pointsActivity" | "message" | "moderationJob" | "mediaAsset" | "emailChallenge" | "pointsEntry" | "foodeFollow" | "foodePreference" | "foodeRead" | "foodeMetric" | "foodeDevice" | "foodeOutbox" | "foodeAudit" | "foodeRights" | "foodeBadge"
     txIsolationLevel: TransactionIsolationLevel
   }
   model: {
@@ -2816,6 +2825,672 @@ export type TypeMap<ExtArgs extends runtime.Types.Extensions.InternalArgs = runt
         }
       }
     }
+    FoodeFollow: {
+      payload: Prisma.$FoodeFollowPayload<ExtArgs>
+      fields: Prisma.FoodeFollowFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FoodeFollowFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FoodeFollowFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload>
+        }
+        findFirst: {
+          args: Prisma.FoodeFollowFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FoodeFollowFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload>
+        }
+        findMany: {
+          args: Prisma.FoodeFollowFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload>[]
+        }
+        create: {
+          args: Prisma.FoodeFollowCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload>
+        }
+        createMany: {
+          args: Prisma.FoodeFollowCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FoodeFollowCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload>[]
+        }
+        delete: {
+          args: Prisma.FoodeFollowDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload>
+        }
+        update: {
+          args: Prisma.FoodeFollowUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload>
+        }
+        deleteMany: {
+          args: Prisma.FoodeFollowDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FoodeFollowUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FoodeFollowUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload>[]
+        }
+        upsert: {
+          args: Prisma.FoodeFollowUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeFollowPayload>
+        }
+        aggregate: {
+          args: Prisma.FoodeFollowAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFoodeFollow>
+        }
+        groupBy: {
+          args: Prisma.FoodeFollowGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeFollowGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FoodeFollowCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeFollowCountAggregateOutputType> | number
+        }
+      }
+    }
+    FoodePreference: {
+      payload: Prisma.$FoodePreferencePayload<ExtArgs>
+      fields: Prisma.FoodePreferenceFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FoodePreferenceFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FoodePreferenceFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload>
+        }
+        findFirst: {
+          args: Prisma.FoodePreferenceFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FoodePreferenceFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload>
+        }
+        findMany: {
+          args: Prisma.FoodePreferenceFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload>[]
+        }
+        create: {
+          args: Prisma.FoodePreferenceCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload>
+        }
+        createMany: {
+          args: Prisma.FoodePreferenceCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FoodePreferenceCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload>[]
+        }
+        delete: {
+          args: Prisma.FoodePreferenceDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload>
+        }
+        update: {
+          args: Prisma.FoodePreferenceUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload>
+        }
+        deleteMany: {
+          args: Prisma.FoodePreferenceDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FoodePreferenceUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FoodePreferenceUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload>[]
+        }
+        upsert: {
+          args: Prisma.FoodePreferenceUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodePreferencePayload>
+        }
+        aggregate: {
+          args: Prisma.FoodePreferenceAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFoodePreference>
+        }
+        groupBy: {
+          args: Prisma.FoodePreferenceGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodePreferenceGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FoodePreferenceCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodePreferenceCountAggregateOutputType> | number
+        }
+      }
+    }
+    FoodeRead: {
+      payload: Prisma.$FoodeReadPayload<ExtArgs>
+      fields: Prisma.FoodeReadFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FoodeReadFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FoodeReadFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload>
+        }
+        findFirst: {
+          args: Prisma.FoodeReadFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FoodeReadFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload>
+        }
+        findMany: {
+          args: Prisma.FoodeReadFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload>[]
+        }
+        create: {
+          args: Prisma.FoodeReadCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload>
+        }
+        createMany: {
+          args: Prisma.FoodeReadCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FoodeReadCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload>[]
+        }
+        delete: {
+          args: Prisma.FoodeReadDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload>
+        }
+        update: {
+          args: Prisma.FoodeReadUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload>
+        }
+        deleteMany: {
+          args: Prisma.FoodeReadDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FoodeReadUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FoodeReadUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload>[]
+        }
+        upsert: {
+          args: Prisma.FoodeReadUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeReadPayload>
+        }
+        aggregate: {
+          args: Prisma.FoodeReadAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFoodeRead>
+        }
+        groupBy: {
+          args: Prisma.FoodeReadGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeReadGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FoodeReadCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeReadCountAggregateOutputType> | number
+        }
+      }
+    }
+    FoodeMetric: {
+      payload: Prisma.$FoodeMetricPayload<ExtArgs>
+      fields: Prisma.FoodeMetricFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FoodeMetricFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FoodeMetricFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload>
+        }
+        findFirst: {
+          args: Prisma.FoodeMetricFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FoodeMetricFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload>
+        }
+        findMany: {
+          args: Prisma.FoodeMetricFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload>[]
+        }
+        create: {
+          args: Prisma.FoodeMetricCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload>
+        }
+        createMany: {
+          args: Prisma.FoodeMetricCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FoodeMetricCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload>[]
+        }
+        delete: {
+          args: Prisma.FoodeMetricDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload>
+        }
+        update: {
+          args: Prisma.FoodeMetricUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload>
+        }
+        deleteMany: {
+          args: Prisma.FoodeMetricDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FoodeMetricUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FoodeMetricUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload>[]
+        }
+        upsert: {
+          args: Prisma.FoodeMetricUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeMetricPayload>
+        }
+        aggregate: {
+          args: Prisma.FoodeMetricAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFoodeMetric>
+        }
+        groupBy: {
+          args: Prisma.FoodeMetricGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeMetricGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FoodeMetricCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeMetricCountAggregateOutputType> | number
+        }
+      }
+    }
+    FoodeDevice: {
+      payload: Prisma.$FoodeDevicePayload<ExtArgs>
+      fields: Prisma.FoodeDeviceFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FoodeDeviceFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FoodeDeviceFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload>
+        }
+        findFirst: {
+          args: Prisma.FoodeDeviceFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FoodeDeviceFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload>
+        }
+        findMany: {
+          args: Prisma.FoodeDeviceFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload>[]
+        }
+        create: {
+          args: Prisma.FoodeDeviceCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload>
+        }
+        createMany: {
+          args: Prisma.FoodeDeviceCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FoodeDeviceCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload>[]
+        }
+        delete: {
+          args: Prisma.FoodeDeviceDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload>
+        }
+        update: {
+          args: Prisma.FoodeDeviceUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload>
+        }
+        deleteMany: {
+          args: Prisma.FoodeDeviceDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FoodeDeviceUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FoodeDeviceUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload>[]
+        }
+        upsert: {
+          args: Prisma.FoodeDeviceUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeDevicePayload>
+        }
+        aggregate: {
+          args: Prisma.FoodeDeviceAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFoodeDevice>
+        }
+        groupBy: {
+          args: Prisma.FoodeDeviceGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeDeviceGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FoodeDeviceCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeDeviceCountAggregateOutputType> | number
+        }
+      }
+    }
+    FoodeOutbox: {
+      payload: Prisma.$FoodeOutboxPayload<ExtArgs>
+      fields: Prisma.FoodeOutboxFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FoodeOutboxFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FoodeOutboxFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload>
+        }
+        findFirst: {
+          args: Prisma.FoodeOutboxFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FoodeOutboxFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload>
+        }
+        findMany: {
+          args: Prisma.FoodeOutboxFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload>[]
+        }
+        create: {
+          args: Prisma.FoodeOutboxCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload>
+        }
+        createMany: {
+          args: Prisma.FoodeOutboxCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FoodeOutboxCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload>[]
+        }
+        delete: {
+          args: Prisma.FoodeOutboxDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload>
+        }
+        update: {
+          args: Prisma.FoodeOutboxUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload>
+        }
+        deleteMany: {
+          args: Prisma.FoodeOutboxDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FoodeOutboxUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FoodeOutboxUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload>[]
+        }
+        upsert: {
+          args: Prisma.FoodeOutboxUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeOutboxPayload>
+        }
+        aggregate: {
+          args: Prisma.FoodeOutboxAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFoodeOutbox>
+        }
+        groupBy: {
+          args: Prisma.FoodeOutboxGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeOutboxGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FoodeOutboxCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeOutboxCountAggregateOutputType> | number
+        }
+      }
+    }
+    FoodeAudit: {
+      payload: Prisma.$FoodeAuditPayload<ExtArgs>
+      fields: Prisma.FoodeAuditFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FoodeAuditFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FoodeAuditFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload>
+        }
+        findFirst: {
+          args: Prisma.FoodeAuditFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FoodeAuditFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload>
+        }
+        findMany: {
+          args: Prisma.FoodeAuditFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload>[]
+        }
+        create: {
+          args: Prisma.FoodeAuditCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload>
+        }
+        createMany: {
+          args: Prisma.FoodeAuditCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FoodeAuditCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload>[]
+        }
+        delete: {
+          args: Prisma.FoodeAuditDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload>
+        }
+        update: {
+          args: Prisma.FoodeAuditUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload>
+        }
+        deleteMany: {
+          args: Prisma.FoodeAuditDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FoodeAuditUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FoodeAuditUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload>[]
+        }
+        upsert: {
+          args: Prisma.FoodeAuditUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeAuditPayload>
+        }
+        aggregate: {
+          args: Prisma.FoodeAuditAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFoodeAudit>
+        }
+        groupBy: {
+          args: Prisma.FoodeAuditGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeAuditGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FoodeAuditCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeAuditCountAggregateOutputType> | number
+        }
+      }
+    }
+    FoodeRights: {
+      payload: Prisma.$FoodeRightsPayload<ExtArgs>
+      fields: Prisma.FoodeRightsFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FoodeRightsFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FoodeRightsFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload>
+        }
+        findFirst: {
+          args: Prisma.FoodeRightsFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FoodeRightsFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload>
+        }
+        findMany: {
+          args: Prisma.FoodeRightsFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload>[]
+        }
+        create: {
+          args: Prisma.FoodeRightsCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload>
+        }
+        createMany: {
+          args: Prisma.FoodeRightsCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FoodeRightsCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload>[]
+        }
+        delete: {
+          args: Prisma.FoodeRightsDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload>
+        }
+        update: {
+          args: Prisma.FoodeRightsUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload>
+        }
+        deleteMany: {
+          args: Prisma.FoodeRightsDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FoodeRightsUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FoodeRightsUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload>[]
+        }
+        upsert: {
+          args: Prisma.FoodeRightsUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeRightsPayload>
+        }
+        aggregate: {
+          args: Prisma.FoodeRightsAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFoodeRights>
+        }
+        groupBy: {
+          args: Prisma.FoodeRightsGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeRightsGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FoodeRightsCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeRightsCountAggregateOutputType> | number
+        }
+      }
+    }
+    FoodeBadge: {
+      payload: Prisma.$FoodeBadgePayload<ExtArgs>
+      fields: Prisma.FoodeBadgeFieldRefs
+      operations: {
+        findUnique: {
+          args: Prisma.FoodeBadgeFindUniqueArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload> | null
+        }
+        findUniqueOrThrow: {
+          args: Prisma.FoodeBadgeFindUniqueOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload>
+        }
+        findFirst: {
+          args: Prisma.FoodeBadgeFindFirstArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload> | null
+        }
+        findFirstOrThrow: {
+          args: Prisma.FoodeBadgeFindFirstOrThrowArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload>
+        }
+        findMany: {
+          args: Prisma.FoodeBadgeFindManyArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload>[]
+        }
+        create: {
+          args: Prisma.FoodeBadgeCreateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload>
+        }
+        createMany: {
+          args: Prisma.FoodeBadgeCreateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        createManyAndReturn: {
+          args: Prisma.FoodeBadgeCreateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload>[]
+        }
+        delete: {
+          args: Prisma.FoodeBadgeDeleteArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload>
+        }
+        update: {
+          args: Prisma.FoodeBadgeUpdateArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload>
+        }
+        deleteMany: {
+          args: Prisma.FoodeBadgeDeleteManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateMany: {
+          args: Prisma.FoodeBadgeUpdateManyArgs<ExtArgs>
+          result: BatchPayload
+        }
+        updateManyAndReturn: {
+          args: Prisma.FoodeBadgeUpdateManyAndReturnArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload>[]
+        }
+        upsert: {
+          args: Prisma.FoodeBadgeUpsertArgs<ExtArgs>
+          result: runtime.Types.Utils.PayloadToResult<Prisma.$FoodeBadgePayload>
+        }
+        aggregate: {
+          args: Prisma.FoodeBadgeAggregateArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.AggregateFoodeBadge>
+        }
+        groupBy: {
+          args: Prisma.FoodeBadgeGroupByArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeBadgeGroupByOutputType>[]
+        }
+        count: {
+          args: Prisma.FoodeBadgeCountArgs<ExtArgs>
+          result: runtime.Types.Utils.Optional<Prisma.FoodeBadgeCountAggregateOutputType> | number
+        }
+      }
+    }
   }
 } & {
   other: {
@@ -3288,6 +3963,95 @@ export const PointsEntryScalarFieldEnum = {
 export type PointsEntryScalarFieldEnum = (typeof PointsEntryScalarFieldEnum)[keyof typeof PointsEntryScalarFieldEnum]
 
 
+export const FoodeFollowScalarFieldEnum = {
+  coserId: 'coserId',
+  userId: 'userId',
+  createdAt: 'createdAt'
+} as const
+
+export type FoodeFollowScalarFieldEnum = (typeof FoodeFollowScalarFieldEnum)[keyof typeof FoodeFollowScalarFieldEnum]
+
+
+export const FoodePreferenceScalarFieldEnum = {
+  articleId: 'articleId',
+  userId: 'userId',
+  hidden: 'hidden',
+  folder: 'folder'
+} as const
+
+export type FoodePreferenceScalarFieldEnum = (typeof FoodePreferenceScalarFieldEnum)[keyof typeof FoodePreferenceScalarFieldEnum]
+
+
+export const FoodeReadScalarFieldEnum = {
+  articleId: 'articleId',
+  userId: 'userId',
+  day: 'day',
+  finished: 'finished'
+} as const
+
+export type FoodeReadScalarFieldEnum = (typeof FoodeReadScalarFieldEnum)[keyof typeof FoodeReadScalarFieldEnum]
+
+
+export const FoodeMetricScalarFieldEnum = {
+  day: 'day',
+  kind: 'kind',
+  label: 'label',
+  n: 'n'
+} as const
+
+export type FoodeMetricScalarFieldEnum = (typeof FoodeMetricScalarFieldEnum)[keyof typeof FoodeMetricScalarFieldEnum]
+
+
+export const FoodeDeviceScalarFieldEnum = {
+  userId: 'userId',
+  token: 'token',
+  updatedAt: 'updatedAt'
+} as const
+
+export type FoodeDeviceScalarFieldEnum = (typeof FoodeDeviceScalarFieldEnum)[keyof typeof FoodeDeviceScalarFieldEnum]
+
+
+export const FoodeOutboxScalarFieldEnum = {
+  articleId: 'articleId',
+  userId: 'userId',
+  createdAt: 'createdAt',
+  sentAt: 'sentAt'
+} as const
+
+export type FoodeOutboxScalarFieldEnum = (typeof FoodeOutboxScalarFieldEnum)[keyof typeof FoodeOutboxScalarFieldEnum]
+
+
+export const FoodeAuditScalarFieldEnum = {
+  id: 'id',
+  createdAt: 'createdAt',
+  actor: 'actor',
+  action: 'action',
+  status: 'status',
+  elapsedMs: 'elapsedMs',
+  reason: 'reason'
+} as const
+
+export type FoodeAuditScalarFieldEnum = (typeof FoodeAuditScalarFieldEnum)[keyof typeof FoodeAuditScalarFieldEnum]
+
+
+export const FoodeRightsScalarFieldEnum = {
+  articleId: 'articleId',
+  reference: 'reference',
+  editor: 'editor',
+  updatedAt: 'updatedAt'
+} as const
+
+export type FoodeRightsScalarFieldEnum = (typeof FoodeRightsScalarFieldEnum)[keyof typeof FoodeRightsScalarFieldEnum]
+
+
+export const FoodeBadgeScalarFieldEnum = {
+  userId: 'userId',
+  frame: 'frame'
+} as const
+
+export type FoodeBadgeScalarFieldEnum = (typeof FoodeBadgeScalarFieldEnum)[keyof typeof FoodeBadgeScalarFieldEnum]
+
+
 export const SortOrder = {
   asc: 'asc',
   desc: 'desc'
@@ -3591,6 +4355,15 @@ export type GlobalOmitConfig = {
   mediaAsset?: Prisma.MediaAssetOmit
   emailChallenge?: Prisma.EmailChallengeOmit
   pointsEntry?: Prisma.PointsEntryOmit
+  foodeFollow?: Prisma.FoodeFollowOmit
+  foodePreference?: Prisma.FoodePreferenceOmit
+  foodeRead?: Prisma.FoodeReadOmit
+  foodeMetric?: Prisma.FoodeMetricOmit
+  foodeDevice?: Prisma.FoodeDeviceOmit
+  foodeOutbox?: Prisma.FoodeOutboxOmit
+  foodeAudit?: Prisma.FoodeAuditOmit
+  foodeRights?: Prisma.FoodeRightsOmit
+  foodeBadge?: Prisma.FoodeBadgeOmit
 }
 
 /* Types for Logging */
