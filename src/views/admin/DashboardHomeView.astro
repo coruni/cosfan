@@ -1,5 +1,4 @@
 ---
-import {operations} from '@/lib/ops';
 /** 后台概览：统计卡 + 快捷入口 + Coser 内容分布 */
 import AdminLayout from '@/layouts/AdminLayout.astro';
 import Card from '@/components/ui/Card.astro';
@@ -31,11 +30,25 @@ const seo = ctx.seo({
   noIndex: true,
 });
 
+async function optional<T>(query: Promise<T>): Promise<T | null> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try {
+    return await Promise.race([query, new Promise<null>(resolve => {
+      timer = setTimeout(() => resolve(null), 1800);
+    })]);
+  } catch {
+    console.warn('[dashboard] Summary unavailable');
+    return null;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
 const [site, traffic, cosers, readers] = await Promise.all([
-  getSiteStats(),
-  getTrafficStats(),
-  getCosers({ page: 1, limit: 5 }),
-  getActiveReaders(),
+  optional(getSiteStats()),
+  optional(getTrafficStats()),
+  optional(getCosers({ page: 1, limit: 5 })),
+  optional(getActiveReaders()),
 ]);
 const formatCount = new Intl.NumberFormat(locale === 'zh' ? 'zh-CN' : 'en');
 const today = traffic?.at(-1);
@@ -130,7 +143,6 @@ const quickActions = [
     description: t('dashboard.quickActions.orderManagementDesc'),
   },
 ];
-const ops=await operations();
 const charts:Record<string,string>=locale==='en'?{search:'Searches',empty:'No results',retention:'First read retention %',business:'Conversion %',storage:'Storage MiB',coser:'Coser views',growth:'Weekly change in views',risk:'Throttled',download:'Download requests',image:'Thumbnail requests',admin:'Admin changes'}:{search:'热搜词',empty:'无结果搜索',retention:'首读留存率 %',business:'转化率 %',storage:'媒体存储 MiB',coser:'Coser 阅读量',growth:'Coser 阅读增量',risk:'限流次数',download:'下载请求',image:'缩略图请求',admin:'后台写入请求'};
 const labels:Record<string,string>=locale==='en'?{repeat:'All-time repeat VIP buyers',paid:'New paying users',completion:'Completed reads'}:{repeat:'历史会员复购',paid:'新用户付费',completion:'读到末图',hit:'缓存命中',generated:'新生成',error:'错误',blocked:'拦截',ok:'成功'};
 ---
@@ -155,7 +167,7 @@ const labels:Record<string,string>=locale==='en'?{repeat:'All-time repeat VIP bu
                 </div>
               </CardHeader>
               <CardContent class="px-4 pb-4">
-                <CardTitle class="text-2xl tabular-nums">{formatCount.format(stat.value)}</CardTitle>
+                <CardTitle class="text-2xl tabular-nums">{site ? formatCount.format(stat.value) : '—'}</CardTitle>
                 {stat.description && <CardDescription class="mt-1 text-xs">{stat.description}</CardDescription>}
               </CardContent>
             </Card>
@@ -253,7 +265,7 @@ const labels:Record<string,string>=locale==='en'?{repeat:'All-time repeat VIP bu
           <CardDescription>{t('dashboard.categoryStats.description')}</CardDescription>
         </CardHeader>
         <CardContent>
-          {cosers.data.length ? (
+          {cosers?.data.length ? (
             <>
               <div hidden class="relative h-56">
                 <canvas role="img" aria-label={t('dashboard.categoryStats.description')} data-chart={JSON.stringify({
@@ -278,17 +290,29 @@ const labels:Record<string,string>=locale==='en'?{repeat:'All-time repeat VIP bu
                 </Table>
               </details>
             </>
-          ) : <CardDescription>{t('dashboard.categoryStats.empty')}</CardDescription>}
+          ) : <CardDescription>{cosers ? t('dashboard.categoryStats.empty') : t('dashboard.traffic.unavailable')}</CardDescription>}
         </CardContent>
       </Card>
     </div>
-    <div class="grid gap-4 md:grid-cols-2">
-      {Object.entries(charts).map(([kind,name])=>{
-        const data=ops.filter(x=>x.kind===kind);
-        if(!data.length)return null;
-        return <Card><CardHeader><CardTitle>{name}</CardTitle><CardDescription>{kind==='growth'?(locale==='en'?'Last 7 days vs prior 7':'近 7 天与前 7 天之差'):['storage','retention'].includes(kind)?(locale==='en'?'All records':'全部记录'):(locale==='en'?'Last 30 days unless marked':'近 30 天，历史指标除外')}</CardDescription></CardHeader>
-        <CardContent><div hidden class="relative h-60"><canvas role="img" aria-label={name} data-chart={JSON.stringify({type:'bar',data:{labels:data.map(x=>['business','image','download'].includes(kind)?labels[x.label]||x.label:x.label),datasets:[{label:name,data:data.map(x=>x.n)}]}})}></canvas></div></CardContent></Card>
-      })}
+    <div class="grid gap-4 md:grid-cols-2" data-operations data-labels={JSON.stringify(labels)}>
+      {Object.entries(charts).map(([kind, name]) => (
+        <div hidden data-kind={kind} class="min-w-0">
+          <Card>
+            <CardHeader>
+              <CardTitle>{name}</CardTitle>
+              <CardDescription>
+                {kind === 'growth' ? (locale === 'en' ? 'Last 7 days vs prior 7' : '近 7 天与前 7 天之差')
+                  : ['storage', 'retention'].includes(kind) ? (locale === 'en' ? 'All records' : '全部记录')
+                  : (locale === 'en' ? 'Last 30 days unless marked' : '近 30 天，历史指标除外')}
+              </CardDescription>
+            </CardHeader>
+            <CardContent>
+              <div class="relative h-60 min-w-0"><canvas role="img" aria-label={name}></canvas></div>
+            </CardContent>
+          </Card>
+        </div>
+      ))}
+      <p hidden data-stats-error class="text-sm text-muted-foreground">{t('dashboard.traffic.unavailable')}</p>
     </div>
   </div>
 </AdminLayout>
@@ -302,8 +326,7 @@ const labels:Record<string,string>=locale==='en'?{repeat:'All-time repeat VIP bu
   Chart.register(BarController, BarElement, CategoryScale, Colors, Legend, LinearScale,
     LineController, LineElement, PointElement, Tooltip);
 
-  document.querySelectorAll<HTMLCanvasElement>('canvas[data-chart]').forEach(canvas => {
-    const config: ChartConfiguration<'bar' | 'line'> = JSON.parse(canvas.dataset.chart!);
+  function draw(canvas: HTMLCanvasElement, config: ChartConfiguration<'bar' | 'line'>) {
     const horizontal = config.type === 'bar';
     canvas.parentElement!.hidden = false;
     const chart = new Chart(canvas, {
@@ -326,5 +349,46 @@ const labels:Record<string,string>=locale==='en'?{repeat:'All-time repeat VIP bu
       chart.options.color = getComputedStyle(canvas).color;
       chart.update('none');
     });
+  }
+
+  document.querySelectorAll<HTMLCanvasElement>('canvas[data-chart]').forEach(canvas => {
+    try {
+      draw(canvas, JSON.parse(canvas.dataset.chart!));
+    } catch {
+      canvas.parentElement!.hidden = true;
+    }
   });
+
+  async function loadOperations(root: HTMLElement) {
+    const controller = new AbortController();
+    const timer = setTimeout(() => controller.abort(), 6500);
+    try {
+      const response = await fetch('/api/admin/operations', { signal: controller.signal, cache: 'no-store' });
+      if (!response.ok) throw Error('Statistics unavailable');
+      const rows: { kind: string; label: string; n: number }[] = await response.json();
+      const labels = JSON.parse(root.dataset.labels!);
+      for (const panel of root.querySelectorAll<HTMLElement>('[data-kind]')) {
+        const kind = panel.dataset.kind!;
+        const data = rows.filter(row => row.kind === kind);
+        if (!data.length) continue;
+        const canvas = panel.querySelector('canvas')!;
+        panel.hidden = false;
+        draw(canvas, {
+          type: 'bar',
+          data: {
+            labels: data.map(row => ['business', 'image', 'download'].includes(kind)
+              ? labels[row.label] || row.label : row.label),
+            datasets: [{ label: canvas.getAttribute('aria-label')!, data: data.map(row => row.n) }],
+          },
+        });
+      }
+    } catch {
+      root.querySelector<HTMLElement>('[data-stats-error]')!.hidden = false;
+    } finally {
+      clearTimeout(timer);
+    }
+  }
+
+  const root = document.querySelector<HTMLElement>('[data-operations]');
+  if (root) void loadOperations(root);
 </script>

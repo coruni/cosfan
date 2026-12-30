@@ -5,7 +5,10 @@ export async function operations() {
   const db = getDb();
   if (!db) return [];
   const today = dayKey();
-  return db.$queryRaw<{ kind: string; label: string; n: number }[]>`
+  return db.$transaction(async tx => {
+    await tx.$executeRaw`SET LOCAL statement_timeout = '3500ms'`;
+    await tx.$executeRaw`SET LOCAL lock_timeout = '750ms'`;
+    return tx.$queryRaw<{ kind: string; label: string; n: number }[]>`
  WITH days AS (SELECT DISTINCT user_id,day FROM foode.reads),
  cohort AS (SELECT user_id,min(day) first_day FROM days GROUP BY user_id),
  retention AS (SELECT delta,round(100.0*count(d.user_id)/count(*),1) n FROM cohort c
@@ -24,4 +27,5 @@ export async function operations() {
  UNION ALL SELECT 'growth',c.name,sum(CASE WHEN m.day>=${dayKey(-6)}::date THEN m.n ELSE -m.n END) FROM foode.metrics m JOIN articles a ON a.id::text=m.label JOIN categories c ON c.id=a.coser_id WHERE m.kind='view' AND m.day>=${dayKey(-13)}::date GROUP BY c.name
  UNION ALL SELECT 'admin',action||' · '||status,count(*) FROM foode.audit WHERE created_at>=now()-interval '30 days' GROUP BY action,status
  ) SELECT kind,label,n FROM (SELECT *,row_number() OVER(PARTITION BY kind ORDER BY n DESC,label) pos FROM series WHERE n IS NOT NULL) s WHERE pos<=10 ORDER BY kind,pos`;
+  }, { maxWait: 1000, timeout: 4500 });
 }
