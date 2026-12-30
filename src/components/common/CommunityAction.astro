@@ -1,12 +1,15 @@
 ---
 import Button from '@/components/ui/Button.astro';
+import type { ButtonSize, ButtonVariant } from '@/components/ui/variants';
 interface Props {
   action: string;
   id?: bigint | string | number;
   label: string;
   locale: string;
+  variant?: ButtonVariant;
+  size?: ButtonSize;
 }
-const { action, id, label, locale } = Astro.props;
+const { action, id, label, locale, variant = 'outline', size = 'sm' } = Astro.props;
 ---
 
 <form method="post" action="/api/community" data-ajax-form class="flex flex-wrap items-center gap-2">
@@ -14,7 +17,7 @@ const { action, id, label, locale } = Astro.props;
   <input type="hidden" name="locale" value={locale} />
   {id !== undefined && <input type="hidden" name="id" value={String(id)} />}
   <slot />
-  <Button type="submit" size="sm" variant="outline">
+  <Button type="submit" size={size} variant={variant}>
     {label}
   </Button>
 </form>

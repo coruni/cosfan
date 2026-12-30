@@ -58,9 +58,10 @@ export async function ensureFoodeSchemaOnce(): Promise<void> {
       try {
         await db.$transaction(
           async (tx) => {
-            // 多实例并发启动时串行执行 DDL
+            // pg_advisory_xact_lock 返回 void，Prisma 无法反序列化 void 列；
+            // 套一层子查询只投影常量 1，锁仍会在事务内生效
             await tx.$queryRawUnsafe(
-              `SELECT pg_advisory_xact_lock(hashtext('foode.schema'))`,
+              `SELECT 1 FROM (SELECT pg_advisory_xact_lock(hashtext('foode.schema'))) AS auth_lock`,
             );
             for (const sql of FOODE_SCHEMA_SQL)
               await tx.$executeRawUnsafe(sql);

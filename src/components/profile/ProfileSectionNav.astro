@@ -1,0 +1,52 @@
+---
+/**
+ * 个人中心顶级分区导航：个人中心 / 任务与关注 / 消息与账户。
+ * 三个页面共用同一套页头与导航，切换时不跳脱、不改变页面框架。
+ */
+import Icon from '@/components/ui/Icon.astro';
+import { localizePath, type Locale } from '@/lib/i18n';
+import { cn } from '@/lib/utils';
+
+interface Props {
+  active: 'profile' | 'hub' | 'center';
+  locale: Locale;
+  unread?: number;
+}
+
+const { active, locale, unread = 0 } = Astro.props;
+const en = locale === 'en';
+
+const items = [
+  { id: 'profile' as const, icon: 'user-round' as const, label: en ? 'Profile' : '个人中心' },
+  { id: 'hub' as const, icon: 'trophy' as const, label: en ? 'Tasks & following' : '任务与关注' },
+  { id: 'center' as const, icon: 'bell' as const, label: en ? 'Messages & account' : '消息与账户' },
+];
+---
+
+<nav
+  aria-label={en ? 'Profile sections' : '个人中心分区'}
+  class="flex items-center gap-1 overflow-x-auto border-b"
+>
+  {
+    items.map((item) => (
+      <a
+        href={localizePath(`/profile${item.id === 'profile' ? '' : '/' + item.id}`, locale)}
+        aria-current={item.id === active ? 'page' : undefined}
+        class={cn(
+          'relative inline-flex items-center gap-2 border-b-2 px-3 py-3 text-sm font-medium whitespace-nowrap transition-colors sm:px-4',
+          item.id === active
+            ? 'border-primary text-foreground'
+            : 'text-muted-foreground hover:text-foreground border-transparent',
+        )}
+      >
+        <Icon name={item.icon} size={16} />
+        {item.label}
+        {item.id === 'center' && unread > 0 && (
+          <span class="bg-primary text-primary-foreground inline-flex h-5 min-w-5 items-center justify-center rounded-full px-1.5 text-[11px] font-semibold">
+            {unread > 99 ? '99+' : unread}
+          </span>
+        )}
+      </a>
+    ))
+  }
+</nav>
