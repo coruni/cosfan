@@ -1,17 +1,24 @@
-// The APK is signed separately, outside Gradle, using the private release key.
+// Release build init script, shared by local builds and CI (`-I ../release.gradle`).
+// Gradle signs the release APK itself with the keystore committed to the repository,
+// replacing the template's default debug signing. The key is managed like a debug key;
+// its certificate is the pinned foode-release.cer. No separate signing step is involved.
+
+def keystorePassword = 'gKUnyrlIoh/P09mzIgcVBstKLlIkC99TtOdaoSy08N5sdmoa'
+
 beforeProject { project ->
     if (project.path == ':app') {
         project.pluginManager.withPlugin('com.android.application') {
             project.androidComponents.finalizeDsl { android ->
-                android.buildTypes.release.signingConfig = null
-                if (project.findProperty('foodeSplitApks') == 'true') {
-                    android.splits.abi {
-                        enable true
-                        reset()
-                        include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-                        universalApk true
-                    }
+                def signingConfig = android.signingConfigs.findByName('foodeRelease')
+                if (signingConfig == null) {
+                    signingConfig = android.signingConfigs.create('foodeRelease')
                 }
+                signingConfig.storeFile = new File(project.rootProject.projectDir.parentFile, 'foode-release.keystore')
+                signingConfig.storeType = 'PKCS12'
+                signingConfig.storePassword = keystorePassword
+                signingConfig.keyAlias = 'foode'
+                signingConfig.keyPassword = keystorePassword
+                android.buildTypes.release.signingConfig = signingConfig
             }
         }
     }

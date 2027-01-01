@@ -37,29 +37,28 @@ node --env-file=.env --test tests/mobile-local.test.mjs
 
 ## ARM64 正式签名包
 
-已创建密钥的电脑在 mobile 目录运行以下 PowerShell 7 命令。需要 JDK 17、ANDROID_HOME 和 Android Build Tools 36.0.0。release.gradle 移除模板默认的调试签名，最终 APK 由 sign-release.ps1 单独签名。
+在 mobile 目录运行以下 PowerShell 7 命令。需要 JDK 17 和 ANDROID_HOME。`release.gradle` 让 Gradle 直接用仓库内的 `foode-release.keystore` 给 release 包签名，不再有单独的签名脚本或签名步骤。
 
 ~~~powershell
 $env:EXPO_PUBLIC_API_URL='https://www.foode.cc'
 $env:NODE_ENV='production'
 Push-Location android
 try {
-  ./gradlew.bat :app:createBundleReleaseJsAndAssets --rerun :app:assembleRelease -PreactNativeArchitectures=arm64-v8a '-Pexpo.useLegacyPackaging=true' -I ../release.gradle
+  ./gradlew.bat :app:assembleRelease -I ../release.gradle -PreactNativeArchitectures=arm64-v8a '-Pexpo.useLegacyPackaging=true'
   if ($LASTEXITCODE) { throw 'Release build failed' }
 } finally {
   Pop-Location
 }
-./sign-release.ps1
 ~~~
 
-输出位于 dist/apk/Foode-arm64-release.apk。签名脚本会先验证 APK，再将签名证书的 SHA-256 与仓库中的公开证书 foode-release.cer 比对。两项检查都通过才替换输出文件。
+输出位于 android/app/build/outputs/apk/release/app-release.apk，已由 Gradle 签名，证书与仓库中的公开证书 `foode-release.cer` 一致。
 
-升级必须沿用同一密钥。密钥位于当前用户的 .android/foode-release/foode.p12，密码由 Windows DPAPI 保护。迁移电脑之前应将密钥与可恢复的密码安全备份到密码管理器，单独复制 password.dpapi 无法跨 Windows 账户恢复。已有公开证书时，脚本拒绝用 -Initialize 另建密钥。
+升级必须沿用同一密钥。仓库内 `foode-release.keystore` 与 `release.gradle` 中的密码是唯一现行配置，原 `%USERPROFILE%\.android\foode-release\` 仅作备份保留。更换密钥需要同步替换 keystore、`release.gradle` 中的密码和 `foode-release.cer`，且旧签名包将无法升级。
 
 ## GitHub Actions 按架构打包
 
-工作流位于 `.github/workflows/mobile-apk.yml`，无需配置仓库密钥。签名密钥 `foode-release.keystore` 与密码明文保存在仓库内，由 `ci.gradle` 注入 release 签名配置，管理方式等同 debug 签名，但证书与本地正式包一致（`foode-release.cer`），可以直接覆盖安装。更换密钥需要同步替换 keystore、`ci.gradle` 中的密码和 `foode-release.cer`，且旧签名包将无法升级。
+工作流位于 `.github/workflows/mobile-apk.yml`，无需配置仓库密钥。签名密钥 `foode-release.keystore` 与密码明文保存在仓库内，由 `release.gradle` 在 Gradle 构建过程中直接签名（与本地构建使用同一份脚本），管理方式等同 debug 签名，证书与本地正式包一致（`foode-release.cer`），可以直接覆盖安装。
 
-`ci.gradle` 同时把 Maven Central 重定向到 Google 镜像仓库，规避 runner 访问 `repo.maven.apache.org` 时的 TLS 握手中断；构建步骤带三次重试与依赖下载重试参数，命中网络抖动时利用已缓存依赖继续。
+`ci.gradle` 把 Maven Central 重定向到 Google 镜像仓库，规避 runner 访问 `repo.maven.apache.org` 时的 TLS 握手中断；构建步骤带三次重试与依赖下载重试参数，命中网络抖动时利用已缓存依赖继续。
 
 在 Actions → Android APK → Run workflow 手动构建，或推送 `mobile-v*` 标签触发。仅在可信代码上运行。四个架构按 arm64-v8a、armeabi-v7a、x86、x86_64 顺序串行构建，每次只构建一个架构并输出独立安装包（不并行编译、不生成 universal 合并包），同时生成 SHA256SUMS。每个包都会检查原生库是否仅含对应架构、JS 资源、签名和证书指纹；build-tools 37 的 `apksigner verify --print-certs` 输出格式为 `V3.0 Signer: certificate SHA-256 digest:` 且摘要可能折行，校验时会先去掉空白再匹配。

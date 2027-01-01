@@ -1,8 +1,6 @@
 // CI-only Gradle init script, loaded by .github/workflows/mobile-apk.yml with `-I ../ci.gradle`.
-// 1. Rewrites Maven Central to a mirror so runners are not hit by TLS handshake resets.
-// 2. Signs release builds with the keystore committed to the repository (treated like a debug key).
-// Each ABI is built by a separate, serial Gradle invocation (-PreactNativeArchitectures=<abi>),
-// so no splits / universal configuration is needed here.
+// Rewrites Maven Central to a mirror so runners are not hit by TLS handshake resets.
+// Signing stays in release.gradle so APKs are signed by Gradle itself, never by a separate step.
 
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 
@@ -28,26 +26,7 @@ gradle.settingsEvaluated { settings ->
     useMirror(settings.dependencyResolutionManagement.repositories)
 }
 
-def keystorePassword = 'gKUnyrlIoh/P09mzIgcVBstKLlIkC99TtOdaoSy08N5sdmoa'
-
 gradle.beforeProject { project ->
     useMirror(project.buildscript.repositories)
     useMirror(project.repositories)
-
-    if (project.path == ':app') {
-        project.pluginManager.withPlugin('com.android.application') {
-            project.androidComponents.finalizeDsl { android ->
-                def signingConfig = android.signingConfigs.findByName('foodeRelease')
-                if (signingConfig == null) {
-                    signingConfig = android.signingConfigs.create('foodeRelease')
-                }
-                signingConfig.storeFile = new File(project.rootProject.projectDir.parentFile, 'foode-release.keystore')
-                signingConfig.storeType = 'PKCS12'
-                signingConfig.storePassword = keystorePassword
-                signingConfig.keyAlias = 'foode'
-                signingConfig.keyPassword = keystorePassword
-                android.buildTypes.release.signingConfig = signingConfig
-            }
-        }
-    }
 }

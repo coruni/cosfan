@@ -57,7 +57,7 @@ jobs:
             echo "::group::Build $abi"
             built=0
             for attempt in 1 2 3; do
-              if (cd android && ./gradlew :app:assembleRelease -I ../ci.gradle \
+              if (cd android && ./gradlew :app:assembleRelease -I ../release.gradle -I ../ci.gradle \
                   -Pexpo.useLegacyPackaging=true \
                   -PreactNativeArchitectures="$abi" \
                   --max-workers=2 \
