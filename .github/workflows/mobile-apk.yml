@@ -45,42 +45,61 @@ jobs:
           npx --no-install tsc --noEmit
           npx --no-install eslint src
           npx --no-install expo prebuild --platform android --no-install
-      - name: Build per-ABI release APKs
+      - name: Build release APKs one ABI at a time
         env:
           NODE_ENV: production
           EXPO_PUBLIC_API_URL: https://www.foode.cc
         run: |
           set -euo pipefail
-          build() {
-            (cd android && ./gradlew :app:assembleRelease -I ../ci.gradle \
-              -PfoodeSplitApks=true -Pexpo.useLegacyPackaging=true \
-              -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64 \
-              --max-workers=3 '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' \
-              '-Dorg.gradle.internal.repository.max.retries=5' \
-              '-Dorg.gradle.internal.repository.initial.backoff=2000')
-          }
-          for attempt in 1 2 3; do
-            if build; then exit 0; fi
-            echo "::warning::Gradle build failed (attempt $attempt/3)"
-            if [ "$attempt" -lt 3 ]; then sleep 20; fi
+          rm -rf dist/apk
+          mkdir -p dist/apk
+          for abi in arm64-v8a armeabi-v7a x86 x86_64; do
+            echo "::group::Build $abi"
+            built=0
+            for attempt in 1 2 3; do
+              if (cd android && ./gradlew :app:assembleRelease -I ../ci.gradle \
+                  -Pexpo.useLegacyPackaging=true \
+                  -PreactNativeArchitectures="$abi" \
+                  --max-workers=2 \
+                  '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g' \
+                  '-Dorg.gradle.internal.repository.max.retries=5' \
+                  '-Dorg.gradle.internal.repository.initial.backoff=2000'); then
+                built=1
+                break
+              fi
+              echo "::warning::Gradle build failed for $abi (attempt $attempt/3)"
+              if [ "$attempt" -lt 3 ]; then sleep 20; fi
+            done
+            if [ "$built" -ne 1 ]; then
+              echo "::error::Gradle build failed for $abi"
+              exit 1
+            fi
+            cp android/app/build/outputs/apk/release/app-release.apk "dist/apk/Foode-$abi-release.apk"
+            echo "::endgroup::"
           done
-          exit 1
       - name: Verify APKs
         run: |
           set -euo pipefail
           signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
           expected=$(sha256sum foode-release.cer | cut -d' ' -f1)
-          rm -rf dist/apk
-          mkdir -p dist/apk
           for abi in arm64-v8a armeabi-v7a x86 x86_64; do
-            src="android/app/build/outputs/apk/release/app-$abi-release.apk"
-            [ -f "$src" ] || { echo "Missing $src"; exit 1; }
-            libs=$(unzip -Z1 "$src" | awk -F/ '$1=="lib" && $3=="libreactnative.so"{print $2}' | sort)
-            [[ "$libs" == "$abi" ]] || { echo "Wrong native libraries in $src: $libs"; exit 1; }
-            unzip -tq "$src" assets/index.android.bundle
-            report=$("$signer" verify --print-certs "$src")
-            grep -Fxi "Signer #1 certificate SHA-256 digest: $expected" <<< "$report"
-            cp "$src" "dist/apk/Foode-$abi-release.apk"
+            apk="dist/apk/Foode-$abi-release.apk"
+            [ -f "$apk" ] || { echo "::error::Missing $apk"; exit 1; }
+            libs=$(unzip -Z1 "$apk" | awk -F/ '$1=="lib" && $3=="libreactnative.so"{print $2}' | sort)
+            [[ "$libs" == "$abi" ]] || { echo "::error::Wrong native libraries in $apk: $libs"; exit 1; }
+            unzip -tq "$apk" assets/index.android.bundle
+            report=$("$signer" verify --print-certs "$apk" 2>&1) || {
+              printf '%s\n' "$report"
+              echo "::error::apksigner verify failed for $apk"
+              exit 1
+            }
+            # build-tools 37 prints "V3.0 Signer: certificate SHA-256 digest: ..." and may wrap
+            # the hex digest across lines, so strip whitespace before matching.
+            compact=$(printf '%s' "$report" | tr -d '[:space:]')
+            [[ "$compact" == *"certificateSHA-256digest:$expected"* ]] || {
+              echo "::error::Unexpected signing certificate in $apk"
+              exit 1
+            }
           done
           (cd dist/apk && sha256sum *.apk > SHA256SUMS)
       - uses: actions/upload-artifact@v4

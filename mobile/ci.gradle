@@ -1,7 +1,8 @@
 // CI-only Gradle init script, loaded by .github/workflows/mobile-apk.yml with `-I ../ci.gradle`.
 // 1. Rewrites Maven Central to a mirror so runners are not hit by TLS handshake resets.
 // 2. Signs release builds with the keystore committed to the repository (treated like a debug key).
-// 3. Splits the APK per ABI so every architecture is its own package (no universal APK).
+// Each ABI is built by a separate, serial Gradle invocation (-PreactNativeArchitectures=<abi>),
+// so no splits / universal configuration is needed here.
 
 import org.gradle.api.artifacts.repositories.MavenArtifactRepository
 
@@ -46,15 +47,6 @@ gradle.beforeProject { project ->
                 signingConfig.keyAlias = 'foode'
                 signingConfig.keyPassword = keystorePassword
                 android.buildTypes.release.signingConfig = signingConfig
-
-                if (project.findProperty('foodeSplitApks') == 'true') {
-                    android.splits.abi {
-                        enable true
-                        reset()
-                        include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
-                        universalApk false
-                    }
-                }
             }
         }
     }

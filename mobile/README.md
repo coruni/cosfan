@@ -62,4 +62,4 @@ try {
 
 `ci.gradle` 同时把 Maven Central 重定向到 Google 镜像仓库，规避 runner 访问 `repo.maven.apache.org` 时的 TLS 握手中断；构建步骤带三次重试与依赖下载重试参数，命中网络抖动时利用已缓存依赖继续。
 
-在 Actions → Android APK → Run workflow 手动构建，或推送 `mobile-v*` 标签触发。仅在可信代码上运行。产物为 arm64-v8a、armeabi-v7a、x86、x86_64 四个互相独立的安装包（不生成 universal 合并包）及 SHA256SUMS。每个包都会检查原生库是否仅含对应架构、JS 资源、签名和证书指纹。
+在 Actions → Android APK → Run workflow 手动构建，或推送 `mobile-v*` 标签触发。仅在可信代码上运行。四个架构按 arm64-v8a、armeabi-v7a、x86、x86_64 顺序串行构建，每次只构建一个架构并输出独立安装包（不并行编译、不生成 universal 合并包），同时生成 SHA256SUMS。每个包都会检查原生库是否仅含对应架构、JS 资源、签名和证书指纹；build-tools 37 的 `apksigner verify --print-certs` 输出格式为 `V3.0 Signer: certificate SHA-256 digest:` 且摘要可能折行，校验时会先去掉空白再匹配。
