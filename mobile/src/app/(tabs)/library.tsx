@@ -1,10 +1,10 @@
 import { Card as PaperCard } from "react-native-paper";
-import { Site } from "../../Site";
+
 import { useState } from "react";
 import { Text, FlatList, View } from "react-native";
 import { router } from "expo-router";
 import { Image } from "expo-image";
-import { Page, Segments, useList, Footer, Button, ui } from "../../ui";
+import { Page, Segments, useList, Footer, Button, useUi } from "../../ui";
 import { url, type Card } from "../../api";
 import { useSession } from "../../session";
 import Gallery from "../../Gallery";
@@ -13,8 +13,10 @@ const sections: Record<string, string> = {
   点赞: "likes",
   历史: "history",
   本机: "local",
+  离线: "offline",
 };
 function Remote({ path }: { path: string }) {
+  const ui = useUi();
   const data = useList<Card>(path);
   return (
     <FlatList
@@ -50,7 +52,8 @@ function Remote({ path }: { path: string }) {
   );
 }
 export default function Library() {
-  const { account, legacy } = useSession();
+  const ui = useUi();
+  const { account } = useSession();
   const [tab, setTab] = useState(account?.user ? "收藏" : "本机");
   return (
     <Page title="我的收藏" back={false} scroll={false}>
@@ -58,13 +61,13 @@ export default function Library() {
         <Segments
           labels={Object.keys(sections)}
           active={tab}
-          onSelect={setTab}
+          onSelect={(value) =>
+            value === "离线" ? router.push("/offline") : setTab(value)
+          }
         />
       </View>
       {tab === "本机" ? (
         <Gallery offline />
-      ) : legacy ? (
-        <Site key={tab} path={"/profile?tab=" + sections[tab]} />
       ) : account?.user ? (
         <Remote
           key={tab + account.user.id + String(account.prefs?.nsfwView)}

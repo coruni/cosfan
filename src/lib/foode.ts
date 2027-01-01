@@ -60,6 +60,31 @@ export async function tasks(tx: Tx, userId: bigint, now = Date.now()) {
   };
 }
 
+export async function taskSummary(tx: Tx, userId: bigint, now = Date.now()) {
+  const state = await tasks(tx, userId, now);
+  const events = [
+    "profile:" + userId,
+    "read:" + userId + ":" + state.today,
+    "pass:" + userId + ":" + state.today,
+  ];
+  const [entries, setting] = await Promise.all([
+    tx.pointsEntry.findMany({
+      where: { userId, event: { in: events } },
+      select: { event: true },
+    }),
+    tx.config.findUnique({ where: { key: "membership_day_points" } }),
+  ]);
+  const claimed = new Set(entries.map((row) => row.event));
+  const cost = Number(setting?.value);
+  return {
+    ...state,
+    profileClaimed: claimed.has(events[0]),
+    readClaimed: claimed.has(events[1]),
+    passClaimed: claimed.has(events[2]),
+    cost: Number.isSafeInteger(cost) && cost > 0 ? cost : 0,
+  };
+}
+
 export async function reward(
   tx: Tx,
   userId: bigint,

@@ -1,3 +1,4 @@
+import { useColors } from "./theme";
 import { useSession } from "./session";
 import {
   Searchbar,
@@ -25,6 +26,8 @@ const Tile = memo(function Tile({
   saved: boolean;
   toggle: (item: Card) => void;
 }) {
+  const colors = useColors();
+  const s = useStyles();
   const [broken, setBroken] = useState(false);
   const [attempt, retry] = useState(0);
   return (
@@ -41,7 +44,7 @@ const Tile = memo(function Tile({
         style={{
           overflow: "hidden",
           borderRadius: 26,
-          backgroundColor: "#241f24",
+          backgroundColor: colors.card,
         }}
         onPress={() =>
           router.push({ pathname: "/album", params: { id: item.id } })
@@ -59,7 +62,7 @@ const Tile = memo(function Tile({
           {broken && (
             <PaperButton
               icon="refresh"
-              textColor="#ffb0c8"
+              textColor={colors.primary}
               onPress={() => {
                 setBroken(false);
                 retry((v) => v + 1);
@@ -82,8 +85,8 @@ const Tile = memo(function Tile({
       <IconButton
         accessibilityLabel={saved ? "取消本机收藏" : "收藏到本机"}
         icon={saved ? "bookmark" : "bookmark-outline"}
-        iconColor={saved ? "#ffb0c8" : "white"}
-        containerColor="#121015a8"
+        iconColor={saved ? colors.primaryForeground : "white"}
+        containerColor={saved ? colors.primary : "#121212a8"}
         size={19}
         style={{
           position: "absolute",
@@ -117,6 +120,8 @@ function GalleryGrid({
   title,
   offline = false,
 }: GalleryProps & { storageKey: string }) {
+  const colors = useColors();
+  const s = useStyles();
   const [tab, setTab] = useState("最新");
   const [saved, setSaved] = useState<Card[]>([]);
   const [ready, setReady] = useState(false);
@@ -212,7 +217,7 @@ function GalleryGrid({
               <IconButton
                 accessibilityLabel="会员中心"
                 icon="crown-outline"
-                iconColor="#ffcf90"
+                iconColor={colors.primary}
                 size={22}
                 onPress={() => router.push("/vip")}
               />
@@ -276,15 +281,20 @@ function GalleryGrid({
         }
         ListFooterComponent={
           local ? undefined : state === "error" ? (
-            <Text
-              style={s.title}
-              onPress={() => {
-                setState("loading");
-                setRefresh((r) => r + 1);
-              }}
-            >
-              加载失败，点此重试
-            </Text>
+            <View>
+              <Text style={s.title} onPress={() => router.push("/offline")}>
+                查看离线图集
+              </Text>
+              <Text
+                style={s.title}
+                onPress={() => {
+                  setState("loading");
+                  setRefresh((r) => r + 1);
+                }}
+              >
+                加载失败，点此重试
+              </Text>
+            </View>
           ) : state === "loading" ? (
             <ActivityIndicator />
           ) : undefined
@@ -293,22 +303,25 @@ function GalleryGrid({
     </SafeAreaView>
   );
 }
-const s = StyleSheet.create({
-  meta: { color: "#a5a6b4", marginTop: 3, fontSize: 13 },
-  title: {
-    fontWeight: "600",
-    color: "#f5f4fa",
-    fontSize: 15,
-    lineHeight: 21,
-    marginTop: 6,
-  },
-  cover: {
-    aspectRatio: 0.75,
-    width: "100%",
-    backgroundColor: "#24252d",
-    borderRadius: 24,
-    overflow: "hidden",
-    justifyContent: "center",
-    alignItems: "center",
-  },
-});
+const useStyles = () => {
+  const colors = useColors();
+  return StyleSheet.create({
+    meta: { color: colors.mutedForeground, marginTop: 3, fontSize: 13 },
+    title: {
+      fontWeight: "600",
+      color: colors.foreground,
+      fontSize: 15,
+      lineHeight: 21,
+      marginTop: 6,
+    },
+    cover: {
+      aspectRatio: 0.75,
+      width: "100%",
+      backgroundColor: colors.muted,
+      borderRadius: 24,
+      overflow: "hidden",
+      justifyContent: "center",
+      alignItems: "center",
+    },
+  });
+};

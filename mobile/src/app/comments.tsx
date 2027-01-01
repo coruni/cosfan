@@ -5,7 +5,7 @@ import {
   Button,
   Field,
   Footer,
-  ui,
+  useUi,
   useList,
   useAction,
 } from "../ui";
@@ -23,6 +23,7 @@ type Comment = {
 };
 const who = (c: Comment) => c.author?.nickname || c.author?.username || "用户";
 export default function Comments() {
+  const ui = useUi();
   const { id } = useLocalSearchParams<{ id: string }>();
   const data = useList<Comment>("comments?id=" + encodeURIComponent(id));
   const [content, edit] = useState(""),

@@ -5,7 +5,7 @@
     "version": "1.0.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
-    "userInterfaceStyle": "dark",
+    "userInterfaceStyle": "automatic",
     "ios": {
       "supportsTablet": true,
       "bundleIdentifier": "app.cosfan.mobile"
@@ -27,19 +27,19 @@
           "microphonePermission": false,
           "photosPermission": "选择照片设置个人头像",
           "colors": {
-            "cropToolbarColor": "#241f24",
-            "cropToolbarIconColor": "#ffb0c8",
-            "cropToolbarActionTextColor": "#ffb0c8",
-            "cropBackButtonIconColor": "#ffb0c8",
-            "cropBackgroundColor": "#151216"
+            "cropToolbarColor": "#ffffff",
+            "cropToolbarIconColor": "#171717",
+            "cropToolbarActionTextColor": "#171717",
+            "cropBackButtonIconColor": "#171717",
+            "cropBackgroundColor": "#f4f4f4"
           },
           "dark": {
             "colors": {
-              "cropToolbarColor": "#241f24",
-              "cropToolbarIconColor": "#ffb0c8",
-              "cropToolbarActionTextColor": "#ffb0c8",
-              "cropBackButtonIconColor": "#ffb0c8",
-              "cropBackgroundColor": "#151216"
+              "cropToolbarColor": "#171717",
+              "cropToolbarIconColor": "#e5e5e5",
+              "cropToolbarActionTextColor": "#e5e5e5",
+              "cropBackButtonIconColor": "#e5e5e5",
+              "cropBackgroundColor": "#0a0a0a"
             }
           }
         }

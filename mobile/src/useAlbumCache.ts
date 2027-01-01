@@ -24,8 +24,11 @@ export function useAlbumCache(id: string, album?: AlbumData) {
     job.current = controller;
     setStatus({ running: true, done: 0, failed: 0 });
     try {
+      let failures = 0;
       await cachePhotos(
-        images,
+        album.offline
+          ? images.map(({ preview }) => ({ src: preview, preview }))
+          : images,
         controller.signal,
         async (path) => {
           const uri = url(path);
@@ -35,6 +38,7 @@ export function useAlbumCache(id: string, album?: AlbumData) {
           return Image.prefetch(uri, "disk");
         },
         (done, failed) => {
+          failures = failed;
           setStatus({ running: true, done, failed });
           if (done === images.length && (!album.offline || failed)) {
             feedback(
@@ -45,13 +49,15 @@ export function useAlbumCache(id: string, album?: AlbumData) {
           }
         },
       );
-      if (album.offline && !controller.signal.aborted) {
+      if (album.offline && !failures && !controller.signal.aborted) {
         await archive(id, album, controller.signal);
         feedback("已保存到离线图集");
       }
     } catch {
-      if (!controller.signal.aborted)
+      if (!controller.signal.aborted) {
+        setStatus((prev) => ({ ...prev, failed: prev.failed || 1 }));
         feedback("离线保存失败，请检查额度和网络");
+      }
     } finally {
       if (job.current === controller) stop();
     }

@@ -810,13 +810,14 @@ class App:
 
         self._build_ui()
         self._load_config()
+        self._queue_count()
         self._refresh_tg_dl_btn()
         self._bind_config_persistence()
         self.root.protocol("WM_DELETE_WINDOW", self._on_close)
         self._drop_ok = enable_file_drop(root, self._on_drop)
         if not self._drop_ok:
             self._log("[提示] 拖拽不可用, 请用“添加”按钮选择文件/文件夹。")
-        self.root.after(120, self._drain_queue)
+        self.root.after(120 if self.q.empty() else 10, self._drain_queue)
 
     def _load_config(self):
         try:
@@ -990,9 +991,11 @@ class App:
         self.var_status = tk.StringVar(value="就绪")
         self.var_count = tk.StringVar(value="0 个任务")
         ttk.Label(footer, textvariable=self.var_count).pack(side="left", padx=(0, 16))
-        ttk.Label(footer, textvariable=self.var_status).pack(side="left")
-        self.btn_run = ttk.Button(footer, text="开始打包", command=self._run, width=14)
+        self.btn_run = ttk.Button(footer, text="打包全部就绪项", command=self._run, width=17)
         self.btn_run.pack(side="right", ipady=4)
+        self.btn_selected = ttk.Button(footer, text="打包选中项", command=self._run_selected)
+        self.btn_selected.pack(side="right", padx=8, ipady=4)
+        ttk.Label(footer, textvariable=self.var_status, anchor="w").pack(fill="x", expand=True)
 
         self.tabs = ttk.Notebook(self.root)
         self.tabs.pack(fill="both", expand=True, padx=12, pady=(12, 0))
@@ -1005,49 +1008,7 @@ class App:
         panes = ttk.Panedwindow(self.queue_tab, orient="vertical")
         panes.pack(fill="both", expand=True)
 
-        # ---- 条目列表 ----
-        f_in = ttk.LabelFrame(panes, text="统一队列")
-        panes.add(f_in, weight=2)
-        ttk.Label(f_in, text="拖入本地文件或文件夹，右键管理任务。GIF 原样打包，仅网站图集跳过。").pack(
-            anchor="w", padx=8, pady=(4, 0)
-        )
-        list_frame = ttk.Frame(f_in)
-        list_frame.pack(fill="both", expand=True, padx=8, pady=6)
-        self.lst = ttk.Treeview(list_frame, height=7, selectmode="extended", show="headings",
-                                columns=("source", "status", "name", "directory"))
-        for column, label, width in zip(self.lst["columns"], ("来源", "状态", "文件或文件夹", "所在目录"),
-                                         (90, 225, 275, 265)):
-            self.lst.heading(column, text=label)
-            self.lst.column(column, width=width, stretch=column in ("name", "directory"))
-        self.queue_popup = tk.Menu(self.root, tearoff=False)
-        self.lst.bind("<Button-3>", self._queue_menu)
-        self.lst.bind("<Delete>", lambda _: self._remove_selected())
-        self.lst.bind("<Control-c>", lambda _: self._copy_paths())
-        sb = ttk.Scrollbar(list_frame, command=self.lst.yview)
-        sb.pack(side="right", fill="y")
-        horizontal = ttk.Scrollbar(list_frame, orient="horizontal", command=self.lst.xview)
-        horizontal.pack(side="bottom", fill="x")
-        self.lst.pack(fill="both", expand=True)
-        self.lst.configure(yscrollcommand=sb.set, xscrollcommand=horizontal.set)
-
-        btns = ttk.Frame(f_in)
-        btns.pack(fill="x", padx=8, pady=(0, 6))
-        ttk.Button(btns, text="添加文件", command=self._add_files).pack(side="left", padx=(0, 6))
-        ttk.Button(btns, text="添加文件夹", command=self._add_folder).pack(side="left")
-        ttk.Button(btns, text="处理记录", command=self._show_records).pack(side="left", padx=6)
-        ttk.Button(btns, text="重试失败步骤", command=self._retry_selected).pack(side="left")
-        ttk.Button(btns, text="清空待处理", command=self._clear_entries).pack(side="right")
-        ttk.Button(btns, text="移除选中", command=self._remove_selected).pack(side="right", padx=6)
-
-        upload_row = ttk.Frame(f_in)
-        upload_row.pack(fill="x", padx=8, pady=(0, 6))
-        ttk.Label(upload_row, text="上传进度").pack(side="left")
-        self.queue_upload_prog = ttk.Progressbar(upload_row, mode="determinate",
-                                                maximum=100, value=0, length=240)
-        self.queue_upload_prog.pack(side="left", fill="x", expand=True, padx=6)
-        ttk.Label(upload_row, textvariable=self.var_upload_pct, width=7,
-                  anchor="e").pack(side="left")
-        self.upload_bars.append(self.queue_upload_prog)
+        self._build_queue(panes)
 
         # ---- Telegram 下载 ----
         f_tg = ttk.LabelFrame(self.queue_tab, text="Telegram")
@@ -1247,6 +1208,60 @@ class App:
             self._log("[提示] 未找到 ffmpeg, 去备注步骤会跳过。需要时请手动指定 ffmpeg.exe。")
 
     # ---- 条目管理 ----
+    def _build_queue(self, panes):
+        # ---- 条目列表 ----
+        f_in = ttk.LabelFrame(panes, text="统一队列")
+        panes.add(f_in, weight=2)
+        btns = ttk.Frame(f_in)
+        btns.pack(fill="x", padx=8, pady=6)
+        ttk.Button(btns, text="添加文件", command=self._add_files).pack(side="left")
+        ttk.Button(btns, text="添加文件夹", command=self._add_folder).pack(side="left", padx=6)
+        ttk.Button(btns, text="刷新状态", command=self._sync_list).pack(side="left")
+        ttk.Button(btns, text="处理记录", command=self._show_records).pack(side="left", padx=6)
+        self.btn_clear = ttk.Button(btns, text="清空待处理", command=self._clear_entries)
+        self.btn_clear.pack(side="right")
+        self.btn_remove = ttk.Button(btns, text="移除选中", command=self._remove_selected)
+        self.btn_remove.pack(side="right", padx=6)
+        self.btn_retry = ttk.Button(btns, command=self._retry_selected)
+        self.btn_retry.pack(side="right")
+
+        list_frame = ttk.Frame(f_in)
+        list_frame.pack(fill="both", expand=True, padx=8, pady=6)
+        self.lst = ttk.Treeview(list_frame, height=7, selectmode="extended", show="headings",
+                                columns=("source", "status", "name", "directory"))
+        for column, label, width in zip(self.lst["columns"], ("来源", "状态", "文件或文件夹", "所在目录"),
+                                         (90, 225, 275, 265)):
+            self.lst.heading(column, text=label)
+            self.lst.column(column, width=width, stretch=column in ("name", "directory"))
+        self.lst.tag_configure("error", foreground="#b42318")
+        self.lst.tag_configure("active", foreground="#0864a6")
+        self.lst.bind("<<TreeviewSelect>>", lambda _: self._queue_count())
+        self.lst.bind("<Escape>", lambda _: self.lst.selection_remove(*self.lst.selection()))
+        self.queue_popup = tk.Menu(self.root, tearoff=False)
+        self.lst.bind("<Button-3>", self._queue_menu)
+        self.lst.bind("<Delete>", lambda _: self._remove_selected())
+        self.lst.bind("<Control-c>", lambda _: self._copy_paths())
+        sb = ttk.Scrollbar(list_frame, command=self.lst.yview)
+        sb.pack(side="right", fill="y")
+        horizontal = ttk.Scrollbar(list_frame, orient="horizontal", command=self.lst.xview)
+        horizontal.pack(side="bottom", fill="x")
+        self.lst.pack(fill="both", expand=True)
+        self.lst.configure(yscrollcommand=sb.set, xscrollcommand=horizontal.set)
+
+        ttk.Label(f_in, foreground="#596778",
+                  text="可拖入文件或文件夹，右键管理任务。Esc 取消选择，Ctrl+C 复制路径。GIF 原样打包，仅网站图集跳过。"
+                  ).pack(anchor="w", padx=8, pady=(0, 6))
+
+        upload_row = ttk.Frame(f_in)
+        upload_row.pack(fill="x", padx=8, pady=(0, 6))
+        ttk.Label(upload_row, text="上传进度").pack(side="left")
+        self.queue_upload_prog = ttk.Progressbar(upload_row, mode="determinate",
+                                                maximum=100, value=0, length=240)
+        self.queue_upload_prog.pack(side="left", fill="x", expand=True, padx=6)
+        ttk.Label(upload_row, textvariable=self.var_upload_pct, width=7,
+                  anchor="e").pack(side="left")
+        self.upload_bars.append(self.queue_upload_prog)
+
     def _build_baidu(self):
         tab = ttk.Frame(self.tabs, padding=16)
         self.tabs.add(tab, text="百度网盘与投稿")
@@ -1585,12 +1600,39 @@ class App:
     def _queue_row(self, entry, source, status, name=None):
         path = Path(entry)
         values = (source, status, name or path.name, str(path.parent))
-        if self.lst.exists(entry):
-            self.lst.item(entry, values=values)
+        if not self.lst.exists(entry):
+            self.lst.insert("", "end", iid=entry)
+        self.lst.item(entry, values=values)
+        self._style_row(entry, status)
+
+    def _style_row(self, entry, status):
+        if status.endswith(("失败", "中断", "不存在", "不完整")):
+            tag = "error"
+        elif status.startswith(("下载中", "上传中", "处理中")):
+            tag = "active"
         else:
-            self.lst.insert("", "end", iid=entry, values=values)
+            tag = ""
+        self.lst.item(entry, tags=(tag,) if tag else ())
+
+    def _inspect_entry(self, entry):
+        path = Path(entry)
+        status = self.pack_states.get(entry, "待处理")
+        if entry in self.pending:
+            if not Path(self.pending[entry]).is_file():
+                status = "成品不存在"
+        elif not path.exists():
+            status = "文件不存在"
+        else:
+            try:
+                volumes = discover_volumes(path)
+                if volumes:
+                    return status, f"{volumes.name}（{len(volumes.files)} 卷）"
+            except (OSError, ValueError):
+                status = "分卷不完整"
+        return status, path.name
 
     def _sync_list(self):
+        statuses = {}
         current = set(self.entries)
         self.tg_entries.intersection_update(current)
         for entry in self.lst.get_children():
@@ -1599,43 +1641,40 @@ class App:
         for entry in self.entries:
             if entry in self.transfers:
                 continue
-            path = Path(entry)
-            name = path.name
-            status = self.pack_states.get(entry, "待处理")
-            if entry in self.pending:
-                if not Path(self.pending[entry]).is_file():
-                    status = "成品不存在"
-            elif not path.exists():
-                status = "文件不存在"
-            else:
-                try:
-                    volumes = discover_volumes(path)
-                    if volumes:
-                        name = f"{volumes.name}（{len(volumes.files)} 卷）"
-                except (OSError, ValueError):
-                    status = "分卷不完整"
+            status, name = self._inspect_entry(entry)
+            statuses[entry] = status
             self._queue_row(entry, "Telegram" if entry in self.tg_entries else "本地", status, name)
         self._queue_count()
         self._schedule_config_save()
+        return statuses
+
+    def _pack_candidates(self):
+        return {e for e in self.entries if e not in self.transfers and e not in self.pending
+                and e not in self.retrying and not self.pack_states.get(e, "").endswith("失败")}
 
     def _queue_count(self):
-        failed = sum(state in ("下载中断", "下载失败") for state in self.transfers.values())
-        remaining = 0
-        for entry in self.entries:
-            if entry in self.transfers:
-                continue
-            if self.pack_states.get(entry, "").endswith("失败"):
-                failed += 1
-            else:
-                remaining += 1
-        suffix = f" · 失败 {failed}" if failed else ""
-        self.var_count.set(f"下载 {len(self.transfers)} · 剩余 {remaining} 个条目{suffix}")
+        selected = self.lst.selection()
+        failures = {e for e, state in self.transfers.items() if state in ("下载失败", "下载中断")}
+        downloading = len(self.transfers) - len(failures)
+        candidates = self._pack_candidates()
+        failures.update(e for e in self.entries if e not in self.transfers
+                        and e not in self.retrying and e not in candidates)
+        self.var_count.set(f"下载队列 {downloading} · 处理队列 {len(candidates)} · 失败 {len(failures)} · 已选 {len(selected)}")
+        self.btn_run.configure(state="normal" if candidates and not self.running else "disabled")
+        self.btn_selected.configure(state="normal" if not self.running and
+                                    candidates.intersection(selected) else "disabled")
+        self.btn_clear.configure(state="normal" if candidates and not self.running else "disabled")
+        self.btn_remove.configure(state="normal" if any(map(self._removable, selected)) else "disabled")
+        retry = failures.intersection(selected) if selected else failures
+        self.btn_retry.configure(text="重试选中失败项" if selected else "重试全部失败项",
+                                 state="normal" if any(map(self._retryable, retry)) else "disabled")
 
     def _mark_queued(self, entries):
         for entry in entries:
             self.pack_states[entry] = "待处理"
             if self.lst.exists(entry):
                 self.lst.set(entry, "status", "待处理")
+                self._style_row(entry, "待处理")
         self._queue_count()
 
     def _transfer_state(self, entry, status):
@@ -1693,9 +1732,8 @@ class App:
         elif not row:
             self.lst.selection_remove(*self.lst.selection())
         selected = self.lst.selection()
-        ready = bool(selected) and not self.running and all(
-            item in self.entries and item not in self.transfers and item not in self.pending and Path(item).exists()
-            for item in selected)
+        self._queue_count()
+        ready = not self.running and bool(self._pack_candidates().intersection(selected))
         menu = self.queue_popup
         menu.delete(0, "end")
         menu.add_command(label="优先处理", command=lambda: self._prioritize(row),
@@ -1705,7 +1743,7 @@ class App:
         menu.add_command(label="重试选中失败项", command=self._retry_selected,
                          state="normal" if any(self._retryable(p) for p in selected) else "disabled")
         menu.add_command(label="处理选中项", state="normal" if ready else "disabled",
-                         command=lambda: self._start_pack(list(selected), clear_log=False))
+                         command=self._run_selected)
         menu.add_command(label="打开所在目录", state="normal" if row else "disabled",
                          command=lambda: self._open_directory(row))
         menu.add_command(label="复制路径", state="normal" if selected else "disabled",
@@ -1821,7 +1859,10 @@ class App:
         if self.running:
             self._log("正在处理，暂不能清空队列。")
             return
-        self.entries[:] = [e for e in self.entries if e in self.pending or self.pack_states.get(e) == "处理失败"]
+        remove = self._pack_candidates()
+        if not remove or not messagebox.askyesno("清空待处理", f"从队列移除 {len(remove)} 项？磁盘文件将保留。"):
+            return
+        self.entries[:] = [e for e in self.entries if e not in remove]
         self.pack_states = {e: state for e, state in self.pack_states.items() if e in self.entries}
         self._sync_list()
 
@@ -1954,6 +1995,7 @@ class App:
             messagebox.showerror("Telegram", str(exc))
             return
         self.tg_busy = True
+        self._queue_count()
         self.btn_tg_login.configure(state="disabled", text="登录中...")
         self.var_tg_login.set("连接中...")
         self._log("[TG] 正在检查登录状态...")
@@ -2087,6 +2129,7 @@ class App:
         self.tg_monitor_stop = threading.Event()
         self.tg_monitoring = True
         self.tg_busy = True
+        self._queue_count()
         self.tg_paused = False
         self.btn_tg_pause.configure(state="normal", text="暂停下载")
         self.btn_tg_monitor.configure(text="停止监听")
@@ -2150,6 +2193,7 @@ class App:
         if auto_pack and not self._start_tg_stream((extra_entries or []) if retry_paths else None):
             return
         self.tg_busy = True
+        self._queue_count()
         self.tg_paused = False
         self.btn_tg_pause.configure(state="normal", text="暂停下载")
         self.btn_tg_dl.configure(state="disabled", text="下载中...")
@@ -2226,9 +2270,9 @@ class App:
             return False
 
         self.pack_queue = PackQueue(local_entries, streaming=True)
-        self._mark_queued(local_entries)
         self.tg_stream_active = True
         self.running = True
+        self._mark_queued(local_entries)
         self.btn_run.configure(state="disabled", text="处理中...")
         self.var_status.set("处理中 (本地 + Telegram)...")
         stream_queue = self.pack_queue
@@ -2281,7 +2325,7 @@ class App:
 
     def _drain_queue(self):
         try:
-            while True:
+            for _ in range(150):  # 每轮限制事件数量，给窗口重绘和用户输入留出时间
                 kind, payload = self.q.get_nowait()
                 if kind in ("tg_monitor_done", "tg_dl_done", "tg_dl_fail"):
                     for entry, state in list(self.transfers.items()):
@@ -2289,8 +2333,12 @@ class App:
                             self._transfer_state(entry, "下载中断")
                 if kind == "log":
                     self.txt.configure(state="normal")
+                    follow = self.txt.yview()[1] >= 0.999
                     self.txt.insert("end", payload + "\n")
-                    self.txt.see("end")
+                    if int(self.txt.index("end-1c").split(".")[0]) > 5500:
+                        self.txt.delete("1.0", "501.0")
+                    if follow:
+                        self.txt.see("end")
                     self.txt.configure(state="disabled")
                 elif kind == "status":
                     self.var_status.set(payload)
@@ -2309,6 +2357,7 @@ class App:
                     self._schedule_config_save()
                     if self.lst.exists(entry) and entry not in self.transfers:
                         self.lst.set(entry, "status", state)
+                        self._style_row(entry, state)
                 elif kind == "tg_progress":
                     received, total, fname, done_count = payload
                     short = (fname or "?")[-42:]
@@ -2327,6 +2376,7 @@ class App:
                         if entry and self.lst.exists(entry):
                             self.pack_states[entry] = f"上传中 {pct:.0f}%"
                             self.lst.set(entry, "status", self.pack_states[entry])
+                            self._style_row(entry, self.pack_states[entry])
                     elif message.startswith(("开始分片上传", "开始整包直传", "正在上传百度网盘")):
                         self._show_upload_progress(0)
                     elif message.startswith("补传成功") and "失败 0 个" in message:
@@ -2373,18 +2423,21 @@ class App:
                         self.pack_queue.put(payload)
                 elif kind == "tg_login_ok":
                     self.tg_busy = False
+                    self._queue_count()
                     self.btn_tg_login.configure(state="normal", text="登录")
                     self.var_tg_login.set(payload)
                     self.lbl_tg_login.configure(foreground="green")
                     self._log(f"[TG] {payload}")
                 elif kind == "tg_login_fail":
                     self.tg_busy = False
+                    self._queue_count()
                     self.btn_tg_login.configure(state="normal", text="登录")
                     self.var_tg_login.set("登录失败")
                     self.lbl_tg_login.configure(foreground="red")
                     self._log(f"[TG] 登录失败: {payload}")
                 elif kind == "tg_dl_done":
                     self.tg_busy = False
+                    self._queue_count()
                     self.tg_paused = False
                     self.tg_control = None
                     self.tg_active_client = None
@@ -2399,6 +2452,7 @@ class App:
                         self.pack_queue.put(None)
                 elif kind == "tg_dl_fail":
                     self.tg_busy = False
+                    self._queue_count()
                     self.tg_paused = False
                     self.tg_control = None
                     self.tg_active_client = None
@@ -2422,6 +2476,7 @@ class App:
                         self.history_window.destroy()
                     self.tg_monitoring = False
                     self.tg_busy = False
+                    self._queue_count()
                     self.tg_paused = False
                     self.tg_control = None
                     self.tg_active_client = None
@@ -2437,7 +2492,8 @@ class App:
                     self.running = False
                     self.tg_stream_active = False
                     self.pack_queue = None
-                    self.btn_run.configure(state="normal", text="开始打包")
+                    self.btn_run.configure(text="打包全部就绪项")
+                    self._queue_count()
         except queue.Empty:
             pass
         if self.tg_wait_until:
@@ -2447,15 +2503,35 @@ class App:
             else:
                 self.tg_wait_until = 0
                 self.var_tg_prog_text.set("限流等待结束，恢复单文件下载" if self.tg_busy else "空闲")
-        self.root.after(120, self._drain_queue)
+        self.root.after(120 if self.q.empty() else 10, self._drain_queue)
 
     # ---- 运行 ----
-    def _run(self):
-        ready = [e for e in self.entries if e not in self.pending]
-        if not ready and self.pending:
-            self.var_status.set("成品已打包，请点击「重试失败步骤」")
+    def _run_selected(self):
+        self._run(self.lst.selection())
+
+    def _run(self, selected=None):
+        if self.running:
             return
-        self._start_pack(ready, source="手动", clear_log=True)
+        scope = set(selected) if selected is not None else None
+        ready = []
+        statuses = self._sync_list()
+        candidates = self._pack_candidates()
+        for entry in self.entries:
+            if scope is not None and entry not in scope:
+                continue
+            if entry not in candidates:
+                continue
+            status = statuses[entry]
+            if status in ("文件不存在", "分卷不完整") or status.endswith("失败"):
+                self._log(f"[跳过] {status} · {entry}")
+            elif self._waiting_for_download(Path(entry)):
+                self._log(f"[跳过] 等待下载完成 · {entry}")
+            else:
+                ready.append(entry)
+        if not ready:
+            self.var_status.set("暂无就绪项，请检查状态或重试失败项")
+            return
+        self._start_pack(ready, clear_log=False)
 
     def _start_pack(self, entries, source="手动", clear_log=True):
         if self.running:

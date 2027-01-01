@@ -1,4 +1,12 @@
-import { LinkButton, Panel, Page, ui, Footer, useAction, useList } from "../ui";
+import {
+  LinkButton,
+  Panel,
+  Page,
+  useUi,
+  Footer,
+  useAction,
+  useList,
+} from "../ui";
 
 import { Text, FlatList } from "react-native";
 import { useLocalSearchParams } from "expo-router";
@@ -40,6 +48,7 @@ type Entry = {
   createdAt?: string;
 };
 export default function Records() {
+  const ui = useUi();
   const { kind } = useLocalSearchParams<{ kind: string }>();
   const route = Object.hasOwn(titles, kind) ? kind : "messages";
   const data = useList<Entry>(route),

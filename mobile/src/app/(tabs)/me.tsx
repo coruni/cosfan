@@ -1,6 +1,7 @@
+import { useColors } from "../../theme";
 import Constants from "expo-constants";
 
-import { LinkButton, Panel, Page, Row, Button, ui, State } from "../../ui";
+import { LinkButton, Panel, Page, Row, Button, useUi, State } from "../../ui";
 
 import { Linking, Text, View } from "react-native";
 import { Image } from "expo-image";
@@ -8,52 +9,20 @@ import { router } from "expo-router";
 import { useSession } from "../../session";
 import { url } from "../../api";
 export default function Me() {
-  const { account, error, refresh, legacy } = useSession(),
+  const ui = useUi();
+  const colors = useColors();
+  const { account, error, refresh } = useSession(),
     u = account?.user;
   const records = (kind: string) =>
     router.push({ pathname: "/records", params: { kind } });
-  if (legacy)
-    return (
-      <Page title="我的" back={false}>
-        <Panel style={ui.box}>
-          <Text style={ui.label}>Foode 账户</Text>
-          <Text style={ui.muted}>当前站点使用站内网页管理账户和会员。</Text>
-          <Button
-            text="登录 / 个人中心"
-            onPress={() => router.push("/website?page=profile")}
-          />
-        </Panel>
-        <Panel style={ui.box}>
-          <Row
-            icon="diamond-outline"
-            title="会员中心"
-            onPress={() => router.push("/vip")}
-          />
-          <Row
-            icon="star-outline"
-            title="任务与关注"
-            onPress={() => router.push("/website?page=hub")}
-          />
-          <Row
-            icon="mail-outline"
-            title="消息与积分"
-            onPress={() => router.push("/website?page=center")}
-          />
-          <Row
-            icon="settings-outline"
-            title="设置"
-            onPress={() => router.push("/settings")}
-          />
-        </Panel>
-        <Button soft text="刷新账户" onPress={refresh} />
-      </Page>
-    );
   return (
     <Page
       title="我的"
       back={false}
       right={
-        <LinkButton onPress={() => router.push("/settings")}>设置</LinkButton>
+        <LinkButton onPress={() => router.push("/settings")}>
+          系统设置
+        </LinkButton>
       }
     >
       {error ? (
@@ -70,15 +39,15 @@ export default function Me() {
                 width: 62,
                 height: 62,
                 borderRadius: 31,
-                backgroundColor: "#353543",
+                backgroundColor: colors.muted,
               }}
             />
             <View style={{ flex: 1, gap: 4 }}>
               <Text style={ui.title}>{u.nickname || u.username}</Text>
               <Text style={ui.muted}>{u.email || "ID " + u.id}</Text>
             </View>
-            <LinkButton onPress={() => router.push("/settings")}>
-              编辑
+            <LinkButton onPress={() => router.push("/account")}>
+              用户设置
             </LinkButton>
           </View>
         ) : (
@@ -94,8 +63,8 @@ export default function Me() {
           </View>
         )}
       </Panel>
-      <Panel style={[ui.box, { backgroundColor: "#332b27" }]}>
-        <Text style={[ui.title, { color: "#f7d299" }]}>
+      <Panel style={[ui.box, { backgroundColor: colors.card }]}>
+        <Text style={[ui.title, { color: colors.foreground }]}>
           {u?.isMember ? "VIP 会员" : "Foode VIP"}
         </Text>
         <Text style={ui.muted}>
@@ -116,7 +85,7 @@ export default function Me() {
           <Row
             icon="star-outline"
             title="任务与关注"
-            onPress={() => router.push("/website?page=hub")}
+            onPress={() => router.push("/hub")}
           />
           <Row
             icon="mail-outline"
@@ -155,7 +124,7 @@ export default function Me() {
       )}
       <Row
         icon="cloud-download-outline"
-        title="离线图集与偏好"
+        title="离线图集"
         onPress={() => router.push("/offline")}
       />
       {account?.version &&

@@ -1,0 +1,102 @@
+name: Android APK
+
+on:
+  workflow_dispatch:
+  push:
+    tags: ["mobile-v*"]
+
+permissions:
+  contents: read
+
+jobs:
+  apk:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    defaults:
+      run:
+        working-directory: mobile
+        shell: bash
+    steps:
+      - name: Check signing configuration
+        env:
+          READY: ${{ secrets.FOODE_KEYSTORE_BASE64 != '' && secrets.FOODE_STORE_PASS != '' }}
+        run: |
+          [[ $READY == true ]] || { echo "::error::Configure both release secrets as described in mobile/README.md"; exit 1; }
+        working-directory: .
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: |
+            package-lock.json
+            mobile/package-lock.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install Android SDK components
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" \
+            "platforms;android-37.0" "build-tools;37.0.0" "ndk;27.1.12297006" "cmake;3.22.1"
+      - name: Install dependencies and check mobile
+        run: |
+          (cd .. && npm ci --include=dev --replace-registry-host=always)
+          npm ci --include=dev --replace-registry-host=always
+          node sync-colors.mjs
+          git diff --exit-code -- src/colors.json
+          npx --no-install tsc --noEmit
+          npx --no-install eslint src
+          npx --no-install expo prebuild --platform android --no-install
+      - name: Build four ABI splits and universal APK
+        env:
+          NODE_ENV: production
+          EXPO_PUBLIC_API_URL: https://www.foode.cc
+        run: |
+          cd android
+          bash gradlew :app:assembleRelease -I ../release.gradle \
+            -PfoodeSplitApks=true -Pexpo.useLegacyPackaging=true \
+            -PreactNativeArchitectures=armeabi-v7a,arm64-v8a,x86,x86_64 \
+            --max-workers=3 '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g'
+      - name: Sign and verify all APKs
+        env:
+          KEYSTORE_B64: ${{ secrets.FOODE_KEYSTORE_BASE64 }}
+          FOODE_STORE_PASS: ${{ secrets.FOODE_STORE_PASS }}
+        run: |
+          set -euo pipefail
+          : "${KEYSTORE_B64:?Set FOODE_KEYSTORE_BASE64 in repository secrets}"
+          : "${FOODE_STORE_PASS:?Set FOODE_STORE_PASS in repository secrets}"
+          key=$(mktemp)
+          trap 'rm -f "$key"' EXIT
+          printf '%s' "$KEYSTORE_B64" | base64 --decode > "$key"
+          unset KEYSTORE_B64
+          signer="$ANDROID_HOME/build-tools/37.0.0/apksigner"
+          expected=$(sha256sum foode-release.cer | cut -d' ' -f1)
+          mkdir -p dist/apk
+          abis=(arm64-v8a armeabi-v7a x86 x86_64)
+          for abi in "${abis[@]}" universal; do
+            src="android/app/build/outputs/apk/release/app-$abi-release-unsigned.apk"
+            out="dist/apk/Foode-$abi-release.apk"
+            actual=$(unzip -Z1 "$src" | awk -F/ '$1=="lib" && $3=="libreactnative.so"{print $2}' | sort)
+            wanted="$abi"
+            if [[ $abi == universal ]]; then
+              wanted=$(printf '%s\n' "${abis[@]}" | sort)
+            fi
+            [[ "$actual" == "$wanted" ]] || { echo "Wrong native libraries in $src"; exit 1; }
+            unzip -tq "$src" assets/index.android.bundle
+            "$signer" sign --ks "$key" --ks-key-alias foode --ks-pass env:FOODE_STORE_PASS \
+              --v4-signing-enabled false --out "$out" "$src"
+            report=$("$signer" verify --print-certs "$out")
+            grep -Fxi "Signer #1 certificate SHA-256 digest: $expected" <<< "$report"
+          done
+          (cd dist/apk && sha256sum *.apk > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Foode-Android-${{ github.run_number }}
+          path: |
+            mobile/dist/apk/*.apk
+            mobile/dist/apk/SHA256SUMS
+          if-no-files-found: error

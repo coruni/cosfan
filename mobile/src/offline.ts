@@ -4,7 +4,9 @@ import Storage from "@react-native-async-storage/async-storage";
 import * as Network from "expo-network";
 import { base, url, type AlbumData } from "./api";
 
-const root = new Directory(Paths.cache, "foode-public");
+const root = new Directory(Paths.document, "foode-public");
+// Keep copies saved by earlier releases readable until re-downloaded.
+const previous = new Directory(Paths.cache, "foode-public");
 export const prefKey = "foode-cache-options";
 export const defaults = { mb: 500, wifi: true, like: false };
 export const preferences = async (): Promise<typeof defaults> => ({
@@ -29,20 +31,38 @@ type Entry = {
   dir: Directory;
 };
 export function listAlbums(): Entry[] {
-  if (!root.exists) return [];
-  return root
-    .list()
+  return [root, previous]
+    .flatMap((folder) => (folder.exists ? folder.list() : []))
     .flatMap((dir) => {
       if (!(dir instanceof Directory)) return [];
       try {
         const info = JSON.parse(new File(dir, "info.json").textSync());
-        return info.base === base ? [{ ...info, dir }] : [];
+        return info.base === base &&
+          /^\d+$/.test(info.id) &&
+          Number.isSafeInteger(info.count) &&
+          info.count > 0 &&
+          typeof info.title === "string" &&
+          info.bytes > 0
+          ? [{ ...info, dir }]
+          : [];
       } catch {
         return [];
       }
     })
     .sort((a, b) => b.when - a.when);
 }
+export function openCopy(id: string): AlbumData | undefined {
+  const entry = listAlbums().find((a) => a.id === id);
+  if (!entry) return;
+  const images = Array.from({ length: entry.count }, (_, i) => {
+    const file = new File(entry.dir, i + ".webp");
+    if (!file.exists || !file.size)
+      throw Error("离线副本不完整，请联网重新缓存");
+    return { src: file.uri, preview: file.uri, thumb: file.uri };
+  });
+  return { title: entry.title, images, local: true };
+}
+
 export function trimAlbums(mb: number) {
   let used = 0;
   for (const a of listAlbums()) {

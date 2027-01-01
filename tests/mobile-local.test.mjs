@@ -23,6 +23,8 @@ test(
         redirect: "error",
         headers: {
           "Content-Type": "application/json",
+          // Exercise the same visit accounting as the native Android client.
+          "User-Agent": "okhttp/4.12.0",
           Cookie: [...cookies].map(([k, v]) => k + "=" + v).join("; "),
         },
         body: body ? JSON.stringify(body) : undefined,
@@ -39,12 +41,15 @@ test(
       );
       return data;
     }
-    let id;
+    let id, coserId;
     const original = "/uploads/" + username + ".jpg";
     const blurred = "https://example.invalid/" + username + "-blur.jpg";
     try {
       assert.equal((await call("account")).user, null);
       for (const path of [
+        "tasks",
+        "follows",
+        "feed",
         "orders",
         "messages",
         "favorites",
@@ -64,7 +69,17 @@ test(
       });
       const me = await call("account");
       assert.equal(me.user.username, username);
-      await call("profile", { nickname: "Test" });
+      await call("profile", { nickname: "Test", bio: "Mobile test profile" });
+      assert.equal((await call("tasks")).signed, false);
+      await call("community", { action: "checkIn" });
+      await call("community", { action: "checkIn" }, 422);
+      await call("community", { action: "profileReward" });
+      const tasks = await call("tasks");
+      assert.equal(tasks.signed, true);
+      assert.equal(tasks.profileClaimed, true);
+      assert.equal(tasks.readClaimed, false);
+      await call("feed?mode=bogus", null, 400);
+      await call("community", { action: "readReward" }, 422);
       assert.equal((await call("account")).user.nickname, "Test");
       await call("notifications", {
         enableSystemNotification: true,
@@ -98,7 +113,27 @@ test(
         "with asset as (insert into media_assets(url,exposure,updated_at) values ($1,'PARTIAL',now()) returning id) insert into media_assets(url,is_baked,baked_from_id,updated_at) select $2,true,id,now() from asset",
         [original, blurred],
       );
+      coserId = (
+        await db.query(
+          "insert into categories(name,updated_at) values ($1,now()) returning id",
+          [username],
+        )
+      ).rows[0].id;
+      await db.query("update articles set coser_id=$1 where id=$2", [
+        coserId,
+        id,
+      ]);
+      await call("community", { action: "follow", id: coserId });
+      assert.equal((await call("follows")).items[0].id, coserId);
+      assert.equal(
+        (await call("cosers?q=" + username)).items[0].following,
+        true,
+      );
+      assert.equal((await call("feed?mode=following")).items[0].id, id);
+      await call("community", { action: "unfollow", id: coserId });
+      assert.deepEqual((await call("follows")).items, []);
       const preview = await call("gallery?id=" + id);
+      assert.equal(preview.offline, false);
       assert.equal(preview.locked, true);
       assert.ok(preview.images.length < 80);
       assert.ok(!JSON.stringify(preview).includes("test-80.jpg"));
@@ -151,6 +186,11 @@ test(
       if (id)
         await db.query("delete from articles where id=$1 and title=$2", [
           id,
+          username,
+        ]);
+      if (coserId)
+        await db.query("delete from categories where id=$1 and name=$2", [
+          coserId,
           username,
         ]);
       const row = (

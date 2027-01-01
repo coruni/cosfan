@@ -1,120 +1,92 @@
-import { useState, useEffect } from "react";
-import {
-  View,
-  Text,
-  TextInput,
-  FlatList,
-  useWindowDimensions,
-} from "react-native";
-import Storage from "@react-native-async-storage/async-storage";
+import { useCallback, useState } from "react";
+import { FlatList, View, Text } from "react-native";
 import { Image } from "expo-image";
 import { File } from "expo-file-system";
-import { Page, Button, Row, Panel, ui } from "../ui";
-import {
-  listAlbums,
-  trimAlbums,
-  prefKey,
-  preferences,
-  defaults,
-} from "../offline";
+import { router, useFocusEffect } from "expo-router";
+import { Page, Button, LinkButton, Panel, Row, useUi, useAction } from "../ui";
+import { listAlbums } from "../offline";
+
 export default function Offline() {
+  const ui = useUi();
+  const { feedback, run } = useAction();
   const [rows, setRows] = useState(listAlbums);
-  const [selected, select] = useState<(typeof rows)[number]>();
-  const [options, setOptions] = useState(defaults);
-  const [custom, setCustom] = useState("");
-  const { height } = useWindowDimensions();
-  useEffect(() => {
-    void preferences().then(setOptions);
-  }, []);
-  async function change(next: Partial<typeof defaults>) {
-    const updated = { ...options, ...next };
-    await Storage.setItem(prefKey, JSON.stringify(updated));
-    setOptions(updated);
-    if (next.mb) {
-      trimAlbums(next.mb);
+  useFocusEffect(
+    useCallback(() => {
       setRows(listAlbums());
-    }
-  }
-  if (selected)
-    return (
-      <Page title={selected.title} scroll={false}>
-        <Button text="返回离线列表" onPress={() => select(undefined)} />
-        <FlatList
-          data={Array.from({ length: selected.count }, (_, i) => i)}
-          renderItem={({ item }) => (
-            <Image
-              contentFit="contain"
-              style={{ width: "100%", height: height * 0.75 }}
-              source={{ uri: new File(selected.dir, item + ".webp").uri }}
-            />
-          )}
-        />
-      </Page>
-    );
+    }, []),
+  );
   return (
-    <Page title="离线图集与偏好">
-      <Panel style={ui.box}>
-        <Text style={ui.title}>
-          {(rows.reduce((n, a) => n + a.bytes, 0) / 1048576).toFixed(1)} /{" "}
-          {options.mb} MB
-        </Text>
-        <Text style={ui.muted}>
-          仅保存公开图集预览。超出额度会移除旧图集，系统也可能回收缓存。
-        </Text>
-        <View style={{ flexDirection: "row", gap: 6 }}>
-          {[500, 1024, 3072].map((mb) => (
-            <Button
-              key={mb}
-              text={mb === 500 ? "500 MB" : mb / 1024 + " GB"}
-              soft={mb !== options.mb}
-              onPress={() => void change({ mb })}
-            />
-          ))}
-        </View>
-        <TextInput
-          style={ui.title}
-          keyboardType="number-pad"
-          placeholder="自定义 MB（100–20000）"
-          value={custom}
-          onChangeText={setCustom}
-        />
-        {/^\d+$/.test(custom) && +custom >= 100 && +custom <= 20000 && (
-          <Button
-            text="应用额度"
-            onPress={() => void change({ mb: +custom })}
-          />
+    <Page
+      title="离线图集"
+      scroll={false}
+      right={
+        <LinkButton onPress={() => router.push("/settings")}>
+          存储设置
+        </LinkButton>
+      }
+    >
+      <FlatList
+        data={rows}
+        contentContainerStyle={ui.body}
+        keyExtractor={(a) => a.dir.uri}
+        ListHeaderComponent={
+          <Text style={ui.muted}>
+            {rows.length} 套 ·{" "}
+            {(rows.reduce((sum, a) => sum + a.bytes, 0) / 1048576).toFixed(1)}{" "}
+            MB · 无需联网
+          </Text>
+        }
+        ListEmptyComponent={
+          <Panel style={ui.box}>
+            <Text style={ui.label}>还没有离线图集</Text>
+            <Text style={ui.muted}>
+              打开公开图集，在「更多」中选择「保存到离线图集」。仅添加书签不会下载图片。
+            </Text>
+            <Button text="浏览图集" onPress={() => router.navigate("/")} />
+          </Panel>
+        }
+        renderItem={({ item: a }) => (
+          <Panel style={ui.box}>
+            <View style={ui.row}>
+              <Image
+                source={{ uri: new File(a.dir, "0.webp").uri }}
+                style={{ width: 68, height: 88, borderRadius: 14 }}
+              />
+              <View style={{ flex: 1 }}>
+                <Row
+                  title={a.title}
+                  onPress={() =>
+                    router.push({
+                      pathname: "/album",
+                      params: { id: a.id, local: "1" },
+                    })
+                  }
+                />
+                <Text style={ui.muted}>
+                  {a.count} 张 · {(a.bytes / 1048576).toFixed(1)} MB
+                </Text>
+              </View>
+            </View>
+            <LinkButton
+              onPress={() =>
+                feedback("移除离线副本？", a.title, [
+                  { text: "取消" },
+                  {
+                    text: "移除",
+                    onPress: () =>
+                      run(async () => {
+                        if (a.dir.exists) a.dir.delete();
+                        setRows(listAlbums());
+                      }),
+                  },
+                ])
+              }
+            >
+              移除副本
+            </LinkButton>
+          </Panel>
         )}
-        <Row
-          icon="wifi-outline"
-          title="仅 Wi-Fi 预加载"
-          note={options.wifi ? "开" : "关"}
-          onPress={() => void change({ wifi: !options.wifi })}
-        />
-        <Row
-          icon="heart-outline"
-          title="双击图片"
-          note={options.like ? "点赞" : "缩放"}
-          onPress={() => void change({ like: !options.like })}
-        />
-      </Panel>
-      {rows.map((a) => (
-        <Panel key={a.id} style={ui.box}>
-          <Row
-            icon="images-outline"
-            title={a.title}
-            note={a.count + " 张 · " + (a.bytes / 1048576).toFixed(1) + " MB"}
-            onPress={() => select(a)}
-          />
-          <Button
-            soft
-            text="移除离线副本"
-            onPress={() => {
-              a.dir.delete();
-              setRows(listAlbums());
-            }}
-          />
-        </Panel>
-      ))}
+      />
     </Page>
   );
 }

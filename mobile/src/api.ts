@@ -19,6 +19,7 @@ export type Photo = {
 };
 export type AlbumData = {
   offline?: boolean;
+  local?: boolean;
   nextId?: string;
   progress?: number;
   title: string;

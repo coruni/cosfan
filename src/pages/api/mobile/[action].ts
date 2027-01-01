@@ -3,6 +3,8 @@ import QRCode from "qrcode";
 import { getSession } from "@/lib/auth/context";
 import { logout } from "@/lib/auth/session";
 import { getDb } from "@/lib/db/client";
+import { taskSummary, dayKey } from "@/lib/foode";
+import { personalFeed } from "@/lib/feed";
 import {
   getPublicConfig,
   getUserConfig,
@@ -290,10 +292,19 @@ export const GET: APIRoute = async (ctx) => {
               ...pageArgs,
               where: { ...common, ...(q ? characterSearch(q) : {}) },
             });
+    const following = new Set(
+      name === "cosers" && user
+        ? (await db.foodeFollow.findMany({
+            where: { userId: BigInt(user.id), coserId: { in: rows.map((r) => r.id) } },
+            select: { coserId: true },
+          })).map((f) => f.coserId)
+        : [],
+    );
     return list(
       rows.map((row) => ({
         id: String(row.id),
         title: row.name,
+        following: name === "cosers" ? following.has(row.id) : undefined,
         count: row._count.articles,
       })),
     );
@@ -301,6 +312,32 @@ export const GET: APIRoute = async (ctx) => {
   if (!user) return unauthorized();
   const userId = BigInt(user.id);
   switch (name) {
+    case "tasks":
+      return send(await taskSummary(db, userId));
+    case "follows": {
+      const rows = await db.foodeFollow.findMany({
+        where: { userId },
+        orderBy: [{ createdAt: "desc" }, { coserId: "desc" }],
+        skip: args.skip,
+        take: args.take,
+        select: { coser: { select: { id: true, name: true } } },
+      });
+      return list(rows.map(({ coser }) => ({
+        id: String(coser.id), title: coser.name, following: true,
+      })));
+    }
+    case "feed": {
+      const mode = sp.get("mode") || "following";
+      if (!["following", "you", "folders", "hidden", "day", "week", "month", "random", "calendar"].includes(mode))
+        return fail(400, "动态类型无效");
+      const date = sp.get("date") || dayKey();
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return fail(400, "日期无效");
+      const rows = await personalFeed(db, userId, mode, date, page);
+      return send({
+        items: rows.slice(0, 30).map((row) => ({ ...row, id: String(row.id) })),
+        more: mode !== "random" && rows.length > 30,
+      });
+    }
     case "status": {
       const r = await status(ctx);
       r.headers.set("Cache-Control", "private, no-store");

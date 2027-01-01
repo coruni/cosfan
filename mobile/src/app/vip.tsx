@@ -1,3 +1,4 @@
+import { useColors } from "../theme";
 import {
   LinkButton,
   RippleClip,
@@ -6,13 +7,11 @@ import {
   Button,
   Row,
   State,
-  ui,
+  useUi,
   useAction,
-  pink,
 } from "../ui";
 
 import { Card, RadioButton } from "react-native-paper";
-import { Site } from "../Site";
 import { useEffect, useState } from "react";
 import { Text, View, Linking, AppState } from "react-native";
 import { router } from "expo-router";
@@ -33,16 +32,8 @@ type Payment = {
   paymentUrl?: string;
 };
 export default function Vip() {
-  const { legacy } = useSession();
-  return legacy ? (
-    <Page title="会员中心" scroll={false}>
-      <Site path="/vip" />
-    </Page>
-  ) : (
-    <NativeScreen />
-  );
-}
-function NativeScreen() {
+  const ui = useUi();
+  const colors = useColors();
   const { account, refresh, error } = useSession(),
     user = account?.user;
   const [selected, select] = useState(""),
@@ -124,9 +115,9 @@ function NativeScreen() {
       right={<LinkButton onPress={refresh}>刷新</LinkButton>}
     >
       <Panel
-        style={[ui.box, { backgroundColor: "#362b25", paddingVertical: 24 }]}
+        style={[ui.box, { backgroundColor: colors.card, paddingVertical: 24 }]}
       >
-        <Text style={[ui.title, { color: "#ffda99" }]}>Foode VIP</Text>
+        <Text style={[ui.title, { color: colors.foreground }]}>Foode VIP</Text>
         <Text style={ui.label}>
           {user?.isMember
             ? user.membershipEndDate
@@ -187,7 +178,7 @@ function NativeScreen() {
                     style={{
                       borderRadius: 30,
                       overflow: "hidden",
-                      backgroundColor: plan === p ? "#51303e" : "#241f24",
+                      backgroundColor: plan === p ? colors.muted : colors.card,
                     }}
                     onPress={() => select(p.plan)}
                   >
@@ -209,7 +200,8 @@ function NativeScreen() {
                         style={[
                           ui.title,
                           {
-                            color: plan === p ? pink : "white",
+                            color:
+                              plan === p ? colors.primary : colors.foreground,
                             marginRight: 6,
                           },
                         ]}

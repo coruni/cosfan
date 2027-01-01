@@ -3,10 +3,12 @@ import { ActivityIndicator, BackHandler, Linking, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { useFocusEffect } from "expo-router";
 import { url, base } from "./api";
-import { State, ui, pink } from "./ui";
-import { useFeedback } from "./theme";
+import { State, useUi } from "./ui";
+import { useFeedback, useColors } from "./theme";
 
 export function Site({ path }: { path: string }) {
+  const ui = useUi();
+  const colors = useColors();
   const ref = useRef<WebView<unknown>>(null);
   const canBack = useRef(false);
   const [failed, setFailed] = useState(false);
@@ -36,7 +38,7 @@ export function Site({ path }: { path: string }) {
       <WebView<unknown>
         ref={ref}
         source={{ uri: source }}
-        style={{ backgroundColor: "#151216" }}
+        style={{ backgroundColor: colors.background }}
         sharedCookiesEnabled
         thirdPartyCookiesEnabled={false}
         onNavigationStateChange={(s) => {
@@ -45,7 +47,7 @@ export function Site({ path }: { path: string }) {
         startInLoadingState
         renderLoading={() => (
           <ActivityIndicator
-            color={pink}
+            color={colors.primary}
             style={{ position: "absolute", alignSelf: "center", top: 40 }}
           />
         )}

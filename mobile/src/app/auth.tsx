@@ -1,21 +1,11 @@
-import { Site } from "../Site";
 import { useState } from "react";
 import { Linking, Text, View } from "react-native";
 import { router } from "expo-router";
-import { Page, Button, Field, Segments, useAction, ui } from "../ui";
+import { Page, Button, Field, Segments, useAction, useUi } from "../ui";
 import { request, url } from "../api";
 import { useSession } from "../session";
 export default function Auth() {
-  const { legacy } = useSession();
-  return legacy ? (
-    <Page title="账户" scroll={false}>
-      <Site path="/login" />
-    </Page>
-  ) : (
-    <NativeScreen />
-  );
-}
-function NativeScreen() {
+  const ui = useUi();
   const { account, refresh } = useSession();
   const [mode, choose] = useState("登录");
   const [form, update] = useState<Record<string, string>>({});

@@ -1,4 +1,5 @@
-import { preferences, prefetch } from "../offline";
+import { useColors } from "../theme";
+import { preferences, prefetch, openCopy } from "../offline";
 import {
   Button,
   Dialog,
@@ -6,7 +7,7 @@ import {
   TextInput,
   ActivityIndicator,
 } from "react-native-paper";
-import { useCallback, useEffect, useRef, useState, memo } from "react";
+import { useCallback, useMemo, useEffect, useRef, useState, memo } from "react";
 import { FlatList, Text, View, StyleSheet } from "react-native";
 import Storage from "@react-native-async-storage/async-storage";
 import { SafeAreaView } from "react-native-safe-area-context";
@@ -28,12 +29,21 @@ import Animated, {
 import { scheduleOnRN } from "react-native-worklets";
 import { useSession } from "../session";
 import { AlbumActions } from "../AlbumActions";
-import { Header, ui } from "../ui";
-import { request, base, load, url, type AlbumData, type Photo } from "../api";
+import { Header, useUi } from "../ui";
+import {
+  RequestError,
+  request,
+  base,
+  load,
+  url,
+  type AlbumData,
+  type Photo,
+} from "../api";
 import { useAlbumCache } from "../useAlbumCache";
 
 const Frame = memo(function Frame({
   photo,
+  onRatio,
   width,
   active,
   hd,
@@ -46,6 +56,7 @@ const Frame = memo(function Frame({
   doubleLike: boolean;
   onShortcut: (action: string) => void;
   photo: Photo;
+  onRatio?: (src: string, ratio: number) => void;
   width: number;
   active: boolean;
   hd: boolean;
@@ -53,6 +64,8 @@ const Frame = memo(function Frame({
   onZoom: (value: boolean) => void;
   onToggle: () => void;
 }) {
+  const colors = useColors();
+  const s = useStyles();
   const scale = useSharedValue(1),
     x = useSharedValue(0),
     y = useSharedValue(0);
@@ -74,7 +87,7 @@ const Frame = memo(function Frame({
   const [attempt, setAttempt] = useState(0);
   const [previewError, setPreviewError] = useState(false);
   const pinch = usePinchGesture({
-    enabled: active,
+    enabled: active || !!onRatio,
     onUpdate: (e) => {
       "worklet";
       const next = Math.max(1, Math.min(5, scale.value * e.scaleChange));
@@ -92,7 +105,7 @@ const Frame = memo(function Frame({
     },
   });
   const tap = useTapGesture({
-    enabled: active,
+    enabled: active || !!onRatio,
     numberOfTaps: 2,
     maxDistance: 8,
     maxDelay: 240,
@@ -123,14 +136,14 @@ const Frame = memo(function Frame({
   const single = useTapGesture({
     maxDistance: 8,
     maxDuration: 230,
-    enabled: active,
+    enabled: active || !!onRatio,
     onActivate: () => {
       "worklet";
       scheduleOnRN(onToggle);
     },
   });
   const hold = useLongPressGesture({
-    enabled: active,
+    enabled: active || !!onRatio,
     onActivate: () => {
       "worklet";
       scheduleOnRN(onShortcut, "menu");
@@ -158,7 +171,10 @@ const Frame = memo(function Frame({
       onLayout={(e) => height.set(e.nativeEvent.layout.height)}
     >
       {!loaded && !previewError && (
-        <ActivityIndicator color="#ffb0c8" style={StyleSheet.absoluteFill} />
+        <ActivityIndicator
+          color={colors.primary}
+          style={StyleSheet.absoluteFill}
+        />
       )}
       <GestureDetector gesture={gestures}>
         <Animated.View style={{ flex: 1 }}>
@@ -167,11 +183,14 @@ const Frame = memo(function Frame({
               key={"preview" + attempt}
               source={url(photo.preview)}
               style={StyleSheet.absoluteFill}
-              contentFit="contain"
+              contentFit={onRatio ? "fill" : "contain"}
               cachePolicy="memory-disk"
               priority={active ? "high" : "normal"}
               onLoad={({ source }) => {
-                ratio.set(source.width / source.height);
+                if (source.width && source.height) {
+                  ratio.set(source.width / source.height);
+                  onRatio?.(photo.src, source.width / source.height);
+                }
                 setLoaded(true);
               }}
               onError={() => setPreviewError(true)}
@@ -181,13 +200,16 @@ const Frame = memo(function Frame({
                 key={attempt}
                 source={url(photo.src)}
                 style={StyleSheet.absoluteFill}
-                contentFit="contain"
+                contentFit={onRatio ? "fill" : "contain"}
                 cachePolicy="disk"
                 priority="high"
                 transition={100}
                 onError={() => setFailed(true)}
                 onLoad={({ source }) => {
-                  ratio.set(source.width / source.height);
+                  if (source.width && source.height) {
+                    ratio.set(source.width / source.height);
+                    onRatio?.(photo.src, source.width / source.height);
+                  }
                   setPreviewError(false);
                   setLoaded(true);
                 }}
@@ -214,7 +236,16 @@ const Frame = memo(function Frame({
 
 export default function Album() {
   const { account } = useSession();
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, local } = useLocalSearchParams<{ id: string; local?: string }>();
+  if (local === "1")
+    return (
+      <Reader
+        key={"local:" + id}
+        id={id}
+        local
+        progressKey={`reading:${base}:offline:${id}`}
+      />
+    );
   return (
     <Reader
       id={id}
@@ -231,11 +262,22 @@ export default function Album() {
 const modeKey = "album-reading-mode";
 const modes = ["左滑", "右滑", "上下滚动"] as const;
 
-function Reader({ id, progressKey }: { id: string; progressKey: string }) {
+function Reader({
+  id,
+  progressKey,
+  local = false,
+}: {
+  id: string;
+  progressKey: string;
+  local?: boolean;
+}) {
+  const ui = useUi();
+  const colors = useColors();
+  const s = useStyles();
   const [{ width, height }, setSize] = useState({ width: 0, height: 0 });
   const [mode, setMode] = useState<(typeof modes)[number]>("左滑");
   const vertical = mode === "上下滚动";
-  const extent = vertical ? height : width;
+
   useEffect(() => {
     let active = true;
     Storage.getItem(modeKey)
@@ -263,6 +305,22 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
   const previous = useRef(0);
   const list = useRef<FlatList<Photo>>(null);
   const images = album?.images;
+  const [ratios, setRatios] = useState<Record<string, number>>({});
+  const measure = useCallback((src: string, value: number) => {
+    setRatios((prev) => (prev[src] ? prev : { ...prev, [src]: value }));
+  }, []);
+  // Until a preview loads, reserve a portrait-sized slot. Keep the visible
+  // image anchored as earlier previews resolve to their actual dimensions.
+  const rows = useMemo(() => {
+    const layout: { index: number; offset: number; length: number }[] = [];
+    let offset = 0;
+    for (const { src } of images ?? []) {
+      const length = vertical ? width / (ratios[src] || 0.75) : width;
+      layout.push({ index: layout.length, length, offset });
+      offset += length;
+    }
+    return layout;
+  }, [images, ratios, vertical, width]);
   const shortcutRef = useRef<((action: string) => void) | null>(null);
   const onShortcut = useCallback(
     (action: string) => shortcutRef.current?.(action),
@@ -270,15 +328,34 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
   );
   const [doubleLike, setDoubleLike] = useState(false);
   useEffect(() => {
-    void preferences().then((p) => setDoubleLike(p.like));
+    void preferences()
+      .then((p) => setDoubleLike(p.like))
+      .catch(() => {});
   }, []);
   const cache = useAlbumCache(id, album);
   useEffect(() => {
     const c = new AbortController();
-    Promise.all([
-      load<AlbumData>("id=" + encodeURIComponent(id), c.signal),
-      Storage.getItem(progressKey).catch(() => null),
-    ])
+    async function readAlbum() {
+      if (!local) {
+        try {
+          return await load<AlbumData>(
+            "id=" + encodeURIComponent(id),
+            c.signal,
+          );
+        } catch (e) {
+          if (
+            c.signal.aborted ||
+            !(e instanceof RequestError) ||
+            e.status !== 0
+          )
+            throw e;
+        }
+      }
+      const copy = openCopy(id);
+      if (!copy) throw Error("离线副本不存在");
+      return copy;
+    }
+    Promise.all([readAlbum(), Storage.getItem(progressKey).catch(() => null)])
       .then(([a, saved]) => {
         if (!a.images.length && !a.locked) throw Error();
         if (c.signal.aborted) return;
@@ -292,7 +369,7 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
         if (!c.signal.aborted) setError(true);
       });
     return () => c.abort();
-  }, [id, retry, progressKey]);
+  }, [id, retry, progressKey, local]);
   useEffect(() => {
     if (!images?.length) return;
     const direction = index < previous.current ? -1 : 1;
@@ -304,12 +381,17 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
       else if (!album?.locked)
         void Storage.removeItem(progressKey).catch(() => {});
       const next = images[index + 2 * direction];
-      if (next) void prefetch(next.preview).catch(() => {});
+      if (next && !album?.local) void prefetch(next.preview).catch(() => {});
     }, 180);
     return () => clearTimeout(timer);
-  }, [index, images, progressKey, album?.locked]);
+  }, [index, images, progressKey, album?.locked, album?.local]);
   useEffect(() => {
-    if (!images?.length || album?.locked || progressKey.includes(":guest:"))
+    if (
+      !images?.length ||
+      album?.local ||
+      album?.locked ||
+      progressKey.includes(":guest:")
+    )
       return;
     const timer = setTimeout(
       () =>
@@ -321,7 +403,7 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
       650,
     );
     return () => clearTimeout(timer);
-  }, [index, images, album?.locked, id, progressKey]);
+  }, [index, images, album?.locked, album?.local, id, progressKey]);
   const valid =
     !!images &&
     Number(page) >= 1 &&
@@ -336,7 +418,7 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
     list.current?.scrollToIndex({ index: i, animated: false });
   }
   return (
-    <SafeAreaView style={{ flex: 1, backgroundColor: "#08090b" }}>
+    <SafeAreaView style={{ flex: 1, backgroundColor: colors.background }}>
       <View style={{ flex: 1 }} onLayout={(e) => setSize(e.nativeEvent.layout)}>
         {!images ? (
           error ? (
@@ -347,7 +429,7 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
                 setRetry((n) => n + 1);
               }}
             >
-              图集暂不可用 · 重试
+              {local ? "副本缺失，请联网重新缓存" : "图集暂不可用 · 重试"}
             </Text>
           ) : (
             <ActivityIndicator />
@@ -358,9 +440,9 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
           </View>
         ) : (
           <>
-            {extent > 0 && (
+            {height > 0 && width > 0 && (
               <FlatList
-                key={mode + extent}
+                key={mode + width + ":" + height}
                 ref={list}
                 data={images}
                 keyExtractor={(item, i) => i + ":" + item.src}
@@ -373,44 +455,72 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
                 onScrollBeginDrag={() => {
                   swiping.current = true;
                 }}
-                pagingEnabled
+                pagingEnabled={!vertical}
+                maintainVisibleContentPosition={
+                  vertical ? { minIndexForVisible: 0 } : undefined
+                }
+                scrollEventThrottle={32}
+                onScroll={
+                  vertical
+                    ? ({ nativeEvent }) => {
+                        if (zoom) return;
+                        const y = Math.max(0, nativeEvent.contentOffset.y);
+                        const center = y + height / 2;
+                        let low = 0,
+                          high = rows.length - 1;
+                        while (low < high) {
+                          const mid = (low + high) >>> 1;
+                          if (rows[mid + 1].offset <= center) low = mid + 1;
+                          else high = mid;
+                        }
+                        const end =
+                          y + height >= nativeEvent.contentSize.height - 1;
+                        setIndex(y <= 1 ? 0 : end ? rows.length - 1 : low);
+                      }
+                    : undefined
+                }
                 scrollEnabled={!zoom}
                 showsHorizontalScrollIndicator={false}
                 initialScrollIndex={index}
-                initialNumToRender={1}
-                windowSize={3}
-                maxToRenderPerBatch={2}
-                getItemLayout={(_, i) => ({
-                  length: extent,
-                  offset: i * extent,
-                  index: i,
-                })}
-                onMomentumScrollEnd={(e) =>
-                  setIndex(
-                    Math.max(
-                      0,
-                      Math.min(
-                        images.length - 1,
-                        Math.round(
-                          e.nativeEvent.contentOffset[vertical ? "y" : "x"] /
-                            extent,
-                        ),
-                      ),
-                    ),
-                  )
+                initialNumToRender={vertical ? 5 : 1}
+                windowSize={vertical ? 5 : 3}
+                maxToRenderPerBatch={vertical ? 4 : 2}
+                getItemLayout={(_, i) => rows[i]}
+                onMomentumScrollEnd={
+                  vertical
+                    ? undefined
+                    : (e) =>
+                        setIndex(
+                          Math.max(
+                            0,
+                            Math.min(
+                              images.length - 1,
+                              Math.round(e.nativeEvent.contentOffset.x / width),
+                            ),
+                          ),
+                        )
                 }
                 renderItem={({ item, index: i }) => (
-                  <View style={{ width, height }}>
+                  <View
+                    style={{
+                      width,
+                      height: vertical ? rows[i].length : height,
+                    }}
+                  >
                     <Frame
                       photo={item}
+                      onRatio={vertical ? measure : undefined}
                       width={width}
                       active={i === index}
                       hd={i === index && hd === i}
                       zoomed={zoom && i === index}
-                      onZoom={setZoom}
+                      onZoom={(value) => {
+                        if (value) setIndex(i);
+                        setZoom(value);
+                      }}
                       onToggle={toggle}
                       onShortcut={onShortcut}
-                      doubleLike={doubleLike}
+                      doubleLike={!album?.local && doubleLike}
                     />
                   </View>
                 )}
@@ -421,7 +531,7 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
         {!immersive && (
           <View style={[s.bar, { top: 0 }]}>
             <Header
-              title={album?.title || "图集"}
+              title={(album?.local ? "离线 · " : "") + (album?.title || "图集")}
               right={
                 images?.length ? (
                   <View style={{ flexDirection: "row", alignItems: "center" }}>
@@ -482,7 +592,7 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
             </Dialog.Actions>
           </Dialog>
         </Portal>
-        {album && !zoom && !immersive && (
+        {album && !album.local && !zoom && !immersive && (
           <View style={[s.bar, { bottom: 0 }]}>
             <AlbumActions
               id={id}
@@ -499,26 +609,29 @@ function Reader({ id, progressKey }: { id: string; progressKey: string }) {
     </SafeAreaView>
   );
 }
-const s = StyleSheet.create({
-  bar: {
-    position: "absolute",
-    backgroundColor: "#161215df",
-    borderRadius: 32,
-    marginHorizontal: 6,
-    marginVertical: 2,
-    left: 0,
-    right: 0,
-    paddingHorizontal: 6,
-  },
-  action: {
-    backgroundColor: "#20171bee",
-    borderRadius: 28,
-    position: "absolute",
-    top: "55%",
-    alignSelf: "center",
-    color: "#ffabc0",
-    padding: 16,
-    textAlign: "center",
-    fontWeight: "600",
-  },
-});
+const useStyles = () => {
+  const colors = useColors();
+  return StyleSheet.create({
+    bar: {
+      position: "absolute",
+      backgroundColor: colors.card + "ef",
+      borderRadius: 32,
+      marginHorizontal: 6,
+      marginVertical: 2,
+      left: 0,
+      right: 0,
+      paddingHorizontal: 6,
+    },
+    action: {
+      backgroundColor: colors.card + "ee",
+      borderRadius: 28,
+      position: "absolute",
+      top: "55%",
+      alignSelf: "center",
+      color: colors.primary,
+      padding: 16,
+      textAlign: "center",
+      fontWeight: "600",
+    },
+  });
+};

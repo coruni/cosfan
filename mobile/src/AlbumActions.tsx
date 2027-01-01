@@ -1,3 +1,4 @@
+import { useColors } from "./theme";
 import { Portal, Modal, TouchableRipple } from "react-native-paper";
 import { useEffect, type ComponentProps, useState } from "react";
 import { View, Text, ScrollView, Share } from "react-native";
@@ -5,7 +6,7 @@ import { router } from "expo-router";
 import Icon from "@expo/vector-icons/MaterialCommunityIcons";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { useSession } from "./session";
-import { RippleClip, ui, pink, Button, Row, useAction } from "./ui";
+import { RippleClip, useUi, Button, Row, useAction } from "./ui";
 import { type AlbumData, request, url } from "./api";
 import type { useAlbumCache } from "./useAlbumCache";
 type Props = {
@@ -26,7 +27,9 @@ export function AlbumActions({
   update,
   reload,
 }: Props) {
-  const { account, refresh, legacy } = useSession();
+  const ui = useUi();
+  const colors = useColors();
+  const { account, refresh } = useSession();
   const [shown, show] = useState(false);
   const { run, busy, feedback } = useAction();
   const { bottom } = useSafeAreaInsets();
@@ -117,8 +120,9 @@ export function AlbumActions({
       <RippleClip flex={1}>
         <TouchableRipple
           accessibilityLabel={label}
-          rippleColor="#ffffff20"
+          rippleColor={colors.foreground + "20"}
           style={{
+            backgroundColor: selected ? colors.muted : "transparent",
             minHeight: 48,
             borderRadius: 28,
             overflow: "hidden",
@@ -129,8 +133,17 @@ export function AlbumActions({
           onPress={onPress}
         >
           <View style={{ alignItems: "center", gap: 1 }}>
-            <Icon name={icon} color={selected ? pink : "#eadddf"} size={20} />
-            <Text style={{ color: selected ? pink : "#eadddf", fontSize: 12 }}>
+            <Icon
+              name={icon}
+              color={selected ? colors.primary : colors.foreground}
+              size={20}
+            />
+            <Text
+              style={{
+                color: selected ? colors.primary : colors.foreground,
+                fontSize: 12,
+              }}
+            >
               {label}
             </Text>
           </View>
@@ -138,30 +151,6 @@ export function AlbumActions({
       </RippleClip>
     );
   }
-  if (legacy)
-    return (
-      <View style={[ui.row, { marginVertical: 0, gap: 4 }]}>
-        {action("message-text-outline", "详情与评论", () =>
-          router.push("/website?page=article&id=" + id),
-        )}
-        {action("download-outline", "下载", () =>
-          router.push("/download?id=" + id),
-        )}
-        {!!total &&
-          action(
-            "cloud-download-outline",
-            cache.running ? "停止缓存" : "缓存图片",
-            cacheAction,
-          )}
-        {action("share-outline", "分享", () =>
-          run(async () => {
-            await Share.share({
-              message: album.title + " " + url("/article/" + id),
-            });
-          }),
-        )}
-      </View>
-    );
   return (
     <>
       {!!album.locked && (
@@ -219,7 +208,7 @@ export function AlbumActions({
               width: 34,
               height: 4,
               borderRadius: 4,
-              backgroundColor: "#a19199",
+              backgroundColor: colors.mutedForeground,
             }}
           />
           <ScrollView contentContainerStyle={{ gap: 8 }}>
@@ -290,7 +279,9 @@ export function AlbumActions({
                         ? "重新检查缓存"
                         : album.locked
                           ? "缓存预览图片"
-                          : "缓存图集图片"
+                          : album.offline
+                            ? "保存到离线图集"
+                            : "缓存图集图片"
                 }
                 icon={
                   cache.running

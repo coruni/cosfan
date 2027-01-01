@@ -6,7 +6,7 @@ import {
   Surface,
   ActivityIndicator,
 } from "react-native-paper";
-import { useFeedback } from "./theme";
+import { useFeedback, useColors } from "./theme";
 import { type ReactNode, useCallback, useState, useRef } from "react";
 import {
   View,
@@ -20,23 +20,30 @@ import { router, useFocusEffect } from "expo-router";
 import { SafeAreaView } from "react-native-safe-area-context";
 import Ionicons from "@expo/vector-icons/Ionicons";
 import { request, RequestError } from "./api";
-export const pink = "#ffb0c8";
-export const ui = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: "#151216" },
-  body: { padding: 14, gap: 10, paddingBottom: 24 },
-  row: { flexDirection: "row", alignItems: "center", gap: 12 },
-  title: { fontSize: 23, fontWeight: "800", color: "#faf9ff" },
-  label: { fontSize: 16, fontWeight: "600", color: "#f7f6fa" },
-  muted: { color: "#d0c2c8", fontSize: 14, lineHeight: 21 },
-  box: {
-    backgroundColor: "#241f24",
-    padding: 12,
-    borderRadius: 24,
-    gap: 8,
-    overflow: "hidden",
-  },
-  link: { fontWeight: "600", color: pink, fontSize: 15, paddingVertical: 6 },
-});
+export const useUi = () => {
+  const colors = useColors();
+  return StyleSheet.create({
+    screen: { flex: 1, backgroundColor: colors.background },
+    body: { padding: 14, gap: 10, paddingBottom: 24 },
+    row: { flexDirection: "row", alignItems: "center", gap: 12 },
+    title: { fontSize: 23, fontWeight: "800", color: colors.foreground },
+    label: { fontSize: 16, fontWeight: "600", color: colors.foreground },
+    muted: { color: colors.mutedForeground, fontSize: 14, lineHeight: 21 },
+    box: {
+      backgroundColor: colors.card,
+      padding: 12,
+      borderRadius: 24,
+      gap: 8,
+      overflow: "hidden",
+    },
+    link: {
+      fontWeight: "600",
+      color: colors.primary,
+      fontSize: 15,
+      paddingVertical: 6,
+    },
+  });
+};
 // Clip the native Android ripple on a separate, non-flattened parent.
 export function RippleClip({
   children,
@@ -63,9 +70,10 @@ export function LinkButton({
   children: ReactNode;
   onPress: () => void;
 }) {
+  const colors = useColors();
   return (
     <RippleClip>
-      <PaperButton compact onPress={onPress} textColor={pink}>
+      <PaperButton compact onPress={onPress} textColor={colors.primary}>
         {children}
       </PaperButton>
     </RippleClip>
@@ -78,6 +86,7 @@ export function Panel({
   children: ReactNode;
   style?: React.ComponentProps<typeof Surface>["style"];
 }) {
+  const ui = useUi();
   return (
     <Surface elevation={0} style={[ui.box, style]}>
       {children}
@@ -134,6 +143,7 @@ export function Page({
   right?: ReactNode;
   scroll?: boolean;
 }) {
+  const ui = useUi();
   return (
     <SafeAreaView
       edges={
@@ -192,6 +202,7 @@ export function Field({
   style,
   ...props
 }: React.ComponentProps<typeof TextInput>) {
+  const colors = useColors();
   return (
     <TextInput
       dense
@@ -202,7 +213,7 @@ export function Field({
       outlineStyle={{ borderRadius: 24 }}
       contentStyle={{ paddingHorizontal: 20 }}
       {...props}
-      style={[{ backgroundColor: "#211d22" }, style]}
+      style={[{ backgroundColor: colors.card }, style]}
     />
   );
 }
@@ -217,6 +228,8 @@ export function Row({
   onPress: () => void;
   icon?: React.ComponentProps<typeof Ionicons>["name"];
 }) {
+  const ui = useUi();
+  const colors = useColors();
   return (
     <RippleClip radius={26}>
       <List.Item
@@ -233,13 +246,17 @@ export function Row({
         }}
         left={
           icon
-            ? () => <Ionicons name={icon} size={21} color={pink} />
+            ? () => <Ionicons name={icon} size={21} color={colors.primary} />
             : undefined
         }
         right={() => (
           <View style={ui.row}>
             {note && <Text style={ui.muted}>{note}</Text>}
-            <Ionicons name="chevron-forward" size={18} color="#baa7b0" />
+            <Ionicons
+              name="chevron-forward"
+              size={18}
+              color={colors.mutedForeground}
+            />
           </View>
         )}
       />
@@ -255,6 +272,8 @@ export function Segments({
   active: string;
   onSelect: (v: string) => void;
 }) {
+  const ui = useUi();
+  const colors = useColors();
   return (
     <View style={[ui.row, { gap: 6 }]}>
       {labels.map((t) => (
@@ -264,13 +283,15 @@ export function Segments({
             accessibilityRole="tab"
             accessibilityState={{ selected: active === t }}
             onPress={() => onSelect(t)}
-            buttonColor={active === t ? "#613848" : "#241f24"}
-            textColor={active === t ? "#ffe1ea" : "#d0c2c8"}
+            buttonColor={active === t ? colors.primary : colors.card}
+            textColor={
+              active === t ? colors.primaryForeground : colors.mutedForeground
+            }
             style={{
               borderRadius: 28,
               overflow: "hidden",
               minWidth: 0,
-              backgroundColor: active === t ? "#613848" : "#241f24",
+              backgroundColor: active === t ? colors.primary : colors.card,
             }}
             contentStyle={{ minHeight: 36 }}
             labelStyle={{
@@ -296,12 +317,14 @@ export function State({
   retry?: () => void;
   empty?: string;
 }) {
+  const ui = useUi();
+  const colors = useColors();
   return (
     <View style={{ padding: 24, gap: 12, alignItems: "center" }}>
       {error || empty ? (
         <Text style={ui.muted}>{error || empty}</Text>
       ) : (
-        <ActivityIndicator color={pink} />
+        <ActivityIndicator color={colors.primary} />
       )}
       {error && retry && <Button text="重新加载" soft onPress={retry} />}
     </View>
@@ -384,6 +407,8 @@ export function useList<T>(path: string) {
     busy,
     error,
     more,
+    update: (item: T, next: T) =>
+      setItems((prev) => prev.map((row) => (row === item ? next : row))),
     refresh: () => fetchPage(1),
     loadMore: () => {
       if (more && !busy && !error && !ctrl.current)
@@ -392,7 +417,11 @@ export function useList<T>(path: string) {
     next: () => fetchPage(page.current + 1),
   };
 }
-export function Footer({ data }: { data: ReturnType<typeof useList> }) {
+export function Footer({
+  data,
+}: {
+  data: Pick<ReturnType<typeof useList>, "busy" | "error" | "items" | "next">;
+}) {
   return data.busy || data.error || !data.items.length ? (
     <State
       error={data.error}

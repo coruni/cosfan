@@ -4,7 +4,7 @@ import { Text, View } from "react-native";
 import { WebView } from "react-native-webview";
 import { setStringAsync } from "expo-clipboard";
 import { useFeedback } from "../theme";
-import { Button, Page, Panel, State, ui } from "../ui";
+import { Button, Page, Panel, State, useUi } from "../ui";
 import { request } from "../api";
 import { useSession } from "../session";
 import source from "../downloadWorker.generated";
@@ -34,6 +34,7 @@ function localWorker(challenge: Challenge) {
 }
 
 function Verification({ id }: { id: string }) {
+  const ui = useUi();
   const feedback = useFeedback();
   async function copy(value: string) {
     try {

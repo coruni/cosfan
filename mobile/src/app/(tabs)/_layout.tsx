@@ -1,3 +1,4 @@
+import { useColors } from "../../theme";
 import { Tabs } from "expo-router";
 import { type ComponentProps } from "react";
 import { Pressable, View } from "react-native";
@@ -13,6 +14,7 @@ type BarProps = Parameters<
   NonNullable<ComponentProps<typeof Tabs>["tabBar"]>
 >[0];
 function NavigationBar({ state, emitter, navigateToTab, insets }: BarProps) {
+  const colors = useColors();
   const { account } = useSession();
   const routes = state.routes.map((r) => {
     const [title, focusedIcon, unfocusedIcon] =
@@ -47,14 +49,14 @@ function NavigationBar({ state, emitter, navigateToTab, insets }: BarProps) {
         </Pressable>
       )}
       style={{
-        backgroundColor: "#241f24",
+        backgroundColor: colors.card,
         borderTopLeftRadius: 28,
         borderTopRightRadius: 28,
         overflow: "hidden",
       }}
-      activeColor="#ffd9e3"
-      inactiveColor="#d2c2c7"
-      activeIndicatorStyle={{ backgroundColor: "#613848", borderRadius: 24 }}
+      activeColor={colors.foreground}
+      inactiveColor={colors.mutedForeground}
+      activeIndicatorStyle={{ backgroundColor: colors.muted, borderRadius: 24 }}
       onTabPress={({ route, preventDefault }) => {
         const event = emitter.emit({
           type: "tabPress",
@@ -72,12 +74,13 @@ function NavigationBar({ state, emitter, navigateToTab, insets }: BarProps) {
   );
 }
 export default function TabLayout() {
+  const colors = useColors();
   return (
     <Tabs
       tabBar={(props) => <NavigationBar {...props} />}
       screenOptions={{
         headerShown: false,
-        sceneStyle: { backgroundColor: "#151216" },
+        sceneStyle: { backgroundColor: colors.background },
       }}
     >
       {Object.entries(tabs).map(([name, [title]]) => (
