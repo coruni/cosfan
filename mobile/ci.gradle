@@ -1,0 +1,61 @@
+// CI-only Gradle init script, loaded by .github/workflows/mobile-apk.yml with `-I ../ci.gradle`.
+// 1. Rewrites Maven Central to a mirror so runners are not hit by TLS handshake resets.
+// 2. Signs release builds with the keystore committed to the repository (treated like a debug key).
+// 3. Splits the APK per ABI so every architecture is its own package (no universal APK).
+
+import org.gradle.api.artifacts.repositories.MavenArtifactRepository
+
+def mavenCentralMirror = 'https://maven-central.storage-download.googleapis.com/maven2/'
+def mavenCentralUrls = [
+    'https://repo.maven.apache.org/maven2',
+    'https://repo1.maven.org/maven2',
+]
+
+def useMirror = { repositories ->
+    repositories.all { repo ->
+        if (repo instanceof MavenArtifactRepository) {
+            def url = repo.url?.toString() ?: ''
+            if (mavenCentralUrls.any { url.startsWith(it) }) {
+                repo.url = mavenCentralMirror
+            }
+        }
+    }
+}
+
+gradle.settingsEvaluated { settings ->
+    useMirror(settings.pluginManagement.repositories)
+    useMirror(settings.dependencyResolutionManagement.repositories)
+}
+
+def keystorePassword = 'gKUnyrlIoh/P09mzIgcVBstKLlIkC99TtOdaoSy08N5sdmoa'
+
+gradle.beforeProject { project ->
+    useMirror(project.buildscript.repositories)
+    useMirror(project.repositories)
+
+    if (project.path == ':app') {
+        project.pluginManager.withPlugin('com.android.application') {
+            project.androidComponents.finalizeDsl { android ->
+                def signingConfig = android.signingConfigs.findByName('foodeRelease')
+                if (signingConfig == null) {
+                    signingConfig = android.signingConfigs.create('foodeRelease')
+                }
+                signingConfig.storeFile = new File(project.rootProject.projectDir.parentFile, 'foode-release.keystore')
+                signingConfig.storeType = 'PKCS12'
+                signingConfig.storePassword = keystorePassword
+                signingConfig.keyAlias = 'foode'
+                signingConfig.keyPassword = keystorePassword
+                android.buildTypes.release.signingConfig = signingConfig
+
+                if (project.findProperty('foodeSplitApks') == 'true') {
+                    android.splits.abi {
+                        enable true
+                        reset()
+                        include 'armeabi-v7a', 'arm64-v8a', 'x86', 'x86_64'
+                        universalApk false
+                    }
+                }
+            }
+        }
+    }
+}

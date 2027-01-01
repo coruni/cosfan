@@ -56,18 +56,10 @@ try {
 
 升级必须沿用同一密钥。密钥位于当前用户的 .android/foode-release/foode.p12，密码由 Windows DPAPI 保护。迁移电脑之前应将密钥与可恢复的密码安全备份到密码管理器，单独复制 password.dpapi 无法跨 Windows 账户恢复。已有公开证书时，脚本拒绝用 -Initialize 另建密钥。
 
-## GitHub Actions 多架构正式包
+## GitHub Actions 按架构打包
 
-工作流位于 `.github/workflows/mobile-apk.yml`。首次使用时，在保有本地签名密钥的 Windows 账户下登录 GitHub CLI，确认目标仓库后运行以下 PowerShell 命令。命令会写入或更新两个 GitHub Actions 仓库密钥，不会打印密码或生成明文文件。
+工作流位于 `.github/workflows/mobile-apk.yml`，无需配置仓库密钥。签名密钥 `foode-release.keystore` 与密码明文保存在仓库内，由 `ci.gradle` 注入 release 签名配置，管理方式等同 debug 签名，但证书与本地正式包一致（`foode-release.cer`），可以直接覆盖安装。更换密钥需要同步替换 keystore、`ci.gradle` 中的密码和 `foode-release.cer`，且旧签名包将无法升级。
 
-~~~powershell
-$repo = 'coruni/cosfan'
-$dir = Join-Path $HOME '.android/foode-release'
-$secret = Get-Content -LiteralPath "$dir/password.dpapi" | ConvertTo-SecureString
-[Convert]::ToBase64String([IO.File]::ReadAllBytes("$dir/foode.p12")) | gh secret set FOODE_KEYSTORE_BASE64 --repo $repo
-if ($LASTEXITCODE) { throw 'Keystore upload failed' }
-[Net.NetworkCredential]::new('', $secret).Password | gh secret set FOODE_STORE_PASS --repo $repo
-if ($LASTEXITCODE) { throw 'Password upload failed' }
-~~~
+`ci.gradle` 同时把 Maven Central 重定向到 Google 镜像仓库，规避 runner 访问 `repo.maven.apache.org` 时的 TLS 握手中断；构建步骤带三次重试与依赖下载重试参数，命中网络抖动时利用已缓存依赖继续。
 
-在 Actions → Android APK → Run workflow 手动构建，或推送 `mobile-v*` 标签触发。仅在可信代码上运行。构建产物包含 arm64-v8a、armeabi-v7a、x86、x86_64 和 universal 五个安装包及 SHA256SUMS。每个包都会检查原生库、JS 资源、签名和证书指纹。
+在 Actions → Android APK → Run workflow 手动构建，或推送 `mobile-v*` 标签触发。仅在可信代码上运行。产物为 arm64-v8a、armeabi-v7a、x86、x86_64 四个互相独立的安装包（不生成 universal 合并包）及 SHA256SUMS。每个包都会检查原生库是否仅含对应架构、JS 资源、签名和证书指纹。
