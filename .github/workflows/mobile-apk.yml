@@ -49,6 +49,7 @@ jobs:
         env:
           NODE_ENV: production
           EXPO_PUBLIC_API_URL: https://www.foode.cc
+          NODE_OPTIONS: --max-old-space-size=4096
         run: |
           set -euo pipefail
           rm -rf dist/apk

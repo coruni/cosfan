@@ -42,16 +42,17 @@ node --env-file=.env --test tests/mobile-local.test.mjs
 ~~~powershell
 $env:EXPO_PUBLIC_API_URL='https://www.foode.cc'
 $env:NODE_ENV='production'
+$env:NODE_OPTIONS='--max-old-space-size=4096'
 Push-Location android
 try {
-  ./gradlew.bat :app:assembleRelease -I ../release.gradle -PreactNativeArchitectures=arm64-v8a '-Pexpo.useLegacyPackaging=true'
+  ./gradlew.bat :app:assembleRelease -I ../release.gradle -PreactNativeArchitectures=arm64-v8a '-Pexpo.useLegacyPackaging=true' '-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g'
   if ($LASTEXITCODE) { throw 'Release build failed' }
 } finally {
   Pop-Location
 }
 ~~~
 
-输出位于 android/app/build/outputs/apk/release/app-release.apk，已由 Gradle 签名，证书与仓库中的公开证书 `foode-release.cer` 一致。
+输出位于 android/app/build/outputs/apk/release/app-release.apk，已由 Gradle 签名，证书与仓库中的公开证书 `foode-release.cer` 一致。打包内存固定为 4G：Gradle 守护进程 `-Xmx4g -XX:MaxMetaspaceSize=1g`，JS 打包（Node）`NODE_OPTIONS=--max-old-space-size=4096`，CI 与本地命令保持一致。
 
 升级必须沿用同一密钥。仓库内 `foode-release.keystore` 与 `release.gradle` 中的密码是唯一现行配置，原 `%USERPROFILE%\.android\foode-release\` 仅作备份保留。更换密钥需要同步替换 keystore、`release.gradle` 中的密码和 `foode-release.cer`，且旧签名包将无法升级。
 
